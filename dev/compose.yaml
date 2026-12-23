@@ -1,0 +1,46 @@
+name: ${SUNMAO_WORKSPACE:?Run dev/deps.sh}
+x-owner: &owner
+  dev.baigong.sunmao.workspace: ${SUNMAO_WORKSPACE}
+services:
+  postgres:
+    labels: *owner
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    ports: ["127.0.0.1:15432:5432"]
+    environment:
+      POSTGRES_DB: sunmao_dev
+      POSTGRES_USER: sunmao_dev
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets: [pg_password]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sunmao_dev", "-d", "sunmao_dev"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+  redis:
+    labels: *owner
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    ports: ["127.0.0.1:16379:6379"]
+    command: ["redis-server", "/run/secrets/redis_conf"]
+    secrets: [redis_conf]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cut -d' ' -f2 /run/secrets/redis_conf) redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+secrets:
+  pg_password:
+    file: ./.local/pg-password
+  redis_conf:
+    file: ./.local/redis.conf
+volumes:
+  pgdata:
+    name: ${SUNMAO_WORKSPACE}-pg17
+    labels: *owner
+  redisdata:
+    name: ${SUNMAO_WORKSPACE}-redis7
+    labels: *owner
+networks:
+  default:
+    labels: *owner

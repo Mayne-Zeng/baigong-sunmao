@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" fill="none">
+  <defs>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2=".7">
+      <stop stop-color="#54BBA0"/><stop offset="1" stop-color="#168672"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2=".5">
+      <stop stop-color="#248874"/><stop offset="1" stop-color="#006756"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FBD099"/><stop offset="1" stop-color="#D88136"/>
+    </linearGradient>
+    <filter id="soft" x="-.5" y="-.5" width="2" height="2"><feGaussianBlur stdDeviation="10"/></filter>
+  </defs>
+  <!-- Axonometric projection of the three elements of the product mark. -->
+  <g stroke="#598779" stroke-width=".8" opacity=".55">
+    <path d="M28 145 302 8M48 220 451 18M120 282 495 94M24 98 399 286M74 41 476 242M203 9 493 154" stroke-dasharray="4 5"/>
+    <path d="M55 88h12m-6-6v12M435 211h12m-6-6v12M435 88h12m-6-6v12M111 238h12m-6-6v12"/>
+  </g>
+  <g transform="translate(258 144)">
+    <path d="m-187 39 190-87 192 91L4 147Z" fill="#003B29" opacity=".14" filter="url(#soft)"/>
+    <!-- Back rail. The two visible extrusion walls meet at the far right corner. -->
+    <g transform="matrix(1 .5 -1 .5 18 -14)" stroke-linejoin="round" stroke-width="1">
+      <path fill="#065C50" d="M-88 -8H-60L-24 28H-52ZM60 -8H88L124 28H96Z"/>
+      <path fill="#00473D" d="M88 -88V-8L124 28V-52ZM-60 -8 -74 -61 -38 -25 -24 28Z"/>
+      <path fill="#005D4C" d="M-74 -61H74L110 -25H-38Z"/>
+      <path fill="url(#teal)" stroke="#00725F" d="M-88 -88H88V-8H60L74 -61H-74L-60 -8H-88Z"/>
+      <path stroke="#78C4B3" d="M-88 -8H-60L-74 -61H74M60 -8H88"/>
+    </g>
+    <g stroke="#367462" stroke-dasharray="3 4" opacity=".65">
+      <path d="M-96 -49v75M-14 -89v75M97 -40v79M14 0v84"/>
+    </g>
+    <!-- Front rail. -->
+    <g transform="matrix(1 .5 -1 .5 -18 14)" stroke-linejoin="round">
+      <path fill="#035245" d="M-88 88H88L124 124H-52Z"/>
+      <path fill="#087160" d="M88 8V88L124 124V44ZM60 8 74 61 110 97 96 44Z"/>
+      <path fill="#00463D" d="M-60 8 -74 61 -38 97 -24 44Z"/>
+      <path fill="url(#jade)" stroke="#13846F" d="M-88 8H-60L-74 61H74L60 8H88V88H-88Z"/>
+      <path stroke="#9FE2C9" d="M-88 88H88V8M-60 8 -74 61H74"/>
+      <path stroke="#79B5A6" stroke-width=".8" opacity=".55" d="M-79 103H71M-68 112H20"/>
+    </g>
+    <g transform="matrix(1 .5 -1 .5 0 -45)" stroke-linejoin="round">
+      <path fill="#9B4E1D" d="M-44 47H44L72 75H-16ZM16 -18H36L64 10H44ZM-36 -18H-16L12 10H-8Z"/>
+      <path fill="#C0712C" d="M44 -47 36 -18 64 10 72 -19ZM16 -18V18L44 46V10ZM36 18 44 47 72 75 64 46Z"/>
+      <path fill="url(#wood)" stroke="#BB6A28" d="M-44 -47H44L36 -18H16V18H36L44 47H-44L-36 18H-16V-18H-36Z"/>
+      <path stroke="#FFDFB2" stroke-width="1.3" d="M-44 47H44L36 18M16 -18H36L44 -47"/>
+      <path stroke="#AB5723" opacity=".45" d="M-32 39H30M-28 34H8M-36 -40H29M-22 -35H8"/>
+    </g>
+  </g>
+</svg>
