@@ -1,6 +1,6 @@
 name: ${SUNMAO_WORKSPACE:?Run dev/deps.sh}
 x-owner: &owner
-  dev.baigong.sunmao.workspace: ${SUNMAO_WORKSPACE}
+  cn.mayne.sunmao.workspace: ${SUNMAO_WORKSPACE}
 services:
   postgres:
     labels: *owner

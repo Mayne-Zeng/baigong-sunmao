@@ -26,6 +26,8 @@ npm run dev
 
 ## 构建与测试
 
+工程命名空间以 `cn.mayne` 为根。榫卯的 Maven `groupId` 和 Java 根包统一为 `cn.mayne.sunmao`。
+
 使用 JDK 25 和 Maven 3.9，在仓库根目录验证业务模块与应用装配。
 
 ```sh

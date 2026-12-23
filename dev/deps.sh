@@ -29,7 +29,7 @@ owned() {
 }
 containers=$(engine ps -aq --filter "label=com.docker.compose.project=$SUNMAO_WORKSPACE")
 for id in $containers; do
-  label=$(engine inspect --format '{{index .Config.Labels "dev.baigong.sunmao.workspace"}}' "$id")
+  label=$(engine inspect --format '{{index .Config.Labels "cn.mayne.sunmao.workspace"}}' "$id")
   owned "$label" "$id"
   dir=$(engine inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id")
   [ "$dir" = "$workspace" ] || fail 'Different Compose working directory.'
@@ -37,14 +37,14 @@ done
 volumes=$(engine volume ls -q)
 for v in "$SUNMAO_WORKSPACE-pg17" "$SUNMAO_WORKSPACE-redis7"; do
   if printf '%s\n' "$volumes" | grep -Fxq "$v"; then
-    label=$(engine volume inspect --format '{{index .Labels "dev.baigong.sunmao.workspace"}}' "$v")
+    label=$(engine volume inspect --format '{{index .Labels "cn.mayne.sunmao.workspace"}}' "$v")
     owned "$label" "$v"
   fi
 done
 network="${SUNMAO_WORKSPACE}_default"
 networks=$(engine network ls --format '{{.Name}}')
 if printf '%s\n' "$networks" | grep -Fxq "$network"; then
-  label=$(engine network inspect --format '{{index .Labels "dev.baigong.sunmao.workspace"}}' "$network")
+  label=$(engine network inspect --format '{{index .Labels "cn.mayne.sunmao.workspace"}}' "$network")
   owned "$label" "$network"
 fi
 
