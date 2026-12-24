@@ -1,0 +1,149 @@
+import { pick } from './select'
+import { test, expect } from '@playwright/test'
+import { zipSync, strToU8 } from 'fflate'
+import { login } from './auth'
+const file = (name: string, content: string | Uint8Array) => ({
+  name,
+  mimeType: 'application/octet-stream',
+  buffer: Buffer.from(content),
+})
+test('非群组资料按出处准备、暂缓、裁定、补传和撤回', async ({ page: p }) => {
+  await login(p)
+  await p.goto('/products/p-2')
+  const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
+  await click('新建版本套餐')
+  await click('建立工作稿')
+  await p.getByText('V1.0 · 版本工作稿 →').click()
+  const upload = p.getByLabel('选择资料', { exact: true })
+  const doc = zipSync({
+    'word/document.xml': strToU8(
+      '<w:document xmlns:w="urn:word"><w:body><w:p><w:r><w:t>保留时长：10天</w:t></w:r></w:p></w:body></w:document>',
+    ),
+  })
+  await upload.setInputFiles([
+    file('报修工单.docx', doc),
+    file('售后规则.txt', '保留时长：20天'),
+    file('坏文件.xlsx', 'broken'),
+  ])
+  await expect(p.getByText(/待补传 ·/)).toBeVisible()
+  await p.getByLabel('报修工单.docx 能力名称').fill('报修受理')
+  await click('确认导入 · 2 份')
+  await expect(p.getByText('存在分歧')).toBeVisible()
+  await p.getByText('暂缓或转交核实').click()
+  await p.getByLabel('暂缓原因').fill('待查版本')
+  await click('暂缓')
+  await expect(p.getByText('已暂缓')).toBeVisible()
+  await p.reload()
+  await expect(p.getByText('已暂缓')).toBeVisible()
+  await pick(p.getByLabel('保留时长 采用口径'), '20天')
+  await click('确认采用')
+  await expect(p.getByText(/^采用口径.*20天/)).toBeVisible()
+  await p.locator('summary').filter({ hasText: '报修工单.docx' }).click()
+  await expect(p.locator('.review-source pre').filter({ hasText: /段落 1.*保留时长/ })).toBeVisible()
+  await upload.setInputFiles(file('验收.txt', '单据关闭后 20 天内可查询'))
+  await click('确认补传 · 1 份')
+  await expect(p.getByText(/来源明细.*3 份/)).toBeVisible()
+  await expect(p.getByText(/^采用口径.*20天/)).toBeVisible()
+  await upload.setInputFiles(file('重复.txt', '单据关闭后 20 天内可查询'))
+  await click('确认补传 · 1 份')
+  await expect(p.getByText(/来源明细.*3 份/)).toBeVisible()
+  p.once('dialog', (d) => d.accept())
+  await click('撤回整批资料')
+  await expect(p.getByText(/来源明细.*0 份/)).toBeVisible()
+  await expect(p.locator('.review-source pre').filter({ hasText: /段落 1.*保留时长/ })).toHaveCount(0)
+})
+function pdf() {
+  const stream = 'BT /F1 12 Tf 60 720 Td (Refund once) Tj ET'
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream',
+  ]
+  let text = '%PDF-1.4\n'
+  const offsets = objects.map((src, i) => {
+    const pos = text.length
+    text += i + 1 + ' 0 obj\n' + src + '\nendobj\n'
+    return pos
+  })
+  const start = text.length
+  text +=
+    'xref\n0 6\n0000000000 65535 f \n' + offsets.map((x) => String(x).padStart(10, '0') + ' 00000 n \n').join('')
+  return text + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF'
+}
+test('表格单元格、公式提示和 PDF 文字页可查原文，撤回后可重新起批', async ({ page: p }) => {
+  await login(p)
+  await p.goto('/products/p-2')
+  const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
+  await click('新建版本套餐')
+  await click('建立工作稿')
+  await p.getByText('V1.0 · 版本工作稿 →').click()
+  const upload = p.getByLabel('选择资料', { exact: true })
+  const sheet = zipSync({
+    'xl/workbook.xml': strToU8(
+      '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="费用" r:id="rId1"/></sheets></workbook>',
+    ),
+    'xl/_rels/workbook.xml.rels': strToU8(
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    ),
+    'xl/worksheets/sheet1.xml': strToU8(
+      '<worksheet><sheetData><row r="2"><c r="A2" t="inlineStr"><is><t>返费次数</t></is></c><c r="B2"><f>2+3</f><v>5</v></c></row></sheetData></worksheet>',
+    ),
+  })
+  await upload.setInputFiles([file('费用.xlsx', sheet), file('条款.pdf', pdf())])
+  await click('确认导入 · 2 份')
+  await expect(p.getByText(/来源明细.*2 份/)).toBeVisible()
+  for (const name of ['费用.xlsx', '条款.pdf']) await p.locator('summary').filter({ hasText: name }).click()
+  await expect(p.locator('.review-source pre').filter({ hasText: /费用.*A2、B2.*公式，需人工核对/ })).toBeVisible()
+  await expect(p.locator('.review-source pre').filter({ hasText: /第 1 页.*Refund once/ })).toBeVisible()
+  p.once('dialog', (d) => d.accept())
+  await click('撤回整批资料')
+  await expect(p.getByText(/来源明细.*0 份/)).toBeVisible()
+  await upload.setInputFiles(file('替换条款.txt', '仅原账户可操作'))
+  await click('确认导入 · 1 份')
+  await expect(p.getByText(/来源明细.*1 份/)).toBeVisible()
+  await expect(p.getByText(/费用.xlsx/)).toHaveCount(0)
+})
+test('转交一项争议不扩大到整批或其他争议，撤回后原命令拒绝回显', async ({ page: p }) => {
+  const { switchUser } = await import('./journeys')
+  await login(p)
+  await p.goto('/products/p-2')
+  const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
+  await click('新建版本套餐')
+  await click('建立工作稿')
+  await p.getByText('V1.0 · 版本工作稿 →').click()
+  await p
+    .getByLabel('选择资料', { exact: true })
+    .setInputFiles([file('受理.txt', '上限：10\n对象：甲方'), file('验收.txt', '上限：20\n对象：乙方')])
+  await click('确认导入 · 2 份')
+  const first = p.locator('.review-source').filter({ has: p.getByRole('heading', { name: '上限' }) })
+  await first.locator('summary').click()
+  await pick(first.getByLabel('核实人'), 'reviewer')
+  const sent = p.waitForRequest((r) => r.url().includes('/api/v1/issues/') && r.method() === 'POST')
+  await first.getByRole('button', { name: '转交', exact: true }).click()
+  const original = await sent
+  const key = original.headers()['idempotency-key']
+  const scope = original.url().split('/').at(-2)
+  await expect(first.getByText(/核实人.*独立核验人/)).toBeVisible()
+  await switchUser(p, 'reviewer')
+  await expect(p.getByLabel('上限 采用口径')).toBeVisible()
+  await expect(p.getByLabel('对象 采用口径')).toHaveCount(0)
+  await expect(p.getByText(/甲方|乙方/)).toHaveCount(0)
+  await switchUser(p, 'editor')
+  p.once('dialog', (d) => d.accept())
+  await click('撤回整批资料')
+  await expect(p.getByText(/来源明细.*0 份/)).toBeVisible()
+  const request = p.request
+  const headers = { 'X-CSRF-TOKEN': (await (await request.get('/api/v1/session')).json()).csrfToken }
+  const lookup = await request.post('/api/v1/commands/lookup', {
+    headers,
+    data: { operationId: 'resolveIssue', key, scope },
+  })
+  expect(lookup.status()).toBe(403)
+  const replay = await request.post(original.url(), {
+    headers: { ...headers, 'Idempotency-Key': key!, 'If-Match': original.headers()['if-match']! },
+    data: original.postDataJSON(),
+  })
+  expect(replay.status()).toBe(403)
+})

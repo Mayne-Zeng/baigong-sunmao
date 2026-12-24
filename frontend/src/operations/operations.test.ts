@@ -1,0 +1,151 @@
+import { it, expect } from 'vitest'
+import { execute, workspace } from '../../mock/work'
+import { inbox } from '../../mock/operations'
+import { projectList } from '../../mock/projects'
+import { packageView } from '../../mock/edition'
+import type { Fields } from '@/work/types'
+function setup() {
+  const db = workspace()
+  const act = (op: string, f: Fields, person = 0) =>
+    execute(db, db.people[person]!, op, f, crypto.randomUUID(), db.seq)
+  const share = { id: 'case-1', proposed: '合成改进', target: 'r2' }
+  return { db, act, share }
+}
+it('撤回来源后，原文、衍生稿、引用与派单都停止', () => {
+  const { db, act, share } = setup()
+  expect(JSON.stringify(inbox(db, db.people[1]!))).not.toContain(db.projects.receipts[0]!.body)
+  act('confirmShare', share)
+  const id = db.ops.candidates[0]!.id
+  act('claim', { id })
+  act('adopt', { id, reason: 'ok', version: 'V2.1' })
+  const c = db.ops.candidates[0]!
+  act('withdraw', { id: 'west', receipt: share.id })
+  expect(JSON.stringify(inbox(db, db.people[0]!))).not.toContain(share.proposed)
+  expect(JSON.stringify(db.assets)).not.toContain(share.proposed)
+  expect(packageView(db, c.draft!).blockers).toContain('采纳来源已失效，须重新评审')
+  expect(() => act('dispatch', { id, path: c.paths[0]!.id, basis: 'n' })).toThrow('失效')
+  act('createEdition', { productId: 'p-1', parent: 'r2', version: 'V2.2' })
+  expect(() =>
+    act('pin', { id: db.editions.at(-1)!.id, asset: c.asset, revision: c.revision!, 'order-retry': 'on' }),
+  ).toThrow()
+})
+it('合并后撤回原来源必须复核剩余贡献', () => {
+  const { db, act, share } = setup()
+  db.projects.receipts.push({ ...db.projects.receipts[0]!, id: 'second', event: 'other', body: '其他' })
+  act('confirmShare', share)
+  const id = db.ops.candidates[0]!.id
+  act('appendSource', { id, source: 'second', confirm: 'on' })
+  act('withdraw', { id: 'west', receipt: share.id })
+  expect(() => act('claim', { id })).toThrow('重新确认')
+  expect(db.ops.candidates[0]!.proposed).toBe('')
+  act('claim', { id, proposed: '其他依据' })
+  expect(db.ops.candidates[0]!.state).toBe('待认领')
+})
+it('共享、单借与推荐使用同一份修订资格，暂停阻止新试用', () => {
+  const { db, act } = setup()
+  const f = { id: 'group-read-skill', revision: '1.0' }
+  act('assess', { ...f, required: 'on', v0: '4', v1: '4', v2: '4', v3: '4', v4: '4', basis: 'score' }, 1)
+  act('permitTrial', { ...f, project: 'external', scope: 'scope', expires: '2099-01-01' })
+  const use = { ...f, project: 'external', task: 'A', proof: 'exec', phase: '具名试用', accepted: 'on' }
+  act('recordUsage', use, 1)
+  act('publishAsset', { ...f, basis: 'ok' })
+  expect(projectList(db).assets.some((a) => a.id === f.id)).toBe(true)
+  expect(() => act('recordUsage', { ...use, task: 'B', project: 'different', phase: '正式采用' }, 1)).toThrow()
+  act('updateQualification', { ...f, basis: 'suspend' })
+  expect(projectList(db).assets.some((a) => a.id === f.id)).toBe(false)
+  expect(() => act('permitTrial', { ...f, project: 'new', scope: 'scope', expires: '2099-01-01' })).toThrow('暂停')
+})
+it('原批次更正、跨项目分摊上限及同一期证据不能反复晋级', () => {
+  const { db, act } = setup()
+  const f = { project: 'west', period: '2026-02', task: 'A' }
+  act('recordFirst', { ...f, result: '待验', proof: 'pending' })
+  act('recordFirst', { ...f, result: '撤回', proof: 'withdrawn' })
+  expect(db.ops.firsts).toHaveLength(1)
+  expect(db.ops.firsts[0]!.changes).toHaveLength(1)
+  act('registerCost', { ...f, saved: '2', maintenance: '3', share: '80', source: 'time' })
+  expect(() =>
+    act('registerCost', { ...f, project: 'east', saved: '2', maintenance: '3', share: '25', source: 'time' }),
+  ).toThrow('100%')
+  const review = { ...f, checked: 'on', basis: 'proof', level: '0' }
+  act('reviewMaturity', review, 1)
+  expect(() => act('reviewMaturity', { ...review, level: '1' }, 1)).toThrow('观察期')
+})
+it('五天连续填报不足以从 L0 到 L4', () => {
+  const { act } = setup()
+  const review = (n: number) =>
+    act(
+      'reviewMaturity',
+      {
+        project: 'west',
+        level: String(n),
+        checked: 'on',
+        basis: 'basis-' + n,
+        previous: 'basis-' + (n - 1),
+        period: '2026-02-0' + (n + 1),
+        plugin: 'ok',
+        example: 'check',
+        environment: 'env',
+        tasks: '3',
+        weeks: '2',
+        pairs: '5',
+        quality: 'quality',
+        reuse: 'example',
+      },
+      1,
+    )
+  review(0)
+  review(1)
+  review(2)
+  expect(() => review(3)).toThrow('不重叠')
+})
+it('两期不重叠后仍需两种独立任务批准记录，未送达不得跳到结案', () => {
+  const { db, act, share } = setup()
+  function level(n: number, extra: Fields = {}) {
+    return act(
+      'reviewMaturity',
+      {
+        level: String(n),
+        period: '2026-0' + (n + 1) + '-01',
+        project: 'west',
+        checked: 'on',
+        basis: 'proof-' + n,
+        previous: 'proof-' + (n - 1),
+        plugin: 'loaded',
+        example: 'case',
+        environment: 'local',
+        tasks: '3',
+        weeks: '2',
+        pairs: '5',
+        quality: 'report',
+        reuse: 'external-review',
+        ...extra,
+      },
+      1,
+    )
+  }
+  for (let n = 0; n <= 3; n++) level(n)
+  const evidence = {
+    independent: 'starter',
+    type1: '修复',
+    type2: '交付',
+    proof1: 'a',
+    proof2: 'b',
+    domain: '客户服务',
+  }
+  expect(() => level(4, evidence)).toThrow('两份')
+  for (const proof of ['a', 'b'])
+    act('recordFirst', { project: 'west', task: proof, period: '2026-04', result: '通过', proof })
+  level(4, evidence)
+  expect(db.ops.levels.at(-1)!.level).toBe(4)
+  act('confirmShare', share)
+  const id = db.ops.candidates[0]!.id
+  act('claim', { id })
+  act('adopt', { id, reason: '核实', version: 'V2.1' })
+  const path = db.ops.candidates[0]!.paths[0]!.id
+  act('dispatch', { id, path, basis: '外发登记' })
+  expect(() => act('respond', { id, path, stage: '待复测', basis: '跳过送达' })).toThrow('送达')
+  for (const stage of ['待送达', '待回复', '待复测']) act('respond', { id, path, stage, basis: stage + '凭证' })
+  act('recordChoice', { id, path, choice: '暂缓', basis: '外部批准' })
+  expect(db.ops.candidates[0]!.paths[1]!.stage).toBe('待通知')
+  expect(db.projects.list[0]!.target).toBe('V1.0')
+})

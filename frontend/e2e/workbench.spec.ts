@@ -1,8 +1,13 @@
+import { login } from './auth'
+test.beforeEach(async ({ page }) => {
+  await login(page)
+})
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/internal/health/ready', route =>
-    route.fulfill({ json: { status: 'UP', assistant: 'UNAVAILABLE' } }))
+  await page.route('**/internal/health/ready', (route) =>
+    route.fulfill({ json: { status: 'UP', assistant: 'UNAVAILABLE' } }),
+  )
 })
 
 test('键盘打开与关闭、错误聚焦、固定地址刷新和后退', async ({ page }) => {
@@ -24,7 +29,10 @@ test('键盘打开与关闭、错误聚焦、固定地址刷新和后退', async
   await page.reload()
   await expect(page.getByText('p-1', { exact: true })).toBeVisible()
   await expect(page.getByText('r_13', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '服务状态' }).click()
   await expect(page.getByText('未接入', { exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByText('r_13', { exact: true })).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('heading', { name: '产品标准与资产工作台' })).toBeVisible()
 })
@@ -39,16 +47,18 @@ test('残缺路径、非法标识和额外参数不会降级为最新版', async
 })
 
 test('断线后重新检查，地址和标识保留', async ({ page }) => {
-  await page.route('**/internal/health/ready', route => route.abort(), { times: 1 })
+  await page.route('**/internal/health/ready', (route) => route.abort(), { times: 1 })
   await page.goto('/products/pin/releases/v9')
+  await page.getByRole('link', { name: '服务状态' }).click()
   await expect(page.getByText('连接失败')).toBeVisible()
   await page.getByRole('button', { name: '重新检查' }).click()
   await expect(page.getByText('已就绪')).toBeVisible()
+  await page.goBack()
   await expect(page.getByText('v9', { exact: true })).toBeVisible()
 })
 
 test('浏览器离线时清除旧的就绪提示', async ({ page, context }) => {
-  await page.goto('/')
+  await page.goto('/services')
   await expect(page.getByText('已就绪')).toBeVisible()
   await context.setOffline(true)
   try {

@@ -1,57 +1,155 @@
-import { createRootRoute, createRoute, createRouter, Link, useLocation } from '@tanstack/react-router'
-import { ArrowLeft, Box } from 'lucide-react'
-import { ReleaseDialog } from './components/ReleaseDialog'
-import { ServiceStatus } from './components/ServiceStatus'
-import { Button } from './components/ui/button'
-import { validRelease, type ReleaseLocation } from './location'
+import { ViewMemory } from './shared/HistoryView'
+import { Workspace } from './shared/Workspace'
+import { lazy, Suspense } from 'react'
+import { SessionGate } from './work/Session'
+const MyWork = lazy(() => import('./work/Forms').then((m) => ({ default: m.MyWork })))
+const Accounts = lazy(() => import('./work/Forms').then((m) => ({ default: m.Accounts })))
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Link,
+  Outlet,
+  useLocation,
+  useParams,
+} from '@tanstack/react-router'
 
-function Workbench({ release, invalid }: { release?: ReleaseLocation; invalid?: boolean }) {
-  const query = useLocation({ select: location => location.searchStr })
-  const badLink = invalid || !!query || (release && !validRelease(release))
-  const current = badLink ? undefined : release
+import { validId, validRelease } from './location'
+const Products = lazy(() => import('./product/Products').then((m) => ({ default: m.Products })))
+const ProductPage = lazy(() => import('./product/ProductPage').then((m) => ({ default: m.ProductPage })))
+import { type Row } from './product/model'
+import { useRead } from './shared/api'
+import { State } from './shared/ui'
+
+const Operations = lazy(() => import('./operations/Operations'))
+const Projects = lazy(() => import('./projects/Projects').then((m) => ({ default: m.List })))
+const Project = lazy(() => import('./projects/Projects').then((m) => ({ default: m.Detail })))
+const Assets = lazy(() => import('./studio/Assets').then((m) => ({ default: m.Assets })))
+const OriginalPage = lazy(() => import('./studio/Assets').then((m) => ({ default: m.OriginalPage })))
+const AssistantPage = lazy(() => import('./studio/Assets').then((m) => ({ default: m.AssistantPage })))
+const Draft = lazy(() => import('./product/Draft').then((m) => ({ default: m.Draft })))
+const ServiceStatus = lazy(() => import('./components/ServiceStatus').then((m) => ({ default: m.ServiceStatus })))
+
+function Invalid() {
   return (
     <>
-      <header>
-        <div className="container-width flex h-full items-center justify-between">
-          <Link to="/" aria-label="百工·榫卯首页"><img width="148" height="32" src="/sunmao-lockup.svg" alt="百工·榫卯" /></Link>
-          <span className="flex items-center gap-2 text-sm text-muted"><Box size={17} />工程验证环境</span>
-        </div>
-      </header>
-      <main className="container-width">
-        <section className="hero">
-          <div className="intro">
-            <div className="eyebrow"><span />{badLink ? '地址检查' : current ? '版本套餐' : '产品工作台'}</div>
-            <h1>{badLink ? '版本地址无效' : current ? '已定位固定地址' : '产品标准与资产工作台'}</h1>
-            {badLink ? <p role="alert">请核对完整地址和标识，或重新定位指定版本。</p>
-              : current ? <>
-                <dl>
-                  <dt>产品标识</dt><dd>{current.productId}</dd>
-                  <dt>发布标识</dt><dd>{current.releaseId}</dd>
-                </dl>
-                <p>尚未核验版本和访问权限，暂不显示业务内容。</p>
-              </> : <p>按产品和发布标识定位版本套餐。当前仅开放地址定位与服务检查。</p>}
-            <div className="flex items-center gap-3">
-              <ReleaseDialog current={current} />
-              {(current || badLink) && <Button variant="subtle" asChild><Link to="/"><ArrowLeft />返回首页</Link></Button>}
-            </div>
-          </div>
-          <img src="/joinery.svg" className="joinery" alt="" />
-        </section>
-        <ServiceStatus />
-      </main>
+      <h1>版本地址无效</h1>
+      <p role="alert">请核对完整地址和标识，或重新定位指定版本。</p>
     </>
   )
 }
-
-const root = createRootRoute({ notFoundComponent: () => <Workbench invalid /> })
-const home = createRoute({ getParentRoute: () => root, path: '/', component: () => <Workbench /> })
+function Layout() {
+  const location = useLocation()
+  if (location.pathname === '/services' && !location.searchStr)
+    return (
+      <main className="service-page">
+        <Link className="link" to="/">
+          返回工作台
+        </Link>
+        <Suspense fallback={<State />}>
+          <Outlet />
+        </Suspense>
+      </main>
+    )
+  return (
+    <SessionGate>
+      <ViewMemory>
+        <Shell />
+      </ViewMemory>
+    </SessionGate>
+  )
+}
+function Shell() {
+  const { productId, releaseId } = useParams({ strict: false })
+  const query = useLocation({ select: (l) => l.searchStr })
+  const current = productId && releaseId ? { productId, releaseId } : undefined
+  const bad = !!query || !!(current && !validRelease(current)) || !!(productId && !validId(productId))
+  return (
+    <Workspace current={current} bad={bad}>
+      {bad ? (
+        <Invalid />
+      ) : (
+        <Suspense fallback={<State />}>
+          <Outlet />
+        </Suspense>
+      )}
+    </Workspace>
+  )
+}
+function Home() {
+  const products = useRead<{ items: Row[] }>('products')
+  if (products.error) return <State error={products.error} retry={() => void products.refetch()} />
+  return products.data ? <Products rows={products.data.items} /> : <State />
+}
+const root = createRootRoute({ component: Layout, notFoundComponent: Invalid })
+const home = createRoute({ getParentRoute: () => root, path: '/', component: Home })
+const product = createRoute({
+  getParentRoute: () => root,
+  path: '/products/$productId',
+  component: () => <ProductPage key={product.useParams().productId} {...product.useParams()} />,
+})
 const release = createRoute({
   getParentRoute: () => root,
   path: '/products/$productId/releases/$releaseId',
-  component: () => <Workbench release={release.useParams()} />,
+  component: () => <ProductPage key={release.useParams().productId} {...release.useParams()} />,
 })
-export const router = createRouter({ routeTree: root.addChildren([home, release]), defaultPreload: false })
-
+const work = createRoute({ getParentRoute: () => root, path: '/work', component: MyWork })
+const accounts = createRoute({ getParentRoute: () => root, path: '/accounts', component: Accounts })
+const draft = createRoute({
+  getParentRoute: () => root,
+  path: '/editions/$draftId',
+  component: () => (validId(draft.useParams().draftId) ? <Draft id={draft.useParams().draftId} /> : <Invalid />),
+})
+const assets = createRoute({ getParentRoute: () => root, path: '/assets', component: Assets })
+const original = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/$assetId/$revision',
+  component: () => {
+    const { assetId, revision } = original.useParams()
+    return validId(assetId) && validId(revision) ? (
+      <OriginalPage key={assetId + ':' + revision} id={assetId} revision={revision} />
+    ) : (
+      <Invalid />
+    )
+  },
+})
+const assistantPage = createRoute({ getParentRoute: () => root, path: '/assistant', component: AssistantPage })
+const projects = createRoute({ getParentRoute: () => root, path: '/projects', component: Projects })
+const instance = createRoute({
+  getParentRoute: () => root,
+  path: '/projects/$projectId',
+  component: () => {
+    const { projectId } = instance.useParams()
+    return validId(projectId) ? <Project id={projectId} key={projectId} /> : <Invalid />
+  },
+})
+const finding = createRoute({
+  getParentRoute: () => root,
+  path: '/operations/$receiptId',
+  component: () =>
+    validId(finding.useParams().receiptId) ? <Operations key={finding.useParams().receiptId} /> : <Invalid />,
+})
+const operations = createRoute({ getParentRoute: () => root, path: '/operations', component: Operations })
+const services = createRoute({ getParentRoute: () => root, path: '/services', component: ServiceStatus })
+export const router = createRouter({
+  routeTree: root.addChildren([
+    operations,
+    finding,
+    projects,
+    instance,
+    assets,
+    original,
+    assistantPage,
+    home,
+    product,
+    release,
+    services,
+    work,
+    accounts,
+    draft,
+  ]),
+  defaultPreload: false,
+})
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router

@@ -1,3 +1,4 @@
+import { sampleService } from './mock/server.ts'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -10,7 +11,7 @@ const local = {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [sampleService(), react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { ...local, port: 15173 },
   preview: { ...local, port: 14173 },

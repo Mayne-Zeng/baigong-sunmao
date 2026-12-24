@@ -1,0 +1,485 @@
+import { PageHeader } from '@/shared/ui'
+import { Select } from '@/components/ui/select'
+import { RunStatus, Usage } from './RunStatus'
+import { Author } from './Author'
+import { Settings2, Sparkles, ArrowUpRight, FileText, ArrowLeft } from 'lucide-react'
+import { useBlocker } from '@tanstack/react-router'
+import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { useRead, useWire } from '@/shared/api'
+import { Panel, State } from '@/shared/ui'
+import { Act, CommandForm, Input } from '@/work/Forms'
+import { useWork } from '@/work/Session'
+import { kinds, type Directory, type Product } from '@/product/model'
+import type { Original, Assistant } from './model'
+
+export { Assets } from './Catalog'
+export function OriginalPage({ id, revision }: { id: string; revision: string }) {
+  const item = useRead<Original>('assets/' + id + '/revisions/' + encodeURIComponent(revision))
+  const { a, run } = useWork()
+  const [input, set] = useState<string>()
+  const x = item.data
+  const [file, changeFile] = useState({ path: '', body: '' })
+  const fileDirty = !!(file.path || file.body)
+  const dirty = fileDirty || (input !== undefined && input !== (x?.draft ?? x?.revisions.at(-1)?.body))
+  useBlocker({ shouldBlockFn: () => dirty && !confirm('输入尚未保存，确定离开？'), enableBeforeUnload: dirty })
+  const r = x?.revisions.find((y) => y.revision === revision)
+  if (item.error || !x || x.id !== id || !r)
+    return (
+      <State error={item.error} retry={() => void item.refetch()}>
+        {x ? '原件不可用，不能用摘要代替' : '正在读取…'}
+      </State>
+    )
+  const latest = revision === x.revision
+  const data = {
+    id,
+    revision,
+    seq: String(x.seq ?? 1),
+    draftId: x.working?.id ?? '',
+    draftSeq: String(x.working?.seq ?? 1),
+    point: x.working?.points[0]?.id ?? '',
+    saved: x.draft ?? r.body,
+    files: JSON.stringify((latest ? x.draftFiles : undefined) ?? r.files ?? []),
+  }
+  const body = input ?? x.draft ?? r.body
+  return (
+    <div className="stack original-page">
+      <Link to="/assets" className="link">
+        <ArrowLeft size={15} />
+        资产目录
+      </Link>
+      <div className="product-head">
+        <span className="tile">
+          <FileText />
+        </span>
+        <div className="headline">
+          <div className="actions">
+            <h1>{x.name}</h1>
+            <span className="chip green">{revision}</span>
+          </div>
+          <p>
+            {kinds[x.category]} · {latest ? '最新封存' : '历史修订'} · 共 {x.revisions.length} 份修订
+          </p>
+        </div>
+      </div>
+      <Panel
+        title={kinds[x.category] + ' · 封存原件'}
+        action={
+          <div className="actions">
+            {x.revisions.map((v) => (
+              <Link
+                className="link"
+                key={v.revision}
+                to="/assets/$assetId/$revision"
+                params={{ assetId: id, revision: v.revision }}
+              >
+                {v.revision}
+                {v.revision === x.revision ? ' 最新' : ''}
+              </Link>
+            ))}
+          </div>
+        }
+      >
+        <pre>{r.body}</pre>
+        {r.dependencies?.map((d) => (
+          <Link key={d.assetId} className="link" to="/assets/$assetId/$revision" params={d}>
+            {d.kind ?? '运行必需'} · {d.revision} →
+          </Link>
+        ))}
+        {r.files?.map((x) => (
+          <details key={x.path}>
+            <summary>
+              {x.path} · {x.fileId}
+            </summary>
+            <pre>{x.body}</pre>
+          </details>
+        ))}
+        {!latest && r.external && (
+          <p>
+            {r.external} · {r.offline ? '位置失联' : '同版同文'}
+          </p>
+        )}
+      </Panel>
+      {a.id === x.owner &&
+        (latest ? (
+          <>
+            <Panel
+              title="编辑工作稿"
+              action={dirty ? <small>输入尚未保存</small> : <small>{x.draft ? '已保存草稿' : '与原件一致'}</small>}
+            >
+              <Author key={id} kind={x.category} value={body} change={set} />
+              <details>
+                <summary>文件工作稿 · {x.draftFiles?.length ?? r.files?.length ?? 0}</summary>
+                {(x.draftFiles ?? r.files)?.map((file) => (
+                  <div key={file.fileId}>
+                    <b>{file.path}</b>
+                    <pre>{file.body}</pre>
+                  </div>
+                ))}
+                <CommandForm
+                  op="saveAssetFile"
+                  data={data}
+                  label="保存文件"
+                  onSaved={(f) =>
+                    changeFile((prev) =>
+                      prev.path.trim() === f.path && prev.body === f.body ? { path: '', body: '' } : prev,
+                    )
+                  }
+                >
+                  <input
+                    name="path"
+                    aria-label="文件相对路径"
+                    placeholder="文件相对路径"
+                    required
+                    value={file.path}
+                    onChange={(e) => changeFile({ ...file, path: e.target.value })}
+                  />
+                  <textarea
+                    aria-label="文件正文"
+                    name="body"
+                    required
+                    value={file.body}
+                    onChange={(e) => changeFile({ ...file, body: e.target.value })}
+                  />
+                </CommandForm>
+              </details>
+              <div className="actions command">
+                <button
+                  className="link"
+                  onClick={async () => {
+                    await run('editAssetDraft', { ...data, body }, () =>
+                      set((current) => (current === body ? undefined : current)),
+                    )
+                  }}
+                >
+                  保存工作稿
+                </button>
+                {x.restore !== undefined && (
+                  <button
+                    className="link"
+                    onClick={async () => {
+                      if (!dirty || confirm('放弃未保存的输入并恢复？'))
+                        await run('restore', data, () =>
+                          set((current) => (current === body ? undefined : current)),
+                        )
+                    }}
+                  >
+                    恢复上次保存前
+                  </button>
+                )}
+                {fileDirty ? (
+                  <>
+                    <button disabled>封存修订</button>
+                    <span role="note">文件尚未保存，请先保存文件或清空其输入。</span>
+                  </>
+                ) : (
+                  <Act op="revise" data={{ ...data, body }}>
+                    封存修订
+                  </Act>
+                )}
+              </div>
+            </Panel>
+            <Panel title="登记与存放" action={<PublicListing item={x} />}>
+              {r.external ? (
+                <div className="line">
+                  {r.external} · {r.offline ? '位置失联' : '同版同文'}
+                  <Act op="lookupExternal" data={data}>
+                    {r.offline ? '恢复回查' : '模拟失联'}
+                  </Act>
+                </div>
+              ) : (
+                <CommandForm op="addLocation" data={data} label="核对第二位置">
+                  <Input name="ref" label="外部位置标识" />
+                  <textarea name="body" aria-label="回查原文" placeholder="粘贴外部回查原文" required />
+                </CommandForm>
+              )}
+            </Panel>
+          </>
+        ) : (
+          <Act op="newAssetDraft" data={{ ...data, body: r.body }}>
+            从此修订恢复到工作稿
+          </Act>
+        ))}
+    </div>
+  )
+}
+function PublicListing({ item }: { item: Original }) {
+  const { a } = useWork()
+  const [id, choose] = useState('')
+  const { data, error, refetch } = useRead<import('@/shared/wire').Page>('products')
+  if (!data || error) return <State error={error} retry={() => void refetch()} />
+  const product = data.items.find((p) => p.id === id) ?? data.items[0]
+  if (!product || item.owner !== a.id) return null
+  const listed = item.listedIn?.includes(product.id)
+  return (
+    <div className="actions">
+      <Select aria-label="公共登记产品" value={product.id} onValueChange={(next) => choose(next)}>
+        {data.items.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.label}
+          </option>
+        ))}
+      </Select>
+      <Act
+        op="listPublic"
+        data={{ id: item.id, productId: product.id, productSeq: String(product.seq), listed: String(!listed) }}
+      >
+        {listed ? '取消公共登记' : '登记为公共资产'}
+      </Act>
+    </div>
+  )
+}
+export function AssistantPage() {
+  const { a } = useWork()
+  const { data, error, refetch } = useRead<Assistant>('assistant')
+  const directory = useRead<Directory>('directory')
+  const products = useRead<import('@/shared/wire').Page>('products')
+  const [scope, choose] = useState('')
+  const activeId = scope || data?.chats[0]?.productId
+  const productId = products.data?.items.find((p) => p.id === activeId)?.id || products.data?.items[0]?.id || ''
+  const product = useWire<Product>(productId ? 'products/' + productId : undefined)
+  const chats = data?.chats.filter((j) => j.productId === productId) ?? []
+  const agent = useRead<import('@/shared/wire').AgentView>('agents/workbench')
+  const defaults = useRead<import('@/shared/wire').DefaultModel>('models/default')
+  const suggestions =
+    directory.error || product.error || product.data?.id !== productId
+      ? []
+      : directory.data?.definitions
+          .filter((d) => product.data?.capabilityIds.includes(d.id))
+          .filter((d, i, all) => all.findIndex((x) => x.domain === d.domain) === i)
+          .slice(0, 3)
+          .map((d) => d.name)
+  const [question, write] = useState('')
+  const [config, showConfig] = useState(false)
+  const [chat, select] = useState('')
+  if (error || !data) return <State error={error} retry={() => void refetch()} />
+  return (
+    <div className="stack assistant-page">
+      <PageHeader title="智能助手" subtitle="检索产品定义，核对原文，随时接续已有的会话。">
+        <button className="pick" onClick={() => showConfig(!config)}>
+          <Settings2 size={16} />
+          {config ? '收起配置' : '模型与智能体'}
+        </button>
+      </PageHeader>
+      {config && (
+        <Panel title="模型与智能体" action={<small>本机模拟 · 不向外发送</small>}>
+          {a.admin ? (
+            <CommandForm
+              op="saveAgent"
+              label="更新配置"
+              data={{
+                configSeq: String(agent.data?.seq),
+                defaultSeq: String(defaults.data?.seq),
+                previousPrimary: data.primary,
+                previousBackup: data.backup,
+                previousOverride: data.override,
+                previousDenied: data.denied,
+              }}
+            >
+              <Input name="primary" optional label="默认主模型" value={data.primary} />
+              <Input name="denied" optional label="模拟收回模型许可" value={data.denied} />
+              <label>
+                <input type="checkbox" name="disable" defaultChecked={!data.primary} /> 不配置主模型
+              </label>
+              <Input name="backup" label="备用模型" optional value={data.backup} />
+              <Input name="override" label="单独指定，留空继承" optional value={data.override} />
+            </CommandForm>
+          ) : (
+            <p>{data.override || data.primary}</p>
+          )}
+          <p>
+            助手配置版本　{agent.data?.seq ?? '待核'}　·　{data.override ? '单独指定' : '继承默认模型'}
+            　·　默认配置版本　{defaults.data?.seq ?? '待核'}
+          </p>
+          <Usage />
+        </Panel>
+      )}
+      <div className="chat-layout">
+        <div className="chat-list">
+          <Select
+            aria-label="检索产品"
+            field
+            value={productId}
+            onValueChange={(next) => {
+              choose(next)
+              select('')
+            }}
+          >
+            {products.data?.items.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </Select>
+          <div className="line">
+            <b>会话记录</b>
+            <span className="count">{chats.length}</span>
+          </div>
+          {products.error && <State error={products.error} retry={() => void products.refetch()} />}
+          <button
+            className="pick"
+            onClick={() => {
+              select('new')
+              write('')
+            }}
+          >
+            ＋ 新建会话
+          </button>
+          {chats.map((j) => (
+            <button
+              key={j.id}
+              onClick={() => select(j.id)}
+              className="thread"
+              aria-pressed={j.id === (chat || chats[0]?.id)}
+            >
+              {j.question}
+              <small>
+                {j.model} · {j.state}
+              </small>
+            </button>
+          ))}
+        </div>
+        <div className="stack">
+          <div className="question-start">
+            <div className="tile">
+              <Sparkles />
+            </div>
+            <h2>从产品标准中查找答案</h2>
+            <p>当前模型　{data.override || data.primary || '未配置'} · 本机模拟</p>
+            {agent.data?.effective.state === 'denied' && <p role="alert">当前模型已失权，请改用人工核对。</p>}
+            <div className="actions">
+              {suggestions?.map((x) => (
+                <button key={x} className="pick" onClick={() => write(x + '的业务规则是什么？')}>
+                  {x}
+                  <ArrowUpRight size={14} />
+                </button>
+              ))}
+            </div>
+            <CommandForm
+              op="ask"
+              key={productId}
+              disabled={!productId || !!products.error}
+              data={{ productId }}
+              label="提交问题"
+              onSaved={(f) => {
+                select('')
+                write((prev) => (prev.trim() === f.question ? '' : prev))
+              }}
+              clear
+            >
+              <textarea
+                name="question"
+                required
+                placeholder="输入业务域或能力，例如群组成员查询"
+                aria-label="问题"
+                value={question}
+                onChange={(ev) => write(ev.target.value)}
+              />
+              <label>
+                <input name="permission" type="checkbox" /> 允许本次模型使用问题
+              </label>
+              <label>
+                <input name="manual" type="checkbox" /> 逐步演练
+              </label>
+              <label>
+                <input name="fail" type="checkbox" /> 模拟主模型不可用
+              </label>
+            </CommandForm>
+          </div>
+          {chats
+            .filter((j) => j.id === (chat || chats[0]?.id))
+            .map((j) => {
+              const target = {
+                id: j.id,
+                attempt: String(j.attempt),
+                version: String(j.version),
+                change: String(j.change),
+                requestId: j.requestId ?? '',
+                runId: j.runId ?? '',
+              }
+              return (
+                <Panel key={j.id} title={j.question} action={<span className="badge">{j.state}</span>}>
+                  <p>
+                    {j.model}　尝试 {j.attempt}　用量 {j.tokens ?? '未知'}
+                  </p>
+                  <RunStatus job={j} />
+                  {j.turns.length > 0 && (
+                    <details>
+                      <summary>历史与摘要</summary>
+                      <p>{j.compressed}</p>
+                      {j.turns.map((t, i) => (
+                        <div key={i}>
+                          <pre>
+                            {t.model} · {t.question}　{t.answer}
+                          </pre>
+                          {t.citations.map((x, n) => (
+                            <Link
+                              key={n}
+                              className="link"
+                              to="/assets/$assetId/$revision"
+                              params={{ assetId: x.assetId, revision: x.revision }}
+                            >
+                              {x.name} · {x.revision}
+                            </Link>
+                          ))}
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                  <pre>{j.answer}</pre>
+                  {j.citations.map((x, i) => (
+                    <Link
+                      className="link"
+                      key={i}
+                      to="/assets/$assetId/$revision"
+                      params={{ assetId: x.assetId, revision: x.revision }}
+                    >
+                      {x.name} · {x.revision}
+                    </Link>
+                  ))}
+                  {j.state === '已完成' && (
+                    <CommandForm op="followUp" data={target} label="继续追问" clear>
+                      <Input name="question" label="追问内容" />
+                      <label>
+                        <input type="checkbox" name="permission" /> 允许本次追问
+                      </label>
+                    </CommandForm>
+                  )}
+                  {j.manual && j.state === '运行中' && (
+                    <Act op="partial" data={{ ...target, cursor: String(j.cursor) }}>
+                      接收下一事件
+                    </Act>
+                  )}
+                  {j.state === '停止待确认' && (
+                    <Act op="cancelFailed" data={target}>
+                      模拟取消失败
+                    </Act>
+                  )}
+                  <div className="actions">
+                    {j.state === '已完成' ? (
+                      <Act op="rerun" data={target}>
+                        重新运行
+                      </Act>
+                    ) : (
+                      j.state !== '已停止' && (
+                        <>
+                          {j.manual && j.state !== '停止待确认' && (
+                            <Act op="run" data={target}>
+                              {j.state === '等待补写' ? '接续写回' : '继续运行'}
+                            </Act>
+                          )}
+                          <Act op="stop" data={target}>
+                            {j.state === '停止待确认' ? '确认子任务停止' : '停止任务'}
+                          </Act>
+                        </>
+                      )
+                    )}
+                  </div>
+                </Panel>
+              )
+            })}
+        </div>
+      </div>
+    </div>
+  )
+}

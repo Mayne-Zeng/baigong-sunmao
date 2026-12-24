@@ -26,16 +26,12 @@
         "./src/*"
       ]
     },
-    "allowJs": true
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src",
+    "mock",
     "e2e",
     "*.config.ts"
-  ],
-  "exclude": [
-    "src/demo",
-    "src/workbench",
-    "*.demo.config.ts"
   ]
 }

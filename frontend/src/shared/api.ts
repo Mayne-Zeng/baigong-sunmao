@@ -1,0 +1,113 @@
+import { useQuery } from '@tanstack/react-query'
+import type * as Wire from './wire'
+import type { Session } from '@/work/types'
+import type { TaskView, Projects } from '@/projects/model'
+
+export class Failure extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public traceId?: string,
+  ) {
+    super(message)
+  }
+}
+export function unavailable(): never {
+  throw new Failure('NOT_FOUND', '无法访问指定内容，请核对地址或访问权限。')
+}
+async function fetchJson<T>(prefix: string, path: string, options: RequestInit = {}): Promise<T> {
+  try {
+    const response = await fetch(prefix + path, {
+      cache: 'no-store',
+      redirect: 'error',
+      ...options,
+      signal: AbortSignal.any([AbortSignal.timeout(10000), ...(options.signal ? [options.signal] : [])]),
+    })
+    const body = await response.json()
+    if (!response.ok) {
+      if (response.status === 401 || body.code === 'CSRF_INVALID') window.dispatchEvent(new Event('session-ended'))
+      if (path === 'session/login') throw new Failure('ACCESS_DENIED', '账号或密码无效，或入口已关闭')
+      if (response.status === 404 || body.code === 'ACCESS_DENIED') unavailable()
+      if (body.code === 'VERSION_CHANGED')
+        throw new Failure(body.code, '有更新，已保留输入。请载入最新内容后核对再保存。', body.traceId)
+      throw new Failure(body.code ?? 'TEMPORARY', body.message ?? '读取失败，请稍后重试。', body.traceId)
+    }
+    return body
+  } catch (err) {
+    if (err instanceof Failure || options.signal?.aborted) throw err
+    throw new Failure('TEMPORARY', '连接中断，请检查网络后重试。')
+  }
+}
+export const request = <T>(path: string, options?: RequestInit) => fetchJson<T>('/api/v1/', path, options)
+export const sample = <T>(path: string, options?: RequestInit) => fetchJson<T>('/api/sample/', path, options)
+
+export async function readSession(signal?: AbortSignal): Promise<Session> {
+  const s = await request<Wire.Session>('session', { signal })
+  const details = await sample<Pick<Session, 'actor' | 'samples' | 'presetEnabled'>>('context', { signal })
+  if (s.state === 'authenticated' ? details.actor?.id !== s.personId : !!details.actor) unavailable()
+  return { ...s, ...details }
+}
+async function query(path: string, signal: AbortSignal): Promise<unknown> {
+  if (path === 'directory') return (await import('./projections')).directory(signal)
+  if (path === 'operations') return (await import('./projections')).operations(signal)
+  if (path.startsWith('packages/')) return (await import('./projections')).packageInfo(path, signal)
+  if (path.startsWith('code/')) return (await import('./projections')).code(path, signal)
+  if (path.startsWith('assets/')) return (await import('../studio/readAsset')).readAsset(path, signal)
+  if (path.startsWith('issues/') || path.startsWith('instances/') || path.startsWith('imports/'))
+    return request(path, { signal })
+  if (/^(dependency-conflicts|conversations|requests|runs|agents|models)\//.test(path))
+    return request(path, { signal })
+  if (path === 'session') return readSession(signal)
+  if (path === 'products') return (await import('./projections')).page(path, signal)
+  if (path.startsWith('products/') || path.startsWith('releases/')) return request(path, { signal })
+  if (path === 'projects') {
+    const list = await (await import('./projections')).page('projects', signal)
+    const projection = await sample<Projects>('projects', { signal })
+    return { ...projection, list: projection.list.filter((x) => list.items.some((p) => p.id === x.id)) }
+  }
+  if (path.startsWith('projects/')) {
+    const id = path.slice(9)
+    const project = await request<Wire.Project>(path, { signal })
+    if (project.id !== id) throw new Failure('BASIS_CHANGED', '无法核实项目、任务或本人连接，请重新读取。')
+    const t = await sample<TaskView>(path, { signal })
+    if (t.project.id !== id || t.project.name !== project.name) unavailable()
+    return (await import('./projections')).projectInfo(t, signal)
+  }
+  return sample(path, { signal })
+}
+export function useRead<T>(path: string) {
+  return useQuery({
+    queryKey: ['workspace', path],
+    queryFn: ({ signal }) => query(path, signal) as Promise<T>,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+}
+
+export function useWire<T>(path: string | undefined) {
+  return useQuery({
+    queryKey: ['workspace', path],
+    enabled: !!path,
+    queryFn: ({ signal }) => request<T>(path!, { signal }),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+}
+export function useLookup<T>(path: string, token: string, body: object | undefined) {
+  return useQuery({
+    queryKey: ['workspace', path, body],
+    enabled: !!body,
+    queryFn: ({ signal }) =>
+      request<T>(path, {
+        signal,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+        body: JSON.stringify(body),
+      }),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+}
