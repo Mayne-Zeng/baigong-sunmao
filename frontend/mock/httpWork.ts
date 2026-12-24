@@ -1,3 +1,4 @@
+import { roles } from '../src/work/types.ts'
 import { scopeRead, scopeWrite } from './scopeHttp.ts'
 import { improvementRead, improvementWrite } from './improvements.ts'
 import { reportRead, reportWrite } from './qualification.ts'
@@ -50,7 +51,8 @@ function canReplay(db: Workspace, a: Person, op: string, scope: string, result: 
   const intakeId = (result as { id?: string })?.id
   if (['startIntake', 'editIntake', 'actIntake'].includes(op))
     return work(db, a).notes.some((n) => n.id === intakeId)
-  if (['setPolicy', 'grantRole', 'restrict'].includes(op)) return a.admin
+  if (['setPolicy', 'grantRole', 'restrict', 'setDefaultModel', 'addModel', 'saveAgent'].includes(op))
+    return a.admin
   if (!a.writer) return false
   if (!result) return false
   if (['remember', 'editMemory'].includes(op) && (result as Wire.Memory).kind === 'preference')
@@ -190,7 +192,12 @@ export function handle(db: Workspace, call: Call) {
       'restrict',
     ].includes(op)
   )
-    check(a.writer, '没有访问权限', 'ACCESS_DENIED')
+    check(
+      a.writer ||
+        (a.admin && ['agent', 'defaultModel', 'usage', 'addModel', 'saveAgent', 'setDefaultModel'].includes(op)),
+      '没有访问权限',
+      'ACCESS_DENIED',
+    )
   switch (op) {
     case 'product':
       return need(db.products.find((x) => x.id === params.productId))
@@ -264,7 +271,13 @@ export function handle(db: Workspace, call: Call) {
   const traceId = randomUUID()
   const result = validateResponse(call, mutate(copy, a, call, traceId))
   if (scope) copy.receipts.push({ actor: a.id, operationId: op, scope, key, fingerprint, result, traceId })
-  audit(copy, op, key, '操作成功')
+  const subject =
+    op === 'createAccount'
+      ? (body as Wire.AccountCreate).loginName
+      : op === 'restrict'
+        ? (body as Wire.Restriction).basisId
+        : params.personId
+  audit(copy, op, key, '操作成功', subject)
   copy.seq++
   Object.assign(db, copy)
   if (op === 'ask' || op === 'rerun') autoProgress(db, a, result)
@@ -328,7 +341,14 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
       const linked =
         form.ownerRef === a.id
           ? undefined
-          : need(db.people.find((x) => x.id === ref('account-person', form.loginName, form.ownerRef)))
+          : need(
+              db.people.find(
+                (x) =>
+                  x.id === ref('account-person', form.loginName, form.ownerRef) &&
+                  !x.deleted &&
+                  x.source === 'personal',
+              ),
+            )
       execute({ id: form.loginName, name: form.displayName, kind: form.kind, password: form.initialPassword })
       const created = need(db.people.at(-1))
       if (linked) created.principal = linked.principal
@@ -339,7 +359,7 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
     case 'restrict': {
       check(a.admin, '需要管理员', 'ACCESS_DENIED')
       const id = need(op === 'restrict' ? (body as Wire.Restriction).basisId : params.personId)
-      const target = need(db.people.find((p) => p.id === id))
+      const target = need(db.people.find((p) => p.id === id && !p.deleted))
       if (op !== 'restrict') version(call, target.seq)
       if (op === 'manageAccount') {
         const form = body as Wire.AccountAction
@@ -353,10 +373,13 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
       }
       if (op === 'grantRole') {
         const form = body as Wire.Role
-        check(form.scopeRef === 'workspace' && form.roleKey === 'writer', '角色或授权范围无效')
-        execute({ id, basis: ref('basis', id, form.basisId) })
+        check(
+          form.scopeRef === 'workspace' && (form.roleKey === 'writer' || Object.hasOwn(roles, form.roleKey)),
+          '角色或授权范围无效',
+        )
+        execute({ id, role: form.roleKey, basis: ref('basis', id, form.basisId) })
       } else execute({ id, basis: ref('basis', id, (body as Wire.Restriction).reasonRef) })
-      return { id, seq: target.seq, state: target.writer ? 'granted' : 'restricted', traceId }
+      return { id, seq: target.seq, state: op === 'grantRole' ? 'granted' : 'restricted', traceId }
     }
     case 'setPolicy': {
       const form = body as Wire.PolicyChange

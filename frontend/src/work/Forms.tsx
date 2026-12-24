@@ -1,9 +1,10 @@
+import { Logs } from '@/settings/History'
+import { Feedback } from '@/components/ui/feedback'
+import { Form, FormArea, FormInput } from '@/components/ui/form'
 import { PageHeader } from '@/shared/ui'
 import { DateInput } from '@/components/ui/date-input'
 import { Field } from '@/components/ui/field'
 import { Select } from '@/components/ui/select'
-import { readingChoices } from '@/shared/preferences'
-import type * as Wire from '@/shared/wire'
 import { ChevronRight, ClipboardCheck, FilePenLine, FolderOpen } from 'lucide-react'
 import { currentVersion, useDestination, useNavigation } from '@/shared/navigation'
 import { ProductIcon } from '@/shared/Workspace'
@@ -13,10 +14,10 @@ import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Panel, State } from '@/shared/ui'
-import { fields, useWork } from './Session'
+import { fields, useAction, useWork } from './Session'
 import type { Fields, Note } from './types'
 import type { Product, Row, Directory, Release } from '@/product/model'
-import { useRead, useWire } from '@/shared/api'
+import { useRead } from '@/shared/api'
 
 export function CommandForm({
   op,
@@ -26,8 +27,14 @@ export function CommandForm({
   clear = false,
   disabled = false,
   onSaved,
+  checks,
+  cancel,
+  danger,
 }: {
+  cancel?: () => void
+  danger?: boolean
   op: string
+  checks?: import('@/components/ui/validation').Checks
   data?: Fields
   children?: ReactNode
   label: string
@@ -35,32 +42,29 @@ export function CommandForm({
   disabled?: boolean
   onSaved?: (submitted: Fields) => void
 }) {
-  const { run, busy } = useWork()
+  const primary = [
+    'workspaceConfig',
+    'saveAgent',
+    'ask',
+    'registerAsset',
+    'createEdition',
+    'registerProject',
+    'adopt',
+    'submitAssertion',
+    'publish',
+    'startIntake',
+    'resolveIssue',
+    'grantMcp',
+  ].includes(op)
+  const { run, busy, button, notice, clear: clearIssue } = useAction()
   return (
-    <form
+    <Form
+      onEdit={clearIssue}
+      checks={checks}
       data-operation={op}
-      className={
-        'actions command ' +
-        ([
-          'ask',
-          'registerAsset',
-          'createEdition',
-          'registerProject',
-          'adopt',
-          'submitAssertion',
-          'publish',
-          'startIntake',
-          'resolveIssue',
-          'grantMcp',
-        ].includes(op)
-          ? 'command-primary'
-          : '')
-      }
-      onSubmit={async (e) => {
-        const invalid = e.defaultPrevented
-        e.preventDefault()
-        if (disabled || invalid) return
-        const form = e.currentTarget
+      className={primary ? 'actions command command-primary' : 'actions command'}
+      onSubmit={async (form) => {
+        if (disabled || busy) return
         const submitted = fields(form)
         await run(op, { ...data, ...submitted }, () => {
           onSaved?.(submitted)
@@ -69,18 +73,33 @@ export function CommandForm({
       }}
     >
       {children}
-      <Button type="submit" disabled={busy || disabled} variant="outline">
-        {label}
-      </Button>
-    </form>
+      {cancel ? (
+        <div className="modal-footer">
+          <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
+            取消
+          </Button>
+          <Button {...button} disabled={busy || disabled} type="submit" variant={danger ? 'danger' : 'primary'}>
+            {label}
+          </Button>
+        </div>
+      ) : (
+        <Button {...button} type="submit" disabled={busy || disabled} variant={primary ? 'primary' : 'outline'}>
+          {label}
+        </Button>
+      )}
+      {notice}
+    </Form>
   )
 }
 export function Act({ op, data = {}, children }: { op: string; data?: Fields; children: ReactNode }) {
-  const { run, busy } = useWork()
+  const { run, busy, button, notice } = useAction()
   return (
-    <Button type="button" disabled={busy} variant="outline" onClick={() => void run(op, data)}>
-      {children}
-    </Button>
+    <>
+      <Button {...button} type="button" disabled={busy} variant="outline" onClick={() => void run(op, data)}>
+        {children}
+      </Button>
+      {notice}
+    </>
   )
 }
 export function Input({
@@ -89,12 +108,22 @@ export function Input({
   value,
   optional,
   type = 'text',
+  min,
+  max,
+  step,
+  pattern,
+  formatHint,
 }: {
   name: string
   label: string
   value?: string
   optional?: boolean
   type?: string
+  min?: number
+  max?: number
+  step?: number | 'any'
+  pattern?: string
+  formatHint?: string
 }) {
   return (
     <Field caption={label} optional={optional}>
@@ -102,11 +131,17 @@ export function Input({
         type === 'month' || type === 'date' ? (
           <DateInput id={id} type={type} name={name} label={label} defaultValue={value} required={!optional} />
         ) : (
-          <input
+          <FormInput
             id={id}
             name={name}
             aria-label={label}
             required={!optional}
+            min={min}
+            max={max}
+            step={step}
+            pattern={pattern}
+            data-format-hint={formatHint}
+            minLength={type === 'password' ? 8 : undefined}
             type={type}
             defaultValue={value}
             placeholder={'请输入' + label}
@@ -128,7 +163,7 @@ function NoteEditor({ n, products }: { n: Note; products: Row[] }) {
     <Panel title={n.name || '我的想法'} action={<span className="badge">{n.state}</span>}>
       {editable ? (
         <CommandForm op="editIntake" data={data} label="保存修改">
-          <textarea
+          <FormArea
             name="statement"
             aria-label="原话"
             required
@@ -137,7 +172,7 @@ function NoteEditor({ n, products }: { n: Note; products: Row[] }) {
           />
         </CommandForm>
       ) : dirty ? (
-        <textarea aria-label="保留的输入" readOnly value={input} />
+        <FormArea aria-label="保留的输入" readOnly value={input} />
       ) : null}
       <p>已保存原话　{n.statement}</p>
       <p>待核问题　适用哪些场景？达到上限时如何处理？</p>
@@ -298,7 +333,7 @@ export function MyWork() {
       ) : null}
       <Panel title="从一句话开始">
         <CommandForm op="startIntake" label="保存个人稿" clear>
-          <textarea
+          <FormArea
             name="statement"
             id="idea"
             placeholder="记下要解决的问题，可以稍后再补充。"
@@ -317,185 +352,6 @@ export function MyWork() {
         <summary>查看操作记录</summary>
         <Logs />
       </details>
-    </div>
-  )
-}
-function Logs() {
-  const { w, a } = useWork()
-  const [receipt, open] = useState('')
-  const audit = useWire<Wire.Row>(receipt ? 'audit/' + encodeURIComponent(receipt) : undefined)
-  return (
-    <Panel title="操作记录与回执">
-      {w.log.length ? (
-        w.log.map((l, i) => (
-          <div key={i} className="line">
-            <span>
-              {l.actor} · {l.op}　{l.result}
-            </span>
-            <small>
-              {new Date(l.when).toLocaleString()}　{l.key}
-            </small>
-            {l.actor === a.id && l.key && (
-              <button className="link" onClick={() => open(receipt === l.key ? '' : l.key)}>
-                {receipt === l.key ? '收起核对' : '核对操作'}
-              </button>
-            )}
-            {receipt && receipt === l.key && (
-              <small>
-                {audit.data?.id === receipt
-                  ? '已留存 · ' + audit.data.label
-                  : audit.error
-                    ? '暂不可核实'
-                    : '正在核对…'}
-              </small>
-            )}
-          </div>
-        ))
-      ) : (
-        <State>暂无记录</State>
-      )}
-    </Panel>
-  )
-}
-function Preference({ row }: { row?: Wire.Row }) {
-  const saved = useWire<Wire.Memory>(row ? 'memories/' + row.id : undefined)
-  if (row && (saved.error || saved.data?.kind !== 'preference' || saved.data.seq !== row.seq))
-    return (
-      <State error={saved.error} retry={() => void saved.refetch()}>
-        正在核对本人偏好…
-      </State>
-    )
-  const target = { kind: 'preference', memoryId: row?.id ?? '', memorySeq: String(row?.seq ?? 1) }
-  return (
-    <Panel title="本人通用偏好" action={<small>不随项目工具输出</small>}>
-      <p>选择资产目录的默认查看方式，不保存项目原文或引用。</p>
-      <CommandForm
-        key={target.memoryId + target.memorySeq}
-        op={row ? 'editMemory' : 'remember'}
-        data={target}
-        label={row ? '更新偏好' : '明确保存偏好'}
-      >
-        <Select field aria-label="通用偏好" name="text" required defaultValue={row ? saved.data?.content : ''}>
-          <option value="">选择资产查阅顺序</option>
-          {readingChoices.map((option) => (
-            <option key={option}>{option}</option>
-          ))}
-        </Select>
-      </CommandForm>
-      {row && (
-        <Act op="forget" data={target}>
-          删除偏好
-        </Act>
-      )}
-    </Panel>
-  )
-}
-export function Accounts() {
-  const { a, w, s, sign } = useWork()
-  const self = useWire<Wire.Account>('people/' + a.id)
-  const policy = useWire<Wire.Policy>(a.admin ? 'login-policy' : undefined)
-  const grants = useWire<Wire.Page>(a.writer ? 'connections/grants' : undefined)
-  const memories = useWire<Wire.Page>(a.writer ? 'memories' : undefined)
-  return (
-    <div className="stack accounts">
-      <PageHeader title="账号与权限" subtitle="维护个人账号、工作区授权，查阅操作回执。"></PageHeader>
-      <Panel
-        title={a.displayName}
-        action={
-          <button
-            className="link"
-            onClick={() => {
-              if (confirm('清除此浏览器全部合成样本并退出？')) sign('reset')
-            }}
-          >
-            复位本机样本
-          </button>
-        }
-      >
-        {self.data && (
-          <p>
-            本人账号　{self.data.id}　·　{self.data.enabled ? '已启用' : '已停用'}　·　
-            {self.data.mustChange ? '需更新密码' : '密码已设置'}
-          </p>
-        )}
-        {grants.data && memories.data && (
-          <p>
-            有效项目连接　{grants.data.items.filter((x) => x.state === 'active').length}　·　本人项目记忆　
-            {memories.data.items.filter((x) => x.state !== 'preference').length} 份
-          </p>
-        )}
-        <form
-          className="actions command"
-          onSubmit={(ev) => {
-            ev.preventDefault()
-            sign('password', fields(ev.currentTarget))
-          }}
-        >
-          <Input name="newPassword" type="password" label="新密码" />
-          <Button variant="outline">修改密码</Button>
-        </form>
-      </Panel>
-      {a.writer && memories.data && <Preference row={memories.data.items.find((x) => x.state === 'preference')} />}
-      {a.admin && (
-        <>
-          <Panel
-            title="新增成员"
-            action={
-              <Act op="setPolicy" data={{ enabled: String(!(policy.data?.presetEnabled ?? s.presetEnabled)) }}>
-                {(policy.data?.presetEnabled ?? s.presetEnabled) ? '关闭预置入口' : '开放预置入口'}
-              </Act>
-            }
-          >
-            <CommandForm op="createAccount" label="创建账号" clear>
-              <Input name="id" label="登录名" />
-              <Input name="name" label="显示名称" />
-              <Input type="password" name="password" label="临时密码" />
-              <Select field name="alias" aria-label="人员归属">
-                <option value="">新人员</option>
-                {w.people.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    同一人员 · {x.displayName}（{x.id}）
-                  </option>
-                ))}
-              </Select>
-              <small>同一人员的多个账号不能互相核验，权限仍需单独授予。</small>
-            </CommandForm>
-          </Panel>
-          <Panel title="工作区授权">
-            {w.people.map((p) => (
-              <details key={p.id}>
-                <summary>
-                  {p.displayName} · {p.id}　{p.enabled ? (p.writer ? '产品协作' : '仅个人稿') : '停用'}
-                </summary>
-                {p.id !== a.id ? (
-                  <>
-                    <CommandForm
-                      op={p.writer ? 'restrict' : 'grantRole'}
-                      data={{ id: p.id }}
-                      label={p.writer ? '收回协作权限' : '授权产品协作'}
-                    >
-                      <Input name="basis" label="授权依据" />
-                    </CommandForm>
-                    <CommandForm op="manageAccount" data={{ id: p.id }} label={p.enabled ? '停用' : '启用'}>
-                      <Input name="basis" label="审批依据" />
-                    </CommandForm>
-                    <CommandForm op="manageAccount" data={{ id: p.id, action: 'reset' }} label="重置密码" clear>
-                      <Input name="basis" label="重置依据" />
-                      <Input name="password" type="password" label="新临时密码" />
-                    </CommandForm>
-                  </>
-                ) : (
-                  <p>本人账号</p>
-                )}
-              </details>
-            ))}
-          </Panel>
-        </>
-      )}
-      {w.transfers.map((t, i) => (
-        <p key={i}>交接记录　{t}</p>
-      ))}
-      <Logs />
     </div>
   )
 }
@@ -576,7 +432,8 @@ export function ProductEditor({ p, dir }: { p: Product; dir: Directory }) {
               .map((c) => (
                 <div key={c.id}>
                   <CommandForm op="editCapability" label="更新定义" data={{ ...data, id: c.id }}>
-                    <input
+                    <FormInput
+                      required
                       name="statement"
                       aria-label="工作定义"
                       value={inputs[c.id] ?? c.statement}
@@ -584,7 +441,7 @@ export function ProductEditor({ p, dir }: { p: Product; dir: Directory }) {
                     />
                   </CommandForm>
                   {(inputs[c.id] ?? c.statement) !== c.statement ? (
-                    <p role="alert">请先更新定义。已保存　{c.statement}</p>
+                    <Feedback tone="warning">请先更新定义。已保存　{c.statement}</Feedback>
                   ) : (
                     <CommandForm op="confirmCapability" data={{ ...data, id: c.id }} label="确认能力">
                       <Input name="name" label="能力名称" />

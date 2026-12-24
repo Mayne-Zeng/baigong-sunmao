@@ -1,3 +1,4 @@
+import { useFieldIssue } from './form'
 import * as Picker from '@radix-ui/react-select'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import {
@@ -73,7 +74,7 @@ function Control({
   const items = choices(children)
   const [local, set] = useState(defaultValue)
   const [open, toggle] = useState(false)
-  const [invalid, mark] = useState(false)
+  const { check, edit, hint } = useFieldIssue()
   const trigger = useRef<HTMLButtonElement | null>(null)
   const firstMove = useRef(0)
   const wasOpen = useRef(false)
@@ -90,23 +91,17 @@ function Control({
     if (!form) return
     const reset = () => {
       set(defaultValue)
-      mark(false)
       toggle(false)
     }
-    const validate = (event: SubmitEvent) => {
-      if (required && !current && !trigger.current?.matches(':disabled')) {
-        if (!event.defaultPrevented) trigger.current?.focus()
-        mark(true)
-        event.preventDefault()
-      }
-    }
     form.addEventListener('reset', reset)
-    form.addEventListener('submit', validate)
-    return () => {
-      form.removeEventListener('reset', reset)
-      form.removeEventListener('submit', validate)
-    }
-  }, [defaultValue, current, required])
+    return () => form.removeEventListener('reset', reset)
+  }, [defaultValue])
+  const previous = useRef(current)
+  useLayoutEffect(() => {
+    if (previous.current === current) return
+    previous.current = current
+    if (trigger.current) edit?.(trigger.current)
+  }, [current, edit])
   useEffect(() => {
     if (inactive) toggle(false)
   }, [inactive])
@@ -123,7 +118,6 @@ function Control({
       onValueChange={(next) => {
         const raw = next.slice(2)
         if (value === undefined) set(raw)
-        mark(false)
         onValueChange?.(raw)
       }}
     >
@@ -133,10 +127,10 @@ function Control({
         className={cn('select-trigger', className)}
         id={id}
         data-value={current}
+        data-no-choices={(required && !disabled && inactive) || undefined}
         aria-label={label}
         aria-required={required}
-        aria-describedby={invalid && !current && id ? id + '-issue' : undefined}
-        aria-invalid={(invalid && !current) || undefined}
+        {...check}
         title={selected?.label || label}
         onKeyDown={(e) => {
           if (!open && !e.altKey) firstMove.current = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -147,11 +141,7 @@ function Control({
           <ChevronDown size={16} aria-hidden />
         </Picker.Icon>
       </Picker.Trigger>
-      {invalid && !current && (
-        <small role="alert" id={id ? id + '-issue' : undefined} className="field-error">
-          请选择{label}
-        </small>
-      )}
+      {hint}
       <Picker.Portal>
         <Picker.Content
           className="select-menu"

@@ -1,0 +1,182 @@
+.user-card {
+  position: relative;
+  margin: 25px 0 16px;
+  padding-right: 4px;
+  border-radius: 9px;
+  transition: background-color 130ms ease;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.user-card::before {
+  content: '';
+  position: absolute;
+  inset: -13px 0 auto;
+  border-top: 1px solid var(--color-line);
+}
+.user-trigger,
+.menu-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-width: 0;
+}
+.user-trigger {
+  flex: 1;
+  padding: 7px 5px;
+  border-radius: 9px;
+}
+.person-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 600;
+  background: #e5ece9;
+  color: #385e52;
+}
+.person-mark.role-admin {
+  background: #d8ebe3;
+  color: #095641;
+}
+.person-mark.role-product {
+  background: #e5ecfc;
+  color: #375ba1;
+}
+.person-mark.role-project {
+  background: #fbebd6;
+  color: #88501b;
+}
+.user-trigger .person-mark {
+  position: relative;
+}
+.user-trigger .person-mark::after {
+  content: '';
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--paper);
+  background: #20996d;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+}
+.user-caption {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+.user-caption b,
+.user-caption small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.user-caption b {
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 550;
+  color: var(--color-ink);
+}
+.user-caption small {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--color-muted);
+}
+.user-settings {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  color: #46685e;
+}
+.user-card:has(.user-trigger:is(:hover, [data-state='open'])) {
+  background: var(--hover);
+}
+.user-card > :focus-visible {
+  outline-offset: -2px;
+}
+.user-settings:is(:hover, [data-active]) {
+  color: var(--jade);
+}
+.user-settings[data-active] svg {
+  stroke-width: 2.1;
+}
+.user-card:not(:has(.user-trigger[data-state='open'])) .user-settings:hover {
+  background: var(--hover);
+}
+.user-menu {
+  width: 246px;
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  box-shadow: var(--menu-shadow);
+  background: white;
+  z-index: 55;
+}
+.menu-identity {
+  padding: 11px 10px 15px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--faint);
+}
+.menu-identity .person-mark {
+  width: 39px;
+  height: 39px;
+  font-size: 16px;
+}
+.user-menu > :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 11px;
+  height: 38px;
+  font-size: 14px;
+  border-radius: 6px;
+  color: var(--color-ink);
+}
+.user-menu > :is(a, button):is(:hover, :focus-visible) {
+  background: var(--row-hover);
+  color: var(--jade);
+  outline-offset: -2px;
+}
+.user-menu svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+.user-menu .menu-logout {
+  color: var(--danger);
+}
+.user-menu .menu-logout:is(:hover, :focus-visible) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.menu-rule {
+  border-top: 1px solid var(--faint);
+  margin-block: 5px;
+}
+@media (max-width: 1200px) {
+  .user-trigger {
+    gap: 7px;
+    padding-inline: 2px;
+  }
+  .user-trigger .person-mark {
+    width: 30px;
+    height: 30px;
+  }
+  .user-trigger .user-caption b {
+    font-size: 13px;
+  }
+  .user-settings {
+    width: 31px;
+  }
+}

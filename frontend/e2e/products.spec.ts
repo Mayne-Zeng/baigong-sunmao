@@ -1,3 +1,4 @@
+import { serviceStatus } from './auth'
 import { pick } from './select'
 import { login } from './auth'
 test.beforeEach(async ({ page }) => {
@@ -131,6 +132,6 @@ test('列表失败时仍可诊断', async ({ page }) => {
   )
   await page.goto('/')
   await expect(page.getByRole('alert')).toBeVisible()
-  await page.getByRole('link', { name: '服务状态' }).click()
+  await serviceStatus(page)
   await expect(page.getByText('已就绪')).toBeVisible()
 })

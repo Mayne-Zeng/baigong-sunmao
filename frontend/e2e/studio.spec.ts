@@ -1,5 +1,5 @@
 import { pick } from './select'
-import { publishFirst } from './journeys'
+import { publishFirst, switchUser } from './journeys'
 import { test, expect, type Page } from '@playwright/test'
 import { login } from './auth'
 const fill = (p: Page, name: string, value: string) =>
@@ -140,8 +140,11 @@ test('未保存文件阻止封存，取消离开保留输入', async ({ page: p 
   await fill(p, '文件相对路径', 'test.md')
   await fill(p, '文件正文', '在编')
   await expect(p.getByRole('button', { name: '封存修订' })).toBeDisabled()
-  p.once('dialog', (d) => d.dismiss())
   await p.getByRole('link', { name: '1.0', exact: true }).click()
+  const dialog = p.getByRole('alertdialog')
+  await expect(dialog.getByRole('button', { name: '继续编辑' })).toBeFocused()
+  await p.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
   await expect(p.getByLabel('文件正文')).toHaveValue('在编')
 })
 test('两个窗口分别保存原件，过期稿保留输入', async ({ page: p, context }) => {
@@ -207,12 +210,25 @@ test('封存的文本跨分片后仍保留长空白与末尾换行', async ({ pa
   await p.getByRole('link', { name: /跨片段原文/ }).click()
   await expect(p.getByLabel('编辑原文')).toHaveValue(body)
 })
+async function registerModels(p: Page, names: string[]) {
+  await p.goto('/settings/models')
+  for (const name of names) {
+    await click(p, '添加模型')
+    await fill(p, '模型显示名称', name)
+    await fill(p, '模型标识', 'model-' + names.indexOf(name))
+    await click(p, '保存模型')
+    await expect(p.locator('.provider-model').filter({ hasText: name })).toBeVisible()
+  }
+  await p.getByRole('link', { name: '模型策略', exact: true }).click()
+}
 test('助手自动回复、产品隔离、调整模型和重新打开原会话', async ({ page: p }) => {
-  await login(p)
-  await p.goto('/assistant')
-  await click(p, '模型与智能体')
-  await fill(p, '默认主模型', '模拟查询模型')
+  await login(p, 'admin')
+  await registerModels(p, ['模拟查询模型'])
+  await pick(p.getByLabel('默认主模型'), '模拟查询模型')
   await click(p, '更新配置')
+  await expect(p.locator('.effective-policy')).toContainText(/当前模型.*模拟查询模型/)
+  await p.goto('/assistant')
+  await switchUser(p, 'product')
   await expect(p.getByText(/当前模型.*模拟查询模型/)).toBeVisible()
   await pick(p.getByLabel('检索产品'), 'p-2')
   await fill(p, '问题', '群组成员查询')
@@ -225,18 +241,20 @@ test('助手自动回复、产品隔离、调整模型和重新打开原会话',
   await expect(p.locator('pre')).toContainText('没有匹配依据')
 })
 test('仅默认主模型变更时保留显式指定配置，断流重连不重发问题', async ({ page: p }) => {
-  await login(p)
-  await p.goto('/assistant')
-  await click(p, '模型与智能体')
-  await fill(p, '单独指定，留空继承', '本次指定')
+  await login(p, 'admin')
+  await registerModels(p, ['本次指定', '新默认'])
+  await pick(p.getByLabel('助手指定模型'), '本次指定')
   await click(p, '更新配置')
-  await expect(p.getByText(/当前模型.*本次指定/)).toBeVisible()
+  await expect(p.locator('.effective-policy')).toContainText(/当前模型.*本次指定/)
   const settings = async () => await (await p.request.get('/api/v1/agents/workbench')).json()
   const first = await settings()
-  await fill(p, '默认主模型', '新默认')
+  await pick(p.getByLabel('默认主模型'), '新默认')
   await click(p, '更新配置')
   await expect(p.getByRole('status')).toContainText('已更新默认模型')
   expect(await settings()).toEqual(first)
+  await p.goto('/assistant')
+  await switchUser(p, 'product')
+  await expect(p.getByRole('heading', { name: '从产品标准中查找答案' })).toBeVisible()
   let count = 0
   p.on('request', (req) => {
     if (req.url().endsWith('/messages') && req.method() === 'POST') count++

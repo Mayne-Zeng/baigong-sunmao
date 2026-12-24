@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test'
+import { login } from './auth'
+import { localPasswords } from '../mock/localAccounts'
+
+test('登录页在 PC 上居中，两种方式等分，企业登录不提交账号', async ({ page }) => {
+  let writes = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/session/login')) writes++
+  })
+  await page.goto('/')
+  const personal = page.getByRole('tab', { name: '个人账号' })
+  const company = page.getByRole('tab', { name: '企业登录' })
+  const name = page.getByLabel('账号', { exact: true }),
+    pass = page.getByLabel('密码', { exact: true })
+  await expect(name).toHaveValue('admin')
+  await expect(pass).toHaveValue('')
+  await expect(page.getByText('工作台管理员')).toBeVisible()
+  await expect(page.getByText(/临时示例|预置账号|本机体验账号|复制临时密码/)).toHaveCount(0)
+  const submit = page.getByRole('button', { name: '登录工作台' })
+  await expect(submit.locator('svg')).toHaveCount(0)
+  await expect(submit).toHaveCSS('height', '48px')
+  for (const width of [960, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 800 })
+    const box = await submit.boundingBox(),
+      a = await personal.boundingBox(),
+      b = await company.boundingBox()
+    expect(Math.abs(box!.x + box!.width / 2 - width / 2)).toBeLessThan(1)
+    expect(Math.abs(a!.width - b!.width)).toBeLessThan(0.1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await name.fill('member')
+  await pass.fill('preview-only')
+  await page.getByRole('button', { name: '显示密码' }).click()
+  await expect(pass).toHaveAttribute('type', 'text')
+  await personal.press('ArrowRight')
+  await expect(company).toBeFocused()
+  await expect(page.getByText('企业登录暂未开放')).toBeVisible()
+  await expect(submit).toBeHidden()
+  await company.press('Enter')
+  await page.getByRole('button', { name: '使用个人账号' }).click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('member')
+  await expect(pass).toHaveValue('preview-only')
+  await expect(pass).toHaveAttribute('type', 'password')
+  expect(writes).toBe(0)
+})
+test('个人账号按契约登录，失败时不合榫，管理员不隐式取得产品权限', async ({ page }) => {
+  await page.goto('/')
+  const pass = page.getByLabel('密码', { exact: true })
+  await pass.fill('invalid-password')
+  await pass.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('无效')
+  await expect(page.locator('.joined')).toHaveCount(0)
+  await pass.fill(localPasswords().admin)
+  const call = page.waitForRequest((r) => r.url().endsWith('/session/login'))
+  await pass.press('Enter')
+  expect((await call).postDataJSON().method).toBe('personal')
+  await page.locator('.login-page.joined').waitFor({ state: 'attached' })
+  await expect(page).toHaveURL(/\/accounts$/)
+  await expect(page.getByRole('row').filter({ hasText: /工作台管理员.*admin.*系统管理员/ })).toBeVisible()
+  const ctx = await (await page.request.get('/api/sample/context')).json()
+  expect(ctx.actor).toMatchObject({ role: 'admin', admin: true, writer: false })
+  expect(ctx.actor).not.toHaveProperty('digest')
+  expect(ctx).not.toHaveProperty('samples')
+  expect((await page.request.get('/api/v1/products/p-1')).status()).toBe(403)
+  await expect(page.getByRole('link', { name: '产品', exact: true })).toHaveCount(0)
+})
+for (const actor of ['product', 'project', 'member'] as const) {
+  test(actor + ' 以个人账号登录并回读独立身份，减少动效时跳过合榫', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    let joined = false
+    await page.exposeFunction('recordJoin', () => {
+      joined = true
+    })
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('.login-page.joined'))
+          (window as unknown as { recordJoin: () => void }).recordJoin()
+      }).observe(document, { attributes: true, attributeFilter: ['class'], subtree: true })
+    })
+    await login(page, actor)
+    const result = await (await page.request.get('/api/sample/context')).json()
+    expect(result.actor).toMatchObject({ id: actor, role: actor, kind: 'personal', admin: false })
+    expect((await page.request.get('/api/v1/login-policy')).status()).toBe(403)
+    await page.goto('/accounts')
+    await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '创建账号' })).toHaveCount(0)
+    expect(joined).toBe(false)
+  })
+}

@@ -1,3 +1,4 @@
+import { serviceStatus } from './auth'
 import { login } from './auth'
 test.beforeEach(async ({ page }) => {
   await login(page)
@@ -29,7 +30,7 @@ test('键盘打开与关闭、错误聚焦、固定地址刷新和后退', async
   await page.reload()
   await expect(page.getByText('p-1', { exact: true })).toBeVisible()
   await expect(page.getByText('r_13', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: '服务状态' }).click()
+  await serviceStatus(page)
   await expect(page.getByText('未接入', { exact: true })).toBeVisible()
   await page.goBack()
   await expect(page.getByText('r_13', { exact: true })).toBeVisible()
@@ -47,10 +48,13 @@ test('残缺路径、非法标识和额外参数不会降级为最新版', async
 })
 
 test('断线后重新检查，地址和标识保留', async ({ page }) => {
-  await page.route('**/internal/health/ready', (route) => route.abort(), { times: 1 })
+  // The dev build can cancel and repeat its initial probe under StrictMode.
+  let disconnected = true
+  await page.route('**/internal/health/ready', (route) => (disconnected ? route.abort() : route.fallback()))
   await page.goto('/products/pin/releases/v9')
-  await page.getByRole('link', { name: '服务状态' }).click()
+  await serviceStatus(page)
   await expect(page.getByText('连接失败')).toBeVisible()
+  disconnected = false
   await page.getByRole('button', { name: '重新检查' }).click()
   await expect(page.getByText('已就绪')).toBeVisible()
   await page.goBack()

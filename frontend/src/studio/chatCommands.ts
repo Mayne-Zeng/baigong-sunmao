@@ -1,3 +1,4 @@
+import type { Registry } from '@/settings/model'
 import type * as W from '@/shared/wire'
 import type { Fields } from '@/work/types'
 import { request, sample, Failure } from '@/shared/api'
@@ -66,35 +67,62 @@ export async function prepareChat(
           Number(f.version),
         )
   }
+  if (op === 'addModel') {
+    if (!f.name || !f.provider || !f.modelKey)
+      throw new Failure('INVALID_INPUT', '请选择供应商，填写模型名称和模型标识。')
+    return write(
+      'models',
+      {
+        name: f.name,
+        protocol: 'chat-completions',
+        connectionRef: await ref(
+          'connection',
+          JSON.stringify({
+            providerId: f.provider,
+            modelKey: f.modelKey,
+            contextWindow: f.contextWindow,
+            maxOutput: f.maxOutput,
+            tools: f.tools,
+            images: f.images,
+            reasoning: f.reasoning,
+          }),
+          'workbench',
+        ),
+        policyRef: await ref('model-policy', 'local', 'workbench'),
+      } satisfies W.ModelConfig,
+      '已添加模型',
+      'collection.addModel',
+    )
+  }
   if (op === 'saveAgent') {
     const primary = f.primary ?? ''
-    if ((!primary && f.disable !== 'on') || (f.backup && (f.backup === primary || f.backup === f.override)))
-      throw new Failure('INVALID_INPUT', '请填写主模型，备用模型需与使用中的主模型不同。')
+    if (f.backup && (f.backup === primary || f.backup === f.override))
+      throw new Failure('INVALID_INPUT', '备用模型不能与默认或指定的主模型相同。')
+    if (primary && primary === f.previousBackup && primary !== f.previousPrimary)
+      throw new Failure('INVALID_INPUT', '要把当前备用模型改为默认，请先移除备用并保存。')
     const reference = (kind: string, text: string) => ref(kind, text, 'workbench')
-    const add = async (name: string) =>
-      (
-        await start<W.ConfigRef>('models', {
-          name,
-          protocol: 'chat-completions',
-          connectionRef: await reference('connection', name),
-          policyRef: await reference('model-policy', 'local'),
-        } satisfies W.ModelConfig)
-      ).id
+    const { models, providers } = await sample<Registry>('registry')
+    const selected = (name: string) => {
+      const model = models.find((entry) => entry.name === name && entry.enabled)
+      if (!model || !providers.some((p) => p.id === model.providerId && p.enabled))
+        throw new Failure('INVALID_INPUT', '模型或供应商已停用，请重新选择。')
+      return model.id
+    }
     const config = {
       profileRev: '1',
       toolPolicyRef: await reference('tools', 'product-read'),
       instructionsRef: await reference(
         'instructions',
-        JSON.stringify({ denied: f.denied ?? '', disable: f.disable === 'on' }),
+        JSON.stringify({ denied: f.denied ?? '', disable: !primary }),
       ),
-      backupModelRef: f.backup ? await add(f.backup) : undefined,
+      backupModelRef: f.backup ? selected(f.backup) : undefined,
     }
     const body: W.AgentConfig = f.override
-      ? { ...config, selection: 'explicit', mainModelRef: await add(f.override) }
+      ? { ...config, selection: 'explicit', mainModelRef: selected(f.override) }
       : { ...config, selection: 'inherit' }
     const before = []
-    if (f.disable !== 'on' && primary !== f.previousPrimary) {
-      const mainModelRef = await add(primary)
+    if (primary && primary !== f.previousPrimary) {
+      const mainModelRef = selected(primary)
       before.push(
         write(
           'models/default',

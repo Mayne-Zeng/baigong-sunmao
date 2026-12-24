@@ -11,7 +11,7 @@ import {
 } from '../src/product/model.ts'
 export type Asset = Original
 export function asset(id: string, name: string, category: Kind, body: string, revision = '1.0'): Asset {
-  return { id, name, category, revision, owner: 'editor', shared: false, revisions: [{ revision, body }] }
+  return { id, name, category, revision, owner: 'product', shared: false, revisions: [{ revision, body }] }
 }
 export function emptyEdition(productId: string, version: string): Edition {
   return {
@@ -50,7 +50,7 @@ export function useOf(capabilityId: string, purpose: Kind, id: string) {
   }
 }
 export function catalog() {
-  const product = createProduct('p-1', '统一工作台', 'editor')
+  const product = createProduct('p-1', '统一工作台', 'product')
   product.mode = 'interface'
   const definitions: Definition[] = [
     {
@@ -161,7 +161,7 @@ export function catalog() {
   }
   return {
     publicByEdition,
-    products: [product, createProduct('p-2', '规则中心', 'editor')],
+    products: [product, createProduct('p-2', '规则中心', 'product')],
     summaries: [
       {
         id: 'p-1',

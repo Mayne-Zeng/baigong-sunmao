@@ -1,3 +1,4 @@
+import { FormArea, FormInput } from '@/components/ui/form'
 import { PageHeader } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { HostControls, useHost } from './HostControls'
@@ -300,7 +301,7 @@ function Task({ task }: { task: TaskView }) {
                     data={{ ...data, action: 'edit' }}
                     onSaved={(f) => edit(f.edit)}
                   >
-                    <textarea aria-label="修订建议" name="edit" defaultValue={c.advice} required />
+                    <FormArea aria-label="修订建议" name="edit" defaultValue={c.advice} required />
                   </CommandForm>
                 )}
                 <p>仅转交原件定位。接手人需用自己的项目连接查阅，不能查看你的问题、对话和个人记忆。</p>
@@ -356,7 +357,7 @@ function Task({ task }: { task: TaskView }) {
             <p>撤回后将停止使用本份内容，保留回执和其他有效来源。</p>
             <CommandForm op="revoke_result" data={{ ...data, receipt: r.id, event: r.event }} label="从原任务撤回">
               <label>
-                <input type="checkbox" name="confirm" required /> 已核对本份来源
+                <FormInput type="checkbox" name="confirm" required /> 已核对本份来源
               </label>
             </CommandForm>
           </details>
@@ -386,7 +387,7 @@ function Task({ task }: { task: TaskView }) {
               ))}
             </Select>
             {!mayReturn && <p role="note">当前工程未允许此类成果回传，正文仅留在本机。</p>}
-            <textarea
+            <FormArea
               readOnly={!mayReturn}
               name="body"
               aria-label="回传正文"

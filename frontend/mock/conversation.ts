@@ -1,3 +1,5 @@
+import { usable } from './settings.ts'
+import { saveModel } from './modelRegistry.ts'
 import { taskView } from './projects.ts'
 import { randomUUID as uid } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
@@ -238,22 +240,22 @@ export function conversationWrite(db: Workspace, a: Person, c: Call, traceId: st
     check(a.admin, '仅管理员可配置', 'ACCESS_DENIED')
     if (op === 'addModel') {
       const f = body as W.ModelConfig
-      check(
-        ref('connection', 'workbench', f.connectionRef) === f.name &&
-          ref('model-policy', 'workbench', f.policyRef) === 'local',
-      )
-      const existing = db.models.find((x) => x.name === f.name)
-      const model = existing ?? { id: uid(), name: f.name }
-      if (!existing) db.models.push(model)
+      const connection = ref('connection', 'workbench', f.connectionRef)
+      check(ref('model-policy', 'workbench', f.policyRef) === 'local')
+      const registered = connection !== f.name
+      const details = registered ? JSON.parse(connection) : { providerId: 'local', modelKey: f.name }
+      const existing = !registered && db.models.find((m) => m.name === f.name)
+      const model = existing || saveModel(db, details.providerId, { ...details, name: f.name })
+      check(usable(db, model), '模型或供应商已停用。')
       return { id: model.id, configRef: model.id, seq: 1 }
     }
     if (op === 'setDefaultModel') {
       verify(ai.defaultSeq)
       const f = body as W.DefaultSelection
       check(ref('default-model', 'workbench', f.decisionRef) === f.mainModelRef)
-      const next = need(db.models.find((x) => x.id === f.mainModelRef))
+      const next = need(db.models.find((x) => x.id === f.mainModelRef && usable(db, x)))
       check(next.name !== ai.backup, '模型选择冲突')
-      const changed = ai.mainId !== f.mainModelRef
+      const changed = !ai.primary || ai.mainId !== f.mainModelRef
       ai.primary = next.name
       ai.mainId = f.mainModelRef
       if (changed && !ai.override) {
@@ -275,8 +277,11 @@ export function conversationWrite(db: Workspace, a: Person, c: Call, traceId: st
     const f = body as W.AgentConfig
     const instruction = JSON.parse(ref('instructions', 'workbench', f.instructionsRef))
     check(ref('tools', 'workbench', f.toolPolicyRef) === 'product-read' && typeof instruction.denied === 'string')
-    const backup = f.backupModelRef ? need(db.models.find((x) => x.id === f.backupModelRef)).name : ''
-    const override = f.selection === 'explicit' ? need(db.models.find((x) => x.id === f.mainModelRef)).name : ''
+    const backup = f.backupModelRef
+      ? need(db.models.find((x) => x.id === f.backupModelRef && usable(db, x))).name
+      : ''
+    const override =
+      f.selection === 'explicit' ? need(db.models.find((x) => x.id === f.mainModelRef && usable(db, x))).name : ''
     chat(db, a, op, {
       primary: ai.primary,
       disable: instruction.disable ? 'on' : '',

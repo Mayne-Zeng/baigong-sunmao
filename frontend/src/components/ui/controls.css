@@ -1,4 +1,6 @@
 :root {
+  --control-surface: #fff;
+  --control-ink: var(--color-ink);
   --control-height: 36px;
   --control-radius: 7px;
   --control-line: #c9d8d2;
@@ -32,14 +34,25 @@ button.select-trigger {
   font-size: 14px;
   line-height: 20px;
   font-weight: 400;
-  color: var(--color-ink);
+  color: var(--control-ink);
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--control-line);
   border-radius: var(--control-radius);
-  background: white;
+  background: var(--control-surface);
   padding: 7px 11px;
   min-height: var(--control-height);
+}
+/* Chromium paints autofill with a UA background. Keep the control's own
+   surface and compose the inset with the normal focus or validation ring. */
+@media (forced-colors: none) {
+  :is(input, textarea):is(:autofill, :-webkit-autofill) {
+    --autofill-surface: inset 0 0 0 100vmax var(--control-surface);
+    box-shadow: var(--autofill-surface);
+    -webkit-text-fill-color: var(--control-ink);
+    caret-color: var(--control-ink);
+    transition-property: border-color;
+  }
 }
 ::placeholder {
   color: #758982;
@@ -59,22 +72,26 @@ textarea:enabled:hover,
 button.select-trigger:enabled:hover {
   border-color: var(--control-hover);
 }
-:where(.shell, .dialog, .signin, .entry)
+:where(.shell, .dialog)
   :is(input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden']), textarea):focus-visible,
 button.select-trigger:is([data-state='open'], :focus-visible),
 label.field-search:focus-within {
   border-color: var(--color-primary);
   outline: none;
-  box-shadow: var(--control-ring);
+  box-shadow: var(--control-ring), var(--autofill-surface, 0 0 transparent);
 }
 label.field-search input[type='search']:is(:hover, :focus-visible, :enabled) {
   border: none;
-  box-shadow: none;
+  box-shadow: var(--autofill-surface, none);
   background: transparent;
   padding: 0;
   min-height: 0;
   outline: none;
   font-size: inherit;
+}
+:is(input, textarea):is([readonly], :disabled) {
+  --control-surface: var(--paper);
+  --control-ink: var(--color-muted);
 }
 input[readonly],
 textarea[readonly],
@@ -191,11 +208,6 @@ button.select-trigger {
 button.select-trigger.original-select {
   max-width: 100%;
 }
-.select-trigger[aria-invalid='true'],
-.form-field :user-invalid {
-  border-color: #b24c32;
-  box-shadow: 0 0 0 3px rgb(175 68 32 / 10%);
-}
 .select-menu {
   z-index: 100;
   --popup-width: var(--radix-select-trigger-width);
@@ -311,9 +323,6 @@ button.select-trigger.original-select {
 .form-field :is(.select-trigger, input:not([type='hidden'])) {
   flex: none;
 }
-.form-field > .field-error {
-  font-size: 12px;
-}
 form.command.actions {
   align-items: flex-end;
   gap: var(--field-gap);
@@ -347,9 +356,6 @@ form.command:has(.form-field) + form.command:has(.form-field) {
 }
 form.command .phase-decision .select-trigger {
   width: 100%;
-}
-.command .form-field input[aria-invalid='true'] {
-  border-color: #b24c32;
 }
 .command .form-field input {
   margin: 0;
@@ -461,9 +467,6 @@ label.field-search:has(input:disabled) {
   width: 100%;
   padding-right: 36px;
   font-variant-numeric: tabular-nums;
-}
-.date-control input[aria-invalid='true'] {
-  border-color: #b24c32;
 }
 .date-control .calendar-trigger {
   position: absolute;

@@ -1,8 +1,9 @@
+import { Feedback } from '@/components/ui/feedback'
 import { Select } from '@/components/ui/select'
 import { useState, useRef } from 'react'
 import { FileUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useWork } from '@/work/Session'
+import { useAction, useWork } from '@/work/Session'
 import { request } from '@/shared/api'
 import type { FileToken } from '@/shared/wire'
 import { topics } from '@/product/model'
@@ -20,7 +21,8 @@ type Choice = {
   token?: FileToken
 }
 export function ImportFiles({ view }: { view: PackageView }) {
-  const { a, s, run, busy } = useWork()
+  const { a, s } = useWork()
+  const { button, notice, run, busy, clear } = useAction()
   const [files, choose] = useState<Choice[]>([])
   const [working, set] = useState(false)
   const [error, fail] = useState('')
@@ -36,6 +38,7 @@ export function ImportFiles({ view }: { view: PackageView }) {
     if (lock.current) return
     lock.current = true
     set(true)
+    clear?.()
     fail('')
     try {
       for (const file of selected) {
@@ -63,6 +66,7 @@ export function ImportFiles({ view }: { view: PackageView }) {
     if (lock.current) return
     lock.current = true
     set(true)
+    clear?.()
     fail('')
     const selected = files.filter((f) => !f.error)
     try {
@@ -148,7 +152,7 @@ export function ImportFiles({ view }: { view: PackageView }) {
             </button>
           </div>
           {item.error ? (
-            <p role="alert">待补传 · {item.error}</p>
+            <Feedback tone="warning">待补传 · {item.error}</Feedback>
           ) : (
             <>
               <div className="actions">
@@ -189,9 +193,16 @@ export function ImportFiles({ view }: { view: PackageView }) {
           )}
         </section>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {notice}
+      {error && <Feedback>{error}</Feedback>}
       {!!files.length && (
-        <Button disabled={working || busy || !files.some((x) => !x.error)} onClick={upload}>
+        <Button
+          {...button}
+          loading={working || button.loading}
+          failed={button.failed || !!error}
+          disabled={working || busy || !files.some((x) => !x.error)}
+          onClick={upload}
+        >
           {working ? '正在处理…' : current ? '确认补传' : '确认导入'} · {files.filter((f) => !f.error).length} 份
         </Button>
       )}

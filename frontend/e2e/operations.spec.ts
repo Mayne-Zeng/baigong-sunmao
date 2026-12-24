@@ -1,5 +1,5 @@
 import { pick } from './select'
-import { adopt, qualify } from './journeys'
+import { adopt, qualify, switchUser } from './journeys'
 import { expect, test, type Page } from '@playwright/test'
 import { login } from './auth'
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
@@ -9,7 +9,7 @@ test('从原任务回执到采纳、独立复测、V2.1 发布和逐项纳入', 
   await adopt(p)
 })
 test('技能具名试用、正式共享、同项目去重、按剩余证据重算', async ({ page: p }) => {
-  await login(p, 'reviewer')
+  await login(p, 'project')
   await qualify(p)
 })
 test('首验原批次与净增加分开核算', async ({ page: p }) => {
@@ -48,9 +48,9 @@ test('项目、个人待办和运营同一差异续办', async ({ page: p }) => 
   await expect(p).toHaveURL(/operations\/case-1$/)
   await p.getByText('核对处理依据').click()
   await expect(p.getByText(/回执编号.*case-1/)).toBeVisible()
-  await pick(p.getByLabel('转交给'), 'reviewer')
+  await pick(p.getByLabel('转交给'), 'project')
   await click(p, '转交核实')
-  await expect(p.getByText(/核实责任人.*reviewer/)).toBeVisible()
+  await expect(p.getByText(/核实责任人.*project/)).toBeVisible()
   await p.goto('/work')
   await expect(p.getByText(/继续核实/)).toHaveCount(0)
 })
@@ -118,7 +118,7 @@ test('逐条通知、送达和复测保留其他项目独立状态', async ({ pa
   await expect(p.getByRole('status')).toContainText('已核对影响路径')
   const target = p
     .locator('details')
-    .filter({ has: p.locator('summary').filter({ hasText: '高原工作台' }) })
+    .filter({ has: p.locator('summary').filter({ hasText: '高原工作台 · V1.0' }) })
     .last()
   await target.locator('summary').first().click()
   await target.getByLabel('判断依据').fill('原任务引用固定版')
@@ -139,14 +139,20 @@ test('逐条通知、送达和复测保留其他项目独立状态', async ({ pa
   await target.getByLabel('外部决定依据').fill('项目负责人暂缓')
   await target.getByRole('button', { name: '登记决定' }).click()
   await expect(target.locator('summary').first()).toContainText('暂缓')
-  await expect(p.locator('summary').filter({ hasText: /东部工作台.*待通知/ })).toBeVisible()
+  const east = p.locator('summary').filter({ hasText: /东部工作台.*待通知/ })
+  await expect(east).toHaveCount(0)
+  await switchUser(p, 'project')
+  await expect(east).toBeVisible()
+  await expect(target).toHaveCount(0)
+  await switchUser(p, 'product')
+  await target.locator('summary').first().click()
   await target.getByText('条件变化，重新核实本路径').click()
   await target.getByLabel('变化依据').fill('批准范围发生变更')
   await target.getByRole('button', { name: '重新核实', exact: true }).click()
   await expect(target.getByText('影响待核实', { exact: true })).toBeVisible()
 })
 test('独立复核起始等级后，按项目读取原观察期和最高等级', async ({ page: p }) => {
-  await login(p, 'reviewer')
+  await login(p, 'project')
   await p.goto('/operations')
   await click(p, '投入与成熟度')
   await fill(p, '原观察期', '2026-10-01')
@@ -159,7 +165,7 @@ test('独立复核起始等级后，按项目读取原观察期和最高等级',
   expect(await x.json()).toMatchObject({ level: 0, peak: 0, periodId: '2026-10-01' })
 })
 test('两期连续未满足才出现调级决定，独立复核后保留历史最高等级', async ({ page: p }) => {
-  await login(p, 'reviewer')
+  await login(p, 'project')
   await p.goto('/operations')
   await click(p, '投入与成熟度')
   const confirm = async (period: string, basis: string) => {

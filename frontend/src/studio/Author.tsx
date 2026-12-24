@@ -1,3 +1,5 @@
+import { Feedback } from '@/components/ui/feedback'
+import { FormArea } from '@/components/ui/form'
 import { useState } from 'react'
 import { FileUp, ListPlus } from 'lucide-react'
 import { kinds, type Kind } from '@/product/model'
@@ -67,13 +69,13 @@ export function Author({
           </button>
         </div>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && <Feedback>{error}</Feedback>}
       {open && (
         <div className="asset-fields">
           {fields.map((field) => (
             <label key={field}>
               {field}
-              <textarea value={draft[field] ?? ''} onChange={(e) => set({ ...draft, [field]: e.target.value })} />
+              <FormArea value={draft[field] ?? ''} onChange={(e) => set({ ...draft, [field]: e.target.value })} />
             </label>
           ))}
           <div className="actions">
@@ -92,7 +94,7 @@ export function Author({
           </div>
         </div>
       )}
-      <textarea
+      <FormArea
         required={register}
         name={register ? 'body' : undefined}
         aria-label={label}

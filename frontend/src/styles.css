@@ -2,11 +2,13 @@
 @import './workspace.css';
 @import './product/product.css';
 @import './components/ui/controls.css';
+@import './components/ui/feedback.css';
 @source '../index.html';
 @source './*.tsx';
-@source './{components,lib,operations,product,projects,shared,studio,work}/**/*.{ts,tsx}';
+@source './{components,lib,operations,product,projects,shared,settings,studio,work}/**/*.{ts,tsx}';
 
 @theme {
+  --color-danger: #aa372b;
   --color-primary: #0e6b55;
   --color-muted: #566d67;
   --color-line: #d9e4df;
@@ -121,9 +123,6 @@ tbody tr + tr {
   padding: 10px 12px;
   border: 1px solid #9eb1aa;
   border-radius: 7px;
-}
-.dialog input[aria-invalid='true'] {
-  border-color: #a3321e;
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -437,25 +436,10 @@ header,
   color: var(--color-muted);
   text-align: center;
 }
-[role='alert'] {
-  color: #9b391b;
-}
 .command {
   margin: 13px 0;
 }
 
-.notice {
-  position: fixed;
-  right: 24px;
-  bottom: 20px;
-  z-index: 60;
-  max-width: 560px;
-  background: white;
-  border: 1px solid var(--color-line);
-  padding: 14px 20px;
-  box-shadow: 0 6px 26px #12332522;
-  border-radius: 9px;
-}
 summary {
   padding: 12px 0;
   font-weight: 500;

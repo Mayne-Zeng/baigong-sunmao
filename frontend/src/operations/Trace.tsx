@@ -1,3 +1,4 @@
+import { Feedback } from '@/components/ui/feedback'
 import { useState } from 'react'
 import { useLookup, useWire } from '@/shared/api'
 import type * as W from '@/shared/wire'
@@ -49,7 +50,8 @@ export function FirstMetric({ period }: { period: string }) {
   const metric = useLookup<W.Metric>('reports/metrics', s.csrfToken, query)
   const evidence = useLookup<W.Trace>('reports/evidence', s.csrfToken, query)
   if (!period) return <p>批次未知，待选择</p>
-  if (metric.error || evidence.error) return <p role="alert">暂时无法核对原批次，不能估算通过率。</p>
+  if (metric.error || evidence.error)
+    return <Feedback tone="warning">暂时无法核对原批次，不能估算通过率。</Feedback>
   const x = metric.data
   if (!x || x.periodId !== period || evidence.data?.periodId !== period) return <p>正在核对原批次…</p>
   if (x.state === 'not_applicable') return <p>原批次分母为零，不适用</p>

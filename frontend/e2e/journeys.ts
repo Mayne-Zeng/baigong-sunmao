@@ -1,3 +1,4 @@
+import { logout } from './auth'
 import { pick } from './select'
 import { expect, type Page } from '@playwright/test'
 import { signInHere } from './auth'
@@ -15,12 +16,12 @@ export async function publishFirst(p: Page) {
   await fill(p, '重叠核对依据', '已确认独立')
   await click(p, '提交准入')
   await p.getByText('等待准入核定人处理。').waitFor()
-  await switchUser(p, 'reviewer')
+  await switchUser(p, 'project')
   await fill(p, '准入依据', '批准记录')
   await click(p, '准入并建产品')
   await expect(p.getByText('打开产品 →')).toHaveCount(0)
   await expect(p.getByRole('status')).toContainText('已准入')
-  await switchUser(p, 'editor')
+  await switchUser(p, 'product')
   await p.getByText('打开产品 →').click()
   await click(p, '新建版本套餐')
   await click(p, '建立工作稿')
@@ -48,7 +49,7 @@ export async function publishFirst(p: Page) {
   await click(p, '预览整版')
   await expect(p.getByText(/已预览 V1.0/)).toBeVisible()
   await expect(p.getByText('确认发布')).toHaveCount(0)
-  await switchUser(p, 'reviewer')
+  await switchUser(p, 'project')
   await fill(p, '核准依据', '核准记录')
   await fill(p, '分型交付依据', 'package-01')
   for (const item of ['整体软件包', '主干和架构说明', '环境配置', '扩展点'])
@@ -74,7 +75,7 @@ export async function publishFirst(p: Page) {
     await expect(section.getByText(ref).first()).toBeVisible()
   }
   await p.getByText('0 项待处理').waitFor()
-  await switchUser(p, 'editor')
+  await switchUser(p, 'product')
   await click(p, '核验与发布')
   await click(p, '预览整版')
   await fill(p, '发布批准依据', '发布批准记录')
@@ -144,10 +145,10 @@ export async function originalTask(p: Page) {
   await expect(p.getByText(/禁止直接重提/).filter({ visible: true })).toHaveCount(0)
 }
 
-export async function switchUser(p: Page, id: string) {
+export async function switchUser(p: Page, id: import('../src/work/types').Role) {
   const url = p.url()
-  await p.getByRole('button', { name: /退出 ·/ }).click()
-  await p.getByRole('button', { name: '登录' }).waitFor()
+  await logout(p)
+  await p.getByRole('button', { name: '登录工作台', exact: true }).waitFor()
   await signInHere(p, id)
   await expect(p).toHaveURL(url)
 }
@@ -164,7 +165,7 @@ export async function adopt(p: Page) {
   await fill(p, '新稿版本', 'V2.1')
   await click(p, '采纳到新稿')
   await p.getByText(/打开采纳稿/).click()
-  await switchUser(p, 'reviewer')
+  await switchUser(p, 'project')
   await click(p, '核验与发布')
   for (const [name, proof] of [
     ['订单查询', 'read-21'],
@@ -181,7 +182,7 @@ export async function adopt(p: Page) {
     await expect(section.getByText(proof).first()).toBeVisible()
   }
   await p.getByText('0 项待处理').waitFor()
-  await switchUser(p, 'editor')
+  await switchUser(p, 'product')
   await click(p, '核验与发布')
   await click(p, '预览整版')
   await fill(p, '发布批准依据', 'release-ok')
@@ -214,7 +215,7 @@ export async function qualify(p: Page) {
   const grade = await p.request.get('/api/v1/assessments/' + progress.target.assessmentId)
   expect(await grade.json()).toMatchObject({ state: 'evaluated', mandatory: true, score: 100 })
   await expect(p.getByText('100', { exact: true })).toBeVisible()
-  await switchUser(p, 'editor')
+  await switchUser(p, 'product')
   await click(p, '共享与复用')
   await fill(p, '外部项目标识', 'sample-a')
   await fill(p, '目标与质量要求', '正常及中断')
@@ -223,7 +224,7 @@ export async function qualify(p: Page) {
   await expect(p.getByText(/有效至/)).toBeVisible()
   const count = p.locator('.metrics > div').filter({ hasText: '成功复用项目' }).locator('strong')
   for (const phase of ['具名试用', '正式采用']) {
-    await switchUser(p, 'reviewer')
+    await switchUser(p, 'project')
     await click(p, '共享与复用')
     await pick(p.getByLabel('使用阶段'), phase)
     await fill(p, '使用项目标识', 'sample-a')
@@ -234,7 +235,7 @@ export async function qualify(p: Page) {
     await p.getByText(new RegExp(phase + '-proof')).waitFor()
     await expect(count).toHaveText('1')
     if (phase === '具名试用') {
-      await switchUser(p, 'editor')
+      await switchUser(p, 'product')
       await click(p, '共享与复用')
       await fill(p, '权属批准依据', 'approval-1')
       await click(p, '批准正式共享')

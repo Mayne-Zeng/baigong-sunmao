@@ -1,3 +1,4 @@
+import { FormInput } from '@/components/ui/form'
 import { Select } from '@/components/ui/select'
 import type { Inbox } from './model'
 import { CommandForm, Input } from '@/work/Forms'
@@ -51,7 +52,7 @@ export function LevelHistory({
           </Select>
           <Input name="basis" label="调级复核依据" />
           <label>
-            <input type="checkbox" name="checked" required /> 已核对决定和当前等级所需依据
+            <FormInput type="checkbox" name="checked" required /> 已核对决定和当前等级所需依据
           </label>
         </CommandForm>
       ) : (

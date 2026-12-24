@@ -1,0 +1,284 @@
+.login-page {
+  --login-width: clamp(370px, 29vw, 430px);
+  --login-ink: #15352e;
+  --login-jade: #006551;
+  --login-muted: #536e65;
+  min-height: max(650px, 100dvh);
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  color: var(--login-ink);
+  font-size: 15px;
+  background: linear-gradient(103deg, #e2f1eb 0%, #f8faf7 32%, #fcfcf9 58%, #f8f3e9 100%);
+}
+.login-page::before,
+.login-page::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+}
+.login-page::before {
+  background: radial-gradient(ellipse 32% 64% at 50% 49%, white 12%, transparent 100%);
+}
+.login-page::after {
+  background-image: radial-gradient(circle, rgba(35, 85, 66, 0.17) 0.85px, transparent 0.95px);
+  background-size: 22px 22px;
+  background-position: center;
+  mask-image: linear-gradient(90deg, black, transparent 39%, transparent 61%, black);
+}
+.login-drawing {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.login-drawing > svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(39vw, calc((100vw - var(--login-width) - 98px) * 0.55), 720px, 72vh);
+  aspect-ratio: 1;
+  margin-top: -8px;
+  transform: translate(-50%, -50%) translate(var(--x), var(--y));
+  overflow: visible;
+}
+.login-drawing .mortise {
+  --x: calc(-25vw - var(--login-width)/4 - 1%);
+  --y: -4%;
+  color: #396c5d;
+}
+.login-drawing .tenon {
+  --x: calc(25vw + var(--login-width)/4 + 6%);
+  --y: 4%;
+  color: #8d673f;
+}
+.login-drawing .part-shadow {
+  fill: currentColor;
+  filter: blur(17px);
+  opacity: 0.2;
+}
+.login-drawing .guides {
+  transition: opacity 0.22s;
+}
+.login-drawing text {
+  font-size: 16px;
+  letter-spacing: 3px;
+  font-weight: 500;
+}
+.login-box {
+  width: var(--login-width);
+  margin: -18px 0 0;
+  transition:
+    opacity 0.17s,
+    transform 0.2s;
+}
+.login-box h1 img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  width: 218px;
+  height: auto;
+}
+.login-description {
+  color: var(--login-muted);
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  text-align: center;
+  margin: 15px 0 40px;
+  padding-left: 0.18em;
+}
+.login-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--color-line);
+  position: relative;
+}
+.login-modes::after {
+  content: '';
+  height: 2px;
+  border-radius: 4px;
+  background: var(--login-jade);
+  position: absolute;
+  bottom: -1px;
+  width: 50%;
+  transition: transform 0.2s;
+}
+.login-modes:has(#enterprise[aria-selected='true'])::after {
+  transform: translateX(100%);
+}
+.login-modes button {
+  height: 51px;
+  font-size: 16px;
+  color: var(--login-muted);
+  font-weight: 500;
+}
+.login-modes button:is(:hover, [aria-selected='true']) {
+  color: var(--login-jade);
+}
+.login-modes button[aria-selected='true'] {
+  font-weight: 650;
+}
+.login-box form,
+#enterprise-panel {
+  min-height: 317px;
+  position: relative;
+  padding-top: 28px;
+}
+.login-box label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+.login-field {
+  --control-ink: var(--login-ink);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--control-line);
+  background: var(--control-surface);
+  border-radius: 8px;
+  height: 48px;
+  padding: 0 15px;
+  color: #60786f;
+  transition: 0.15s;
+}
+.login-box .login-field + label,
+.login-box .field-hint + label {
+  margin-top: 21px;
+}
+.login-field:hover {
+  border-color: var(--control-hover);
+}
+.login-field:focus-within {
+  box-shadow: var(--control-ring);
+  border-color: var(--login-jade);
+  color: var(--login-jade);
+}
+.login-box .login-field input:is(:enabled, :disabled) {
+  flex: 1;
+  width: 0;
+  height: 100%;
+  --control-surface: inherit;
+  --control-ink: inherit;
+  color: var(--control-ink);
+  outline: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--autofill-surface, none);
+  background: transparent;
+  font-size: 15px;
+  padding: 0;
+}
+.login-field input::placeholder {
+  font-size: 14px;
+  color: #768880;
+}
+.login-field small {
+  color: var(--login-muted);
+}
+.login-field svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.7;
+}
+.login-field button {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  width: 34px;
+  margin-right: -7px;
+  border-radius: 5px;
+}
+.login-field button:hover {
+  background: var(--row-hover);
+}
+.login-page .login-submit {
+  width: 100%;
+  margin-top: 32px;
+  background: var(--login-jade);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  box-shadow: 0 3px 5px #00655110;
+}
+.login-page .login-submit:enabled:hover {
+  background: #004e41;
+}
+.login-box > h2 {
+  text-align: center;
+  font-size: 18px;
+}
+#login-error {
+  margin-top: 12px;
+}
+.login-box .login-field:has(input[aria-invalid='true']) {
+  --control-surface: var(--danger-field);
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+.login-box .login-field:has(input[aria-invalid='true']):focus-within {
+  box-shadow: var(--danger-ring);
+}
+.login-box .login-field input[aria-invalid='true']::placeholder {
+  color: var(--danger);
+}
+.login-box .field-hint:not(.visually-hidden) {
+  margin-top: 7px;
+}
+
+#enterprise-panel {
+  text-align: center;
+  padding-top: 50px;
+}
+#enterprise-panel svg {
+  margin: auto;
+  width: 36px;
+  height: 36px;
+  stroke-width: 1.45;
+  color: var(--login-jade);
+}
+#enterprise-panel h2 {
+  margin: 12px 0 6px;
+  font-size: 19px;
+}
+#enterprise-panel p {
+  color: var(--login-muted);
+  font-size: 14px;
+}
+#enterprise-panel button {
+  position: absolute;
+  bottom: 31px;
+  left: 0;
+  margin: 0;
+}
+.login-page footer {
+  position: absolute;
+  left: 3.6%;
+  right: 3.6%;
+  bottom: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--login-muted);
+  margin: 0;
+}
+.login-page footer a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 6px;
+}
+.login-page.joined .login-box {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+}
+.login-page.joined .guides {
+  opacity: 0;
+}

@@ -1,10 +1,13 @@
+import { localPasswords } from '../mock/localAccounts'
 import { expect, test, type APIRequestContext } from '@playwright/test'
 const base = '/api/v1/'
-async function login(request: APIRequestContext, loginName = 'editor') {
+async function login(request: APIRequestContext, loginName: import('../src/work/types').Role = 'product') {
   const session = await (await request.get(base + 'session')).json()
   expect(Object.keys(session).sort()).toEqual(['csrfToken', 'presetEnabled', 'state'])
   const context = await (await request.get('/api/sample/context')).json()
-  const { password, kind } = context.samples.find((p: { loginName: string }) => p.loginName === loginName)
+  expect(context).not.toHaveProperty('samples')
+  const password = localPasswords()[loginName]
+  const kind = 'personal'
   const doLogin = (data: object) =>
     request.post(base + 'session/login', { data, headers: { 'X-CSRF-TOKEN': session.csrfToken } })
   expect((await doLogin({ loginName, password })).status()).toBe(400)
@@ -64,7 +67,7 @@ test('个人原话按契约提交，拒绝旧入口和错误报文，查回执�
   expect(await (await edit('edit', '"1"')).json()).toEqual(await ok.json())
   expect(await (await request.get(path)).json()).toMatchObject({ seq: 2, contentRef: ref.ref })
   expect((await request.post(base + 'session/logout', { headers: auth })).status()).toBe(200)
-  const other = await login(request, 'reviewer')
+  const other = await login(request, 'project')
   expect((await request.get(path)).status()).toBe(403)
   expect(
     await (await request.post(base + 'commands/lookup', { headers: other, data: query })).json(),
@@ -169,7 +172,7 @@ test('拒绝与上传文件不一致的摘录', async ({ request }) => {
   expect((await verify(2)).ok()).toBeTruthy()
 })
 test('工具只读目录、本人上下文及回传独立授权，跨实例和撤权后拒绝读取', async ({ request }) => {
-  const headers = await login(request)
+  let headers = await login(request)
   const read = async (path: string) => {
     const res = await request.get(base + path)
     expect(res.status(), path).toBe(200)
@@ -310,6 +313,8 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
   })
   expect(revoke.status).toBe('withdrawn')
   expect(await call('submit_confirmed_result', args)).toEqual(revoke)
+  expect((await request.post(base + 'session/logout', { headers })).ok()).toBeTruthy()
+  headers = await login(request, 'admin')
   const config = await read('agents/workbench')
   const instructionsRef = await ref(
     'instructions',
@@ -322,6 +327,9 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
     data: { selection: 'inherit', profileRev: '1', instructionsRef, toolPolicyRef },
   })
   expect((await update.json()).effective.state).toBe('denied')
+  expect((await request.post(base + 'session/logout', { headers })).ok()).toBeTruthy()
+  headers = await login(request)
+
   expect((await (await send('tools/list')).json()).result.tools).toHaveLength(0)
   expect((await send('tools/call', { name: 'read_project_item', arguments: { contextRef, id } })).status()).toBe(
     403,
@@ -340,7 +348,7 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
   )
 })
 test('账号限制、策略、本人审计、能力续写和交接按当前授权回读', async ({ request }) => {
-  const headers = await login(request)
+  let headers = await login(request, 'admin')
   const get = async (path: string) => {
     const row = await request.get(base + path)
     expect(row.status(), path).toBe(200)
@@ -363,8 +371,14 @@ test('账号限制、策略、本人审计、能力续写和交接按当前授�
         })
       ).json()
     ).ref
-  expect((await get('login-policy')).presetEnabled).toBeTruthy()
-  const user = await get('people/starter')
+  const policy = await get('login-policy')
+  expect(policy.presetEnabled).toBe(false)
+  const decisionRef = await basis('policy')
+  expect(
+    (await post('login-policy', { presetEnabled: false, decisionRef }, 'disable-preset', policy.seq))
+      .presetEnabled,
+  ).toBe(false)
+  const user = await get('people/member')
   expect(
     (
       await post(
@@ -375,6 +389,9 @@ test('账号限制、策略、本人审计、能力续写和交接按当前授�
     ).state,
   ).toBe('restricted')
   expect((await get('audit/restricted')).label).toBe('restrict')
+  expect((await request.get(base + 'products/p-2')).status()).toBe(403)
+  expect((await request.post(base + 'session/logout', { headers })).ok()).toBeTruthy()
+  headers = await login(request)
   const product = await get('products/p-2')
   const input = await post('products/p-2/capability-drafts', { statement: '对账申请' }, 'cap', product.seq)
   const saved = await post('capability-drafts/' + input.id, { statement: '对账后申请退款' }, 'edit', input.seq)
@@ -383,12 +400,12 @@ test('账号限制、策略、本人审计、能力续写和交接按当前授�
     (
       await post(
         'products/p-2/handover',
-        { newOwnerRef: 'reviewer', handoverRef: await basis('p-2') },
+        { newOwnerRef: 'project', handoverRef: await basis('p-2') },
         'hand',
         (await get('products/p-2')).seq,
       )
     ).ownerRef,
-  ).toBe('reviewer')
+  ).toBe('project')
   const replay = await request.post(base + 'commands/lookup', {
     headers,
     data: { operationId: 'startCapability', key: 'cap', scope: 'p-2' },
@@ -414,7 +431,7 @@ test('检索、分页、执行依据、回流项与影响按实际引用回读',
   )
   const inputs = await get('projects/west/receipts/return-01/findings')
   const finding = await get('findings/' + inputs.items[0].id)
-  expect((await get('work-items/' + finding.receiptId)).items[0].id).toBe('editor')
+  expect((await get('work-items/' + finding.receiptId)).items[0].id).toBe('product')
   const e = await get('releases/r1/manifest')
   const item = e.pins.find((x: { assetId: string }) => x.assetId === 'order-retry-test')
   const related = await query('impact/resolve', {

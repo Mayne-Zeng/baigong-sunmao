@@ -1,3 +1,5 @@
+import { FormArea } from '@/components/ui/form'
+import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/shared/ui'
 import { DateInput } from '@/components/ui/date-input'
 import { Select } from '@/components/ui/select'
@@ -5,7 +7,7 @@ import { LevelHistory } from './Levels'
 import { FindingTrace, FirstMetric, ReuseTrace } from './Trace'
 import { useNavigation } from '@/shared/navigation'
 import { ProductSummary } from './Summary'
-import { ArrowRight, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { ScopeMetrics } from './ScopeMetrics'
 import { useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
@@ -196,7 +198,7 @@ function Improvements({
                             {item.suggestion && (
                               <small>已根据本次原件差异整理草稿。请逐行脱敏核对，确认前只对本人可见。</small>
                             )}
-                            <textarea
+                            <FormArea
                               key={item.destination + '-' + item.seq}
                               defaultValue={item.suggestion ?? ''}
                               aria-label="共享稿"
@@ -276,7 +278,7 @@ function Improvements({
               {c.state === '已退回' &&
                 c.sources.every((id) => items.some((x) => x.id === id && x.submittedBy === a.id)) && (
                   <CommandForm op="claim" label="补正并重新提交" data={data}>
-                    <textarea name="proposed" defaultValue={c.proposed} required aria-label="补正共享稿" />
+                    <FormArea name="proposed" defaultValue={c.proposed} required aria-label="补正共享稿" />
                   </CommandForm>
                 )}
               {c.state === '待认领' && (
@@ -482,13 +484,18 @@ function Costs({ d }: { d: Inbox }) {
         </CommandForm>
       </Panel>
       <Panel title="投入分摊">
-        <CommandForm op="registerCost" label="登记分摊" clear>
+        <CommandForm
+          op="registerCost"
+          label="登记分摊"
+          clear
+          checks={{ share: (value) => (Number(value) > 0 ? undefined : '分摊比例须大于 0') }}
+        >
           {project}
           <Input name="source" label="原始工时编号" />
           <Input name="period" label="归属期间" />
-          <Input name="saved" type="number" label="开发节约人时" />
-          <Input name="maintenance" type="number" optional label="维护增加人时，未知留空" />
-          <Input name="share" type="number" label="分摊百分比" />
+          <Input name="saved" type="number" step="any" label="开发节约人时" />
+          <Input name="maintenance" type="number" step="any" min={0} optional label="维护增加人时，未知留空" />
+          <Input name="share" type="number" step="any" max={100} label="分摊百分比" />
         </CommandForm>
         {d.costs.map((c) => (
           <div className="line" key={c.project + c.source}>
@@ -590,10 +597,9 @@ export default function Operations() {
             返回运营概览
           </Link>
         ) : (
-          <button className="main-action" onClick={() => set(tab === 0 ? 1 : 0)}>
+          <Button type="button" onClick={() => set(tab === 0 ? 1 : 0)}>
             {tab === 0 ? '查看复用' : '运营概览'}
-            <ArrowRight size={16} />
-          </button>
+          </Button>
         )}
       </PageHeader>
       <div className="tabs">

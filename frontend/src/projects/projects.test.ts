@@ -47,11 +47,11 @@ it('原事件防重、异文拒收、缺证不通过、乱序及更正重核', (
     refs: 'r1',
     evidence: 'exec-2',
     environment: '隔离',
-    participants: 'editor',
+    participants: 'product',
     complete: 'on',
   }
   expect(() => act('verifyExternal', proof)).toThrow('不能自验')
-  expect(() => act('verifyExternal', { ...proof, participants: 'reviewer,editor' }, 1)).toThrow('装配')
+  expect(() => act('verifyExternal', { ...proof, participants: 'project,product' }, 1)).toThrow('装配')
   act('verifyExternal', proof, 1)
   const correction = { receipt: r.id, reason: '环境更正', previous: '2' }
   expect(() => act('correctEvidence', { ...correction, previous: '5' }, 1)).toThrow('前序')
@@ -86,10 +86,10 @@ it('纠正不能改挂其他执行，非来源人只看回执摘要', () => {
     refs: 'r1',
     environment: '隔离样本',
     evidence: 'independent-1',
-    participants: 'editor',
+    participants: 'product',
     complete: 'on',
   }
-  for (const change of [{ environment: 'other' }, { evidence: 'other' }, { participants: 'editor,starter' }]) {
+  for (const change of [{ environment: 'other' }, { evidence: 'other' }, { participants: 'product,member' }]) {
     expect(() => act('verifyExternal', { ...proof, ...change }, 1)).toThrow('原执行')
   }
 })

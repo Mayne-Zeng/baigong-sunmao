@@ -1,10 +1,13 @@
+import { Feedback } from '@/components/ui/feedback'
 import { ViewMemory } from './shared/HistoryView'
 import { Workspace } from './shared/Workspace'
-import { lazy, Suspense } from 'react'
-import { SessionGate } from './work/Session'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { SessionGate, useWork } from './work/Session'
 const MyWork = lazy(() => import('./work/Forms').then((m) => ({ default: m.MyWork })))
-const Accounts = lazy(() => import('./work/Forms').then((m) => ({ default: m.Accounts })))
+const Profile = lazy(() => import('./settings/Profile').then((m) => ({ default: m.Profile })))
+const Settings = lazy(() => import('./settings/Settings'))
 import {
+  useNavigate,
   createRootRoute,
   createRoute,
   createRouter,
@@ -34,7 +37,7 @@ function Invalid() {
   return (
     <>
       <h1>版本地址无效</h1>
-      <p role="alert">请核对完整地址和标识，或重新定位指定版本。</p>
+      <Feedback>请核对完整地址和标识，或重新定位指定版本。</Feedback>
     </>
   )
 }
@@ -77,6 +80,24 @@ function Shell() {
   )
 }
 function Home() {
+  const { a } = useWork()
+  if (!a.writer) return <PersonalHome to={a.admin ? '/accounts' : '/work'} />
+  return <DirectoryHome />
+}
+
+function PersonalHome({ to }: { to: '/accounts' | '/work' }) {
+  const navigate = useNavigate()
+  const requested = useRef<string | null>(null)
+  // The root stays mounted while its destination loads. Do not restart the
+  // transition on each workspace render or StrictMode effect replay.
+  useEffect(() => {
+    if (requested.current === to) return
+    requested.current = to
+    void navigate({ to, replace: true })
+  }, [navigate, to])
+  return <State>{to === '/accounts' ? '正在打开账号与权限…' : '正在打开我的工作…'}</State>
+}
+function DirectoryHome() {
   const products = useRead<{ items: Row[] }>('products')
   if (products.error) return <State error={products.error} retry={() => void products.refetch()} />
   return products.data ? <Products rows={products.data.items} /> : <State />
@@ -94,7 +115,17 @@ const release = createRoute({
   component: () => <ProductPage key={release.useParams().productId} {...release.useParams()} />,
 })
 const work = createRoute({ getParentRoute: () => root, path: '/work', component: MyWork })
-const accounts = createRoute({ getParentRoute: () => root, path: '/accounts', component: Accounts })
+function AccountLanding() {
+  const { a } = useWork()
+  return a.admin ? <Settings area="accounts" /> : <Profile />
+}
+const accounts = createRoute({ getParentRoute: () => root, path: '/accounts', component: AccountLanding })
+const profile = createRoute({ getParentRoute: () => root, path: '/profile', component: Profile })
+const settings = createRoute({
+  getParentRoute: () => root,
+  path: '/settings/$area',
+  component: () => <Settings area={settings.useParams().area} />,
+})
 const draft = createRoute({
   getParentRoute: () => root,
   path: '/editions/$draftId',
@@ -113,7 +144,11 @@ const original = createRoute({
     )
   },
 })
-const assistantPage = createRoute({ getParentRoute: () => root, path: '/assistant', component: AssistantPage })
+function AssistantLanding() {
+  const { a } = useWork()
+  return a.admin && !a.writer ? <Settings area="models" /> : <AssistantPage />
+}
+const assistantPage = createRoute({ getParentRoute: () => root, path: '/assistant', component: AssistantLanding })
 const projects = createRoute({ getParentRoute: () => root, path: '/projects', component: Projects })
 const instance = createRoute({
   getParentRoute: () => root,
@@ -146,6 +181,8 @@ export const router = createRouter({
     services,
     work,
     accounts,
+    profile,
+    settings,
     draft,
   ]),
   defaultPreload: false,

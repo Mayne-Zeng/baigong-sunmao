@@ -1,5 +1,6 @@
+import { useFieldIssue, FieldHint } from './form'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import * as Popover from '@radix-ui/react-popover'
 
 type Props = {
@@ -35,7 +36,12 @@ export function DateInput({ label, type, id, name, required, value, defaultValue
   const [open, toggle] = useState(false)
   const [cursor, move] = useState(new Date())
   const [text, display] = useState(value ?? defaultValue ?? '')
-  const [invalid, mark] = useState(false)
+  const { issue, check, edit } = useFieldIssue()
+  const hintId = useId()
+  const [blurred, mark] = useState(false)
+  const message = '请输入有效' + (month ? '月份' : '日期') + '（' + format + '）'
+  const bad = !!text && !dateFromInput(text, month)
+  const problem = bad && (issue || blurred) ? { message } : issue
   const focusNext = useRef(false)
   const last = useRef(value)
   useEffect(() => {
@@ -56,9 +62,17 @@ export function DateInput({ label, type, id, name, required, value, defaultValue
     form?.addEventListener('reset', reset)
     return () => form?.removeEventListener('reset', reset)
   }, [defaultValue, value])
+  const previous = useRef(text)
+  useLayoutEffect(() => {
+    if (!input.current) return
+    input.current.setCustomValidity(bad ? message : '')
+    if (previous.current === text) return
+    previous.current = text
+    edit?.(input.current)
+  }, [text, edit, bad, message])
   function change(next: string) {
     const bad = !!next && !dateFromInput(next, month)
-    input.current?.setCustomValidity(bad ? '请输入有效的' + (month ? '月份' : '日期') + '（' + format + '）' : '')
+    input.current?.setCustomValidity(bad ? message : '')
     display(next)
     mark(false)
     last.current = bad ? '' : next
@@ -115,11 +129,12 @@ export function DateInput({ label, type, id, name, required, value, defaultValue
             name={name}
             value={text}
             required={required}
-            placeholder={format}
+            placeholder={problem?.inside ? problem.message : format}
             onChange={(ev) => change(ev.target.value)}
-            onInvalid={() => mark(true)}
-            onBlur={() => mark(!!input.current?.validity.customError)}
-            aria-invalid={invalid || undefined}
+            onBlur={edit ? undefined : () => mark(bad)}
+            {...check}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? hintId : undefined}
             onKeyDown={(ev) => {
               if (ev.key === 'ArrowDown') {
                 ev.preventDefault()
@@ -132,6 +147,7 @@ export function DateInput({ label, type, id, name, required, value, defaultValue
           </Popover.Trigger>
         </div>
       </Popover.Anchor>
+      {problem && <FieldHint issue={problem} id={hintId} />}
       <Popover.Portal>
         <Popover.Content
           className="calendar-menu"

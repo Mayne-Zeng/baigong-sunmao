@@ -1,3 +1,4 @@
+import { Form } from '@/components/ui/form'
 import { useState } from 'react'
 import type { Product, Edition } from './model'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -5,12 +6,13 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowUpRight, Folder, Plus, Sparkles, SquareTerminal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTools } from '@/shared/Workspace'
-import { useWork } from '@/work/Session'
+import { useWork, useAction } from '@/work/Session'
 import { useNavigation } from '@/shared/navigation'
 import { Input } from '@/work/Forms'
 
 export function ProductActions({ p, releaseId, edition }: { p: Product; releaseId: string; edition: Edition }) {
-  const { a, busy, run, suspended } = useWork()
+  const { a, suspended } = useWork()
+  const { busy, run, button, clear, detach, notice } = useAction()
   const { open } = useTools()
   const [dialog, set] = useState<'kit' | 'new'>()
   const { data } = useNavigation()
@@ -29,7 +31,11 @@ export function ProductActions({ p, releaseId, edition }: { p: Product; releaseI
       <Dialog.Root
         open={!!dialog}
         onOpenChange={(state) => {
-          if (!state) set(undefined)
+          if (!state) {
+            set(undefined)
+            clear?.()
+            detach()
+          }
         }}
       >
         <Button variant="outline" onClick={() => set('kit')}>
@@ -58,11 +64,11 @@ export function ProductActions({ p, releaseId, edition }: { p: Product; releaseI
                 : '选择已采用这版的项目，核对原任务、实装与个人授权。'}
             </Dialog.Description>
             {dialog === 'new' ? (
-              <form
+              <Form
                 className="new-version"
-                onSubmit={async (ev) => {
-                  ev.preventDefault()
-                  const v = String(new FormData(ev.currentTarget).get('version') ?? '').trim()
+                onEdit={clear}
+                onSubmit={async (form) => {
+                  const v = String(new FormData(form).get('version') ?? '').trim()
                   if (
                     await run('createEdition', {
                       productId: p.id,
@@ -93,9 +99,12 @@ export function ProductActions({ p, releaseId, edition }: { p: Product; releaseI
                       取消
                     </Button>
                   </Dialog.Close>
-                  <Button disabled={busy}>建立工作稿</Button>
+                  <Button {...button} disabled={busy}>
+                    建立工作稿
+                  </Button>
                 </div>
-              </form>
+                {notice}
+              </Form>
             ) : (
               <div className="search-results">
                 {projects?.map((project) => (

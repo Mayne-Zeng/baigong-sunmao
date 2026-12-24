@@ -25,7 +25,7 @@ test.describe('同一工作区连续发布、查用、改进和复用，不重�
     await adopt(page)
   })
   test('独立复用和更正，并回读最初发布的产品', async () => {
-    await switchUser(page, 'reviewer')
+    await switchUser(page, 'project')
     await qualify(page)
     await page.goto('/')
     await expect(page.getByRole('heading', { name: '群组服务' })).toBeVisible()

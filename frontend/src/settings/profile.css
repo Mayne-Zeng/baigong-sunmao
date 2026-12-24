@@ -1,0 +1,37 @@
+.profile-page > .page-head {
+  margin-bottom: 7px;
+}
+.profile-anchor {
+  scroll-margin-top: 80px;
+}
+.profile-basics {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  justify-content: space-between;
+  padding: 23px;
+  flex-wrap: wrap;
+}
+.profile-basics > div:not(:first-child) {
+  display: grid;
+  gap: 5px;
+}
+.profile-person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.profile-person .person-mark {
+  width: 54px;
+  height: 54px;
+  font-size: 21px;
+}
+.profile-person h2 {
+  font-size: 18px;
+}
+.profile-person small {
+  font-size: 13px;
+}
+.profile-anchor .form-field {
+  max-width: 460px;
+}

@@ -1,5 +1,16 @@
 // Only these controls may use the isolated local service. All other writes require a wire adapter.
 export const auxiliary = {
+  syncDirectory: 'directory-sync',
+  editModel: 'model-update',
+  removeModel: 'model-remove',
+  editAccount: 'edit-account',
+  deleteAccount: 'delete-account',
+  setReviewer: 'set-reviewer',
+  workspaceConfig: 'workspace-config',
+  saveProvider: 'save-provider',
+  removeProvider: 'remove-provider',
+  providerStatus: 'provider-status',
+  modelStatus: 'model-status',
   importMaterials: 'group-fixture',
   supplement: 'group-supplement',
   withdrawImport: 'group-withdraw',

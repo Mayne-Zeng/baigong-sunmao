@@ -125,7 +125,7 @@ it('两期不重叠后仍需两种独立任务批准记录，未送达不得跳�
   }
   for (let n = 0; n <= 3; n++) level(n)
   const evidence = {
-    independent: 'starter',
+    independent: 'member',
     type1: '修复',
     type2: '交付',
     proof1: 'a',

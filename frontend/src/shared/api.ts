@@ -43,7 +43,7 @@ export const sample = <T>(path: string, options?: RequestInit) => fetchJson<T>('
 
 export async function readSession(signal?: AbortSignal): Promise<Session> {
   const s = await request<Wire.Session>('session', { signal })
-  const details = await sample<Pick<Session, 'actor' | 'samples' | 'presetEnabled'>>('context', { signal })
+  const details = await sample<Pick<Session, 'actor' | 'presetEnabled'>>('context', { signal })
   if (s.state === 'authenticated' ? details.actor?.id !== s.personId : !!details.actor) unavailable()
   return { ...s, ...details }
 }

@@ -1,4 +1,14 @@
+import type { WorkspaceConfig } from '../settings/model.ts'
+export const roles = {
+  admin: '系统管理员',
+  product: '产品负责人',
+  project: '项目负责人',
+  member: '普通成员',
+} as const
+export type Role = keyof typeof roles
 export type Person = {
+  source: 'personal' | 'ldap'
+  role: Role
   seq: number
   id: string
   displayName: string
@@ -14,7 +24,6 @@ export type Session = {
   csrfToken: string
   actor?: Person
   presetEnabled: boolean
-  samples: { kind: Person['kind']; loginName: string; password: string; displayName: string }[]
 }
 export type Note = {
   seq: number
@@ -30,8 +39,9 @@ export type Note = {
   history: string[]
   productId?: string
 }
-export type Log = { when: string; actor: string; op: string; result: string; key: string }
+export type Log = { target?: string; when: string; actor: string; op: string; result: string; key: string }
 export type Work = {
+  config: WorkspaceConfig
   policyVersion: number
   seq: number
   people: Person[]

@@ -1,3 +1,6 @@
+import { Feedback } from '@/components/ui/feedback'
+import { FormArea, FormInput } from '@/components/ui/form'
+import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { useLookup } from '@/shared/api'
 import { standardTopics } from './topics'
@@ -48,7 +51,7 @@ function Materials({ view, dir }: { view: PackageView; dir: Directory }) {
                     </option>
                   ))}
                 </Select>
-                <textarea
+                <FormArea
                   name="text"
                   aria-label="首条原文"
                   placeholder="填写第一条产品标准，其他条款可分次补充"
@@ -129,7 +132,7 @@ function Materials({ view, dir }: { view: PackageView; dir: Directory }) {
               <ChevronDown size={15} />
             </summary>
             <pre>{c.text}</pre>
-            {c.needsReview && <p role="alert">来源有变化，请对照建议重新确认人工稿。</p>}
+            {c.needsReview && <Feedback tone="warning">来源有变化，请对照建议重新确认人工稿。</Feedback>}
             {c.suggestion && c.suggestion !== c.text && (
               <details>
                 <summary>查看来源建议</summary>
@@ -180,7 +183,7 @@ function Materials({ view, dir }: { view: PackageView; dir: Directory }) {
                   label="保存条款"
                   data={{ ...data, index: String(i), standardSeq: String(c.seq ?? 1) }}
                 >
-                  <textarea key={c.revision} name="text" aria-label="条款内容" defaultValue={c.text} required />
+                  <FormArea key={c.revision} name="text" aria-label="条款内容" defaultValue={c.text} required />
                   <Input name="basis" label="修改依据" />
                 </CommandForm>
               )
@@ -204,7 +207,7 @@ function Materials({ view, dir }: { view: PackageView; dir: Directory }) {
             <Input name="basis" label="核准依据" />
             {releaseRequirements[view.mode].map((name, i) => (
               <label key={name}>
-                <input type="checkbox" name={'confirmed' + i} required /> {name}
+                <FormInput type="checkbox" name={'confirmed' + i} required /> {name}
               </label>
             ))}
             <Input name="typeBasis" label="分型交付依据" />
@@ -501,10 +504,10 @@ export function Draft({ id }: { id: string }) {
             返回产品
           </Link>
           {!view.published && (
-            <button className="main-action" onClick={() => set(2)}>
+            <Button type="button" onClick={() => set(2)}>
               <ClipboardCheck size={16} />
               发布检查 {view.blockers.length || ''}
-            </button>
+            </Button>
           )}
         </div>
       </div>

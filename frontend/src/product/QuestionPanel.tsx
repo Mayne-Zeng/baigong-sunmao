@@ -1,3 +1,4 @@
+import { Form, FormArea } from '@/components/ui/form'
 import { useState } from 'react'
 import { useParams } from '@tanstack/react-router'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -109,13 +110,14 @@ export default function QuestionPanel({
               </div>
             ))}
           </div>
-          <form
-            onSubmit={(ev) => {
-              ev.preventDefault()
+          <Form
+            onSubmit={() => {
               submit(query.trim())
             }}
           >
-            <textarea
+            <FormArea
+              required
+              name="query"
               value={query}
               aria-label="检索本版定义"
               onChange={(ev) => set(ev.target.value)}
@@ -127,7 +129,7 @@ export default function QuestionPanel({
                 <ArrowUp />
               </Button>
             </div>
-          </form>
+          </Form>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

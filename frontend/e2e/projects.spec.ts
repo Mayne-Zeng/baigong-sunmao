@@ -57,7 +57,7 @@ test('再次提问保留回传输入，本人记忆不跨项目且删除后清�
   await expect(p.getByLabel('仅本人可见')).toHaveValue('')
 })
 test('跨人独立核证，乱序纠正后原执行恢复核实', async ({ page: p }) => {
-  await login(p, 'reviewer')
+  await login(p, 'project')
   await p.goto('/projects/west')
   await grant(p, false)
   await p.getByRole('button', { name: /^回流记录/ }).click()
@@ -72,7 +72,7 @@ test('跨人独立核证，乱序纠正后原执行恢复核实', async ({ page:
     ['原执行版本', 'V1.0'],
     ['原任务标识', 'order-01'],
     ['实际装配标识', 'r1'],
-    ['参与人账号，用逗号分开', 'editor'],
+    ['参与人账号，用逗号分开', 'product'],
     ['核验环境', '隔离样本'],
     ['中断与恢复依据', '复核恢复'],
   ] as const)
@@ -200,7 +200,7 @@ test('同版多来源核证和合并，退回后暂停并撤回其中一份', as
   await p.getByLabel('允许提炼共享稿').check()
   await click(p, '确认回传成果')
   await expect(p.getByRole('status')).toContainText('已收件')
-  await switchUser(p, 'reviewer')
+  await switchUser(p, 'project')
   await grant(p, false)
   await p.getByRole('button', { name: /^回流记录/ }).click()
   for (const [label, value] of Object.entries({
@@ -208,7 +208,7 @@ test('同版多来源核证和合并，退回后暂停并撤回其中一份', as
     原执行版本: 'V1.0',
     原任务标识: 'order-01',
     实际装配标识: 'r1',
-    '参与人账号，用逗号分开': 'editor',
+    '参与人账号，用逗号分开': 'product',
     核验环境: '隔离订单环境',
   })) {
     await p.getByLabel(label, { exact: true }).fill(value)
@@ -222,7 +222,7 @@ test('同版多来源核证和合并，退回后暂停并撤回其中一份', as
     '/api/v1/projects/west/executions/' + job.target.executionId + '?authorityRef=' + result.authorityRef,
   )
   expect(await execution.json()).toMatchObject({ state: 'verified' })
-  await switchUser(p, 'editor')
+  await switchUser(p, 'product')
   await p.goto('/operations')
   const summary = (s: string) => p.locator('summary').filter({ hasText: s })
   await summary('return-01').click()
@@ -290,13 +290,13 @@ test('原任务修改建议后回传再撤回，核实转交不携带个人对�
   await p.getByLabel('原任务问题').fill('订单续办时的本人核对问题')
   await click(p, '按绑定版提问')
   await p.getByText('修订建议或转交核实').click()
-  await pick(p.getByLabel('接手核实人'), 'reviewer')
+  await pick(p.getByLabel('接手核实人'), 'project')
   await click(p, '转交原件核实')
   await expect(p.getByRole('status')).toContainText('已转交原件核实')
-  await switchUser(p, 'reviewer')
+  await switchUser(p, 'project')
   await expect(p.getByText(/请你核实/)).toHaveCount(0)
   await grant(p, false)
-  await expect(p.getByText(/editor 请你核实/)).toBeVisible()
+  await expect(p.getByText(/product 请你核实/)).toBeVisible()
   await expect(p.getByText(/本人核对问题|核实原流水后再操作/)).toHaveCount(0)
 })
 test('项目登记外部范围后分期分母排除沿用、停用和后续实施', async ({ page: p }) => {

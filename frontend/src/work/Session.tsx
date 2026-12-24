@@ -1,27 +1,52 @@
+import { ConfirmProvider } from '@/components/ui/confirm'
+import { Feedback } from '@/components/ui/feedback'
+import { X } from 'lucide-react'
+import { useId, useCallback } from 'react'
 import { type Intent, prepare, lookup, sendPrepared } from './commands'
 import { currentVersion, type Navigation } from '@/shared/navigation'
-import { Copy, Check, ArrowRight, Activity, ShieldCheck } from 'lucide-react'
+import { Login } from './login/Login'
+import { assemble } from './login/Joinery'
 import { sensitive } from './types'
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button } from '@/components/ui/button'
 import { State } from '@/shared/ui'
 import { request, sample, readSession, useRead, Failure } from '@/shared/api'
 import type { Fields, Outcome, Person, Session, Work } from './types'
 
-type Command = (op: string, f?: Fields, complete?: () => void) => Promise<boolean>
+type Command = (op: string, f?: Fields, complete?: () => void, origin?: string) => Promise<boolean>
 type Context = {
   s: Session
   a: Person
   w: Work
   run: Command
-  sign: (action: string, f?: Fields) => void
+  sign: (action: string, f?: Fields, onFailure?: (message: string) => void) => void
   busy: boolean
   suspended: boolean
+  active?: { id: string; saving: boolean; notice: ReactNode; clear: () => void }
+  detach: (id: string) => void
 }
 const Current = createContext<Context | null>(null)
 export function useWork() {
   return useContext(Current)!
+}
+// A command owns its feedback until it completes, the user corrects it or its view unmounts.
+export function useAction() {
+  const { busy, run, active, detach } = useWork()
+  const id = useId()
+  const local = active?.id === id ? active : undefined
+  useEffect(() => () => detach(id), [detach, id])
+  return {
+    busy,
+    notice: local?.notice,
+    clear: local?.clear,
+    detach: () => detach(id),
+    button: {
+      loading: !!local?.saving,
+      failed: !!local?.notice,
+      'aria-describedby': local?.notice ? id + '-action' : undefined,
+    },
+    run: (op: string, f?: Fields, complete?: () => void) => run(op, f, complete, id),
+  }
 }
 export function fields(form: HTMLFormElement) {
   return Object.fromEntries(
@@ -37,9 +62,6 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const s = auth.data
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [method, selectMethod] = useState('personal')
-  const [account, setAccount] = useState('')
-  const [copied, markCopy] = useState('')
   const identity = useRef<BroadcastChannel | null>(null)
   useEffect(() => {
     const bc = new BroadcastChannel('sunmao-identity')
@@ -63,19 +85,15 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, [client])
   if (!s || auth.error)
     return <State error={auth.error} retry={auth.error ? () => void auth.refetch() : undefined} />
-  async function sign(action: string, f: Fields = {}) {
+  async function sign(action: string, f: Fields = {}, onFailure?: (message: string) => void) {
     if (!s || busy) return
     setBusy(true)
     setError('')
     try {
-      const payload =
-        action === 'login'
-          ? { ...f, method: s.samples.find((x) => x.loginName === f.loginName)?.kind ?? method }
-          : f
       const init = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': s.csrfToken },
-        body: action === 'logout' ? undefined : JSON.stringify(payload),
+        body: action === 'logout' ? undefined : JSON.stringify(f),
       }
       if (action === 'reset') await sample('reset', init)
       else await request('session/' + action, init)
@@ -87,6 +105,20 @@ export function SessionGate({ children }: { children: ReactNode }) {
         return
       }
       const next = await readSession()
+      if (action === 'login' && next.actor) {
+        await assemble()
+        if (
+          next.actor.admin &&
+          !next.actor.writer &&
+          location.pathname === '/' &&
+          !location.search &&
+          !location.hash
+        ) {
+          client.clear()
+          location.replace('/accounts')
+          return
+        }
+      }
       if (
         action === 'login' &&
         next.actor?.writer &&
@@ -108,163 +140,35 @@ export function SessionGate({ children }: { children: ReactNode }) {
       client.clear()
       location.reload()
     } catch (e) {
-      setError((e as Error).message)
+      const report = onFailure ?? setError
+      report((e as Error).message)
       setBusy(false)
     }
   }
-  const reset = (
-    <button
-      className="link"
-      onClick={() => {
-        if (confirm('清除本浏览器的合成工作区并重新生成账号？')) void sign('reset')
-      }}
-    >
-      复位本机样本
-    </button>
-  )
   if (!s.actor)
     return (
-      <div className="login">
-        <div className="entry">
-          <div className="welcome">
-            <img src="/sunmao-lockup.svg" width="160" alt="百工·榫卯" />
-            <h1>产品标准与资产工作台</h1>
-            <p>按版本组织产品标准和工程资产，让项目沿用核实过的依据。</p>
-            <div className="joinery">
-              <img alt="" src="/joinery.svg" />
-            </div>
-            <div className="sample-list">
-              <div className="line">
-                <b>本机体验账号</b>
-                {reset}
-              </div>
-              {s.samples.map((x) => (
-                <div className="line" key={x.loginName}>
-                  <button
-                    className="sample"
-                    aria-label={'选择账号 ' + x.loginName}
-                    type="button"
-                    onClick={() => {
-                      setAccount(x.loginName)
-                      selectMethod(x.kind)
-                      document.querySelector<HTMLInputElement>('input[name="password"]')?.focus()
-                    }}
-                  >
-                    {x.displayName} <b>{x.loginName}</b>
-                  </button>
-                  <code aria-label={x.loginName + ' 临时示例'}>{x.password}</code>
-                  <button
-                    type="button"
-                    className="tool"
-                    title="复制临时密码"
-                    aria-label={'复制 ' + x.loginName + ' 的临时密码'}
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(x.password)
-                        markCopy(x.loginName)
-                      } catch {
-                        markCopy('failed')
-                      }
-                    }}
-                  >
-                    {copied === x.loginName ? <Check /> : <Copy />}
-                  </button>
-                </div>
-              ))}
-              {copied === 'failed' && <small>请选中密码手动复制。</small>}
-            </div>
-          </div>
-          <form
-            className="panel stack"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void sign(s.state === 'change_only' ? 'password' : 'login', fields(e.currentTarget))
-            }}
-          >
-            <h2>{s.state === 'change_only' ? '首次使用，请修改密码' : '登录工作台'}</h2>
-            {s.state === 'change_only' ? (
-              <label>
-                新密码
-                <input
-                  required
-                  type="password"
-                  minLength={8}
-                  name="newPassword"
-                  autoComplete="new-password"
-                  placeholder="至少 8 位"
-                />
-              </label>
-            ) : (
-              <>
-                {s.presetEnabled && (
-                  <div className="switch">
-                    <button
-                      type="button"
-                      aria-pressed={method === 'personal'}
-                      onClick={() => selectMethod('personal')}
-                    >
-                      个人账号
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={method === 'preset'}
-                      onClick={() => selectMethod('preset')}
-                    >
-                      预置账号
-                    </button>
-                  </div>
-                )}
-                <label>
-                  账号
-                  <input
-                    required
-                    name="loginName"
-                    autoComplete="username"
-                    value={account}
-                    placeholder="输入账号或从左侧选择"
-                    onChange={(e) => setAccount(e.target.value)}
-                  />
-                </label>
-                <label>
-                  密码
-                  <input
-                    required
-                    type="password"
-                    name="password"
-                    placeholder="请输入密码"
-                    autoComplete="current-password"
-                  />
-                </label>
-              </>
-            )}
-            {error && <p role="alert">{error}</p>}
-            <Button disabled={busy}>
-              {s.state === 'change_only' ? '改密并进入' : '登录'}
-              <ArrowRight />
-            </Button>
-            {s.state === 'change_only' && (
-              <button type="button" onClick={() => void sign('logout')}>
-                退出
-              </button>
-            )}
-            <div className="entry-note">
-              <ShieldCheck size={18} />
-              <p>当前使用本机合成数据。请勿输入真实密码或业务资料。服务重启后样本会重置。</p>
-            </div>
-            <a className="link" href="/services">
-              <Activity size={15} /> 服务状态
-            </a>
-          </form>
-        </div>
-      </div>
+      <Login
+        clearError={() => setError('')}
+        changeOnly={s.state === 'change_only'}
+        error={error}
+        busy={busy}
+        sign={sign}
+      />
     )
   return (
     <Workspace s={s} a={s.actor} sign={sign} busy={busy}>
       {children}
       {error && (
-        <div className="notice" role="alert">
+        <Feedback
+          className="notice"
+          actions={
+            <button type="button" className="feedback-close" aria-label="关闭提示" onClick={() => setError('')}>
+              <X size={15} />
+            </button>
+          }
+        >
           {error}
-        </div>
+        </Feedback>
       )}
     </Workspace>
   )
@@ -275,7 +179,7 @@ function Workspace({
   sign,
   busy,
   children,
-}: Omit<Context, 'run' | 'w' | 'suspended'> & { children: ReactNode }) {
+}: Omit<Context, 'run' | 'w' | 'suspended' | 'active' | 'detach'> & { children: ReactNode }) {
   const client = useQueryClient()
   const work = useRead<Work>('work')
   const [saving, setSaving] = useState(false)
@@ -283,7 +187,14 @@ function Workspace({
   const [error, fail] = useState('')
   const [conflict, mark] = useState(false)
 
+  const [origin, track] = useState<string>()
+  const detach = useCallback((id: string) => track((owner) => (owner === id ? undefined : owner)), [])
   const pending = useRef<Intent | null>(null)
+  useEffect(() => {
+    if (!message) return
+    const timeout = window.setTimeout(() => show(''), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [message])
   const w = work.data
   const [suspended, hide] = useState(!navigator.onLine)
   useEffect(() => {
@@ -433,26 +344,30 @@ function Workspace({
       setSaving(false)
     }
   }
-  const run: Command = async (op, f = {}, complete) => {
+  const run: Command = async (op, f = {}, complete, owner) => {
     if (suspended || busy || saving || pending.current) return false
+    track(owner)
     return send({ op, f, complete, key: sensitive(op) ? '' : crypto.randomUUID(), seq: w.seq })
   }
-  return (
-    <Current.Provider
-      value={{ s, a, w, sign, suspended, busy: suspended || busy || saving || !!pending.current, run }}
-    >
-      {suspended && <State>连接或权限待核，恢复后重新读取。</State>}
-      <div hidden={suspended}>{children}</div>
-      {!suspended && (message || error) && (
-        <div className="notice actions" role={error ? 'alert' : 'status'}>
-          {message || error}
+  function dismiss() {
+    fail('')
+    show('')
+    mark(false)
+  }
+  const requiresAction = !!pending.current || conflict
+  const notice = !suspended && !!error && (
+    <Feedback
+      id={origin ? origin + '-action' : undefined}
+      tone={requiresAction ? 'warning' : 'error'}
+      className={origin ? 'action-feedback' : 'notice'}
+      actions={
+        <>
           {conflict && (
             <button
-              className="link"
-              onClick={() => {
-                void refresh()
-                mark(false)
-                fail('')
+              type="button"
+              onClick={async () => {
+                await refresh()
+                dismiss()
               }}
             >
               载入更新并保留输入
@@ -460,25 +375,73 @@ function Workspace({
           )}
           {pending.current ? (
             <>
-              <button className="link" onClick={() => void reconcile()}>
+              <button type="button" disabled={saving} onClick={() => void reconcile()}>
                 核对原回执
               </button>
-              <button className="link" onClick={() => pending.current && void send(pending.current)}>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => pending.current && void send(pending.current)}
+              >
                 原键补投
               </button>
             </>
           ) : (
-            <button
-              aria-label="关闭提示"
-              onClick={() => {
-                fail('')
-                show('')
-              }}
-            >
-              ×
+            <button type="button" aria-label="关闭提示" className="feedback-close" onClick={dismiss}>
+              <X size={15} />
             </button>
           )}
-        </div>
+        </>
+      }
+    >
+      {error}
+    </Feedback>
+  )
+  const active = origin
+    ? {
+        id: origin,
+        saving,
+        notice,
+        clear: () => {
+          if (!requiresAction && error) dismiss()
+        },
+      }
+    : undefined
+  return (
+    <Current.Provider
+      value={{
+        s,
+        a,
+        w,
+        sign,
+        suspended,
+        busy: suspended || busy || saving || !!pending.current,
+        run,
+        active,
+        detach,
+      }}
+    >
+      {suspended && (
+        <Feedback tone="warning" className="offline-feedback">
+          连接或权限待核，恢复后重新读取。
+        </Feedback>
+      )}
+      <ConfirmProvider disabled={suspended}>
+        <div hidden={suspended}>{children}</div>
+      </ConfirmProvider>
+      {!origin && notice}
+      {!suspended && message && !error && (
+        <Feedback
+          className="notice"
+          tone="success"
+          actions={
+            <button type="button" aria-label="关闭提示" className="feedback-close" onClick={dismiss}>
+              <X size={15} />
+            </button>
+          }
+        >
+          {message}
+        </Feedback>
       )}
     </Current.Provider>
   )

@@ -1,3 +1,4 @@
+import { Feedback } from '@/components/ui/feedback'
 import { useState } from 'react'
 import { useWire } from '@/shared/api'
 import type * as W from '@/shared/wire'
@@ -28,7 +29,7 @@ export function RelatedItems({ connection: c, task }: { connection: Connection; 
     <details onToggle={(ev) => set(ev.currentTarget.open)}>
       <summary>查看同一能力的其他依据</summary>
       {query.error ? (
-        <p role="alert">当前无法核对关联依据，请检查工具授权。</p>
+        <Feedback tone="warning">当前无法核对关联依据，请检查工具授权。</Feedback>
       ) : query.data?.length === 0 ? (
         <p>没有其他固定引用。</p>
       ) : (
@@ -59,7 +60,7 @@ export function ReceiptTrace({ receipt: r }: { receipt: Receipt }) {
       <summary>核对原回执</summary>
       {show &&
         (receipt.error || (receipt.data && receipt.data.receiptId !== r.id) ? (
-          <p role="alert">回执不一致，需回原任务核对。</p>
+          <Feedback>回执不一致，需回原任务核对。</Feedback>
         ) : receipt.data ? (
           <p>
             回执编号　{receipt.data.receiptId}　

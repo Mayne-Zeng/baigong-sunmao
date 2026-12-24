@@ -1,15 +1,19 @@
+import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm'
 import { Select } from '@/components/ui/select'
 import { Link } from '@tanstack/react-router'
 import { useRead } from '@/shared/api'
 import { State } from '@/shared/ui'
 import type { ImportStatus, CheckSnapshot } from '@/shared/wire'
 import { CommandForm, Input } from '@/work/Forms'
-import { useWork } from '@/work/Session'
+import { useAction, useWork } from '@/work/Session'
 import type { PackageView } from './model'
 import { topics } from '@/product/model'
 
 export function BatchReview({ view, batchId }: { view: PackageView; batchId: string }) {
-  const { a, w, run, busy } = useWork()
+  const { a, w } = useWork()
+  const { button, notice, run, busy } = useAction()
+  const ask = useConfirm()
   const state = useRead<ImportStatus>('imports/' + batchId)
   const first = useRead<CheckSnapshot>('imports/' + batchId + '/result')
   const { review: r, owner, edition: e } = view
@@ -25,18 +29,27 @@ export function BatchReview({ view, batchId }: { view: PackageView; batchId: str
           首批 {first.data?.items.length ?? '待核'} 份　待补 {batch.gaps.length} 项
         </small>
         {a.id === owner && batch.state !== 'withdrawn' && (
-          <button
+          <Button
+            type="button"
+            variant="subtle"
+            {...button}
             disabled={busy}
-            className="link"
-            onClick={() => {
-              if (confirm('撤回整批资料及补件？相关条款和用途需要重新核实。'))
+            onClick={async () => {
+              if (
+                await ask({
+                  title: '撤回整批资料及补件？',
+                  detail: '本批资料和补件将一并撤回，相关条款和用途需要重新核实。',
+                  action: '确认撤回',
+                })
+              )
                 void run('withdrawImport', { batchId, seq: String(batch.seq) })
             }}
           >
             撤回整批资料
-          </button>
+          </Button>
         )}
       </div>
+      {notice}
       {r.sources.map((src, i) => (
         <details key={src.sourceId ?? i} className="review-source">
           <summary>

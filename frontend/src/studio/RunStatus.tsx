@@ -1,3 +1,4 @@
+import { Feedback } from '@/components/ui/feedback'
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRead } from '@/shared/api'
@@ -49,7 +50,7 @@ export function RunStatus({ job: j }: { job: Job }) {
     (run && run.requestId !== j.requestId) ||
     (status && status.requestId !== j.requestId)
   )
-    return <p role="alert">运行依据有变，请重新读取。</p>
+    return <Feedback tone="warning">运行依据有变，请重新读取。</Feedback>
   return (
     <p>
       事件位置 {j.cursor} · {j.turns.length} 轮历史 · {j.compressed ? '已压缩上下文' : '完整上下文'}

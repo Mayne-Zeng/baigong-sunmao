@@ -1,8 +1,8 @@
+import { UserCard } from './UserCard'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
-  Activity,
   ArrowUpRight,
   Bell,
   BookOpen,
@@ -14,7 +14,6 @@ import {
   FolderKanban,
   House,
   LayoutGrid,
-  LogOut,
   Monitor,
   Network,
   PanelLeft,
@@ -272,7 +271,7 @@ export function Workspace({
   current?: ReleaseLocation
   bad: boolean
 }) {
-  const { a, w, sign, suspended } = useWork()
+  const { a, w, suspended } = useWork()
   const location = useLocation()
   const navigate = useNavigate()
   const { productId, projectId } = useParams({ strict: false })
@@ -284,12 +283,19 @@ export function Workspace({
   const visibleVersion = !suspended && !bad && product?.releases.find((x) => x.id === current?.releaseId)
   const [tool, set] = useState<Tool>()
   const [collapsed, fold] = useState(false)
-  const labels: Record<string, string> = { assistant: '智能助手', editions: '版本工作稿', accounts: '账号与权限' }
+  const labels: Record<string, string> = {
+    assistant: a.admin && !a.writer ? '系统设置' : '智能助手',
+    editions: '版本工作稿',
+    accounts: a.admin ? '系统设置' : '个人中心',
+    settings: '系统设置',
+    profile: '个人中心',
+  }
   const page = pages.find((p) => p.to === (section === 'products' ? '/' : '/' + section))
+  const home = a.writer ? ('/' as const) : a.admin ? ('/accounts' as const) : ('/work' as const)
   const count = nav.tasks.length + w.notes.filter((n) => !n.productId).length
   const standalone = nav.projects.filter((x) => x.bindings.length === 0)
   function open(next: Tool) {
-    if (suspended) return
+    if (suspended || (!a.writer && ['search', 'question'].includes(next))) return
     if (next === 'question' && (!current || bad)) {
       if (projectId) {
         document.getElementById('project-assistant')?.click()
@@ -325,37 +331,49 @@ export function Workspace({
     <Tools.Provider value={{ open, asking: !suspended && tool === 'question' }}>
       <div className={'shell ' + (collapsed ? 'folded ' : '') + (tool === 'question' ? 'asking' : '')}>
         <aside aria-label="工作台导航">
-          <Link to="/" aria-label="百工·榫卯首页" className="brand">
+          <Link to={home} aria-label="百工·榫卯首页" className="brand">
             <img width="137" height="30" src="/sunmao-lockup.svg" alt="百工·榫卯" />
           </Link>
-          <button className="open-search" onClick={() => open('search')}>
-            <Search size={16} />
-            搜索工作台<kbd>⌘ K</kbd>
-          </button>
-          <nav>
-            {pages.map(({ name, to, icon: Icon }) => (
-              <Link
-                key={to}
-                className={'nav ' + (page?.to === to ? 'selected' : '')}
-                to={to}
-                aria-label={name}
-                activeOptions={{ exact: true }}
-              >
-                <Icon />
-                {name}
-                {to === '/work' && count > 0 && <span className="count">{count}</span>}
-              </Link>
-            ))}
-          </nav>
-          <div className="legend">
-            工作区
-            <button className="tool" title="搜索工作区" aria-label="搜索工作区" onClick={() => open('search')}>
-              <Search />
+          {a.writer && (
+            <button className="open-search" onClick={() => open('search')}>
+              <Search size={16} />
+              搜索工作台<kbd>⌘ K</kbd>
             </button>
-            <Link className="tool" title="起草产品" to="/work" hash="idea" aria-label="起草产品">
-              <Plus />
-            </Link>
-          </div>
+          )}
+          <nav>
+            {pages
+              .filter((p) => a.writer || p.to === '/work')
+              .map(({ name, to, icon: Icon }) => (
+                <Link
+                  key={to}
+                  className={'nav ' + (page?.to === to ? 'selected' : '')}
+                  to={to}
+                  aria-label={name}
+                  activeOptions={{ exact: true }}
+                >
+                  <Icon />
+                  {name}
+                  {to === '/work' && count > 0 && <span className="count">{count}</span>}
+                </Link>
+              ))}
+            {a.admin && (
+              <Link className={'nav ' + (labels[section] === '系统设置' ? 'selected' : '')} to="/accounts">
+                <Settings />
+                系统设置
+              </Link>
+            )}
+          </nav>
+          {a.writer && (
+            <div className="legend">
+              工作区
+              <button className="tool" title="搜索工作区" aria-label="搜索工作区" onClick={() => open('search')}>
+                <Search />
+              </button>
+              <Link className="tool" title="起草产品" to="/work" hash="idea" aria-label="起草产品">
+                <Plus />
+              </Link>
+            </div>
+          )}
           <div className="tree">
             {nav.products.map((p, i) => (
               <Branch
@@ -379,33 +397,14 @@ export function Workspace({
             )}
           </div>
           <div className="bottom">
-            <Link className="nav" to="/assistant">
-              <Sparkles />
-              智能助手
-            </Link>
-            <Link className="nav" to="/services">
-              <Activity />
-              服务状态
-            </Link>
+            {a.writer && (
+              <Link className="nav" to="/assistant">
+                <Sparkles />
+                智能助手
+              </Link>
+            )}
           </div>
-          <div className="account">
-            <Link to="/accounts" aria-label="账号与权限" title="账号与权限">
-              <span className="avatar">{a.displayName.slice(0, 1)}</span>
-              <div>
-                <b>{a.displayName}</b>
-                <small>{a.id}</small>
-              </div>
-              <Settings size={14} />
-            </Link>
-            <button
-              className="tool logout"
-              onClick={() => sign('logout')}
-              title="退出"
-              aria-label={'退出 · ' + a.displayName}
-            >
-              <LogOut />
-            </button>
-          </div>
+          <UserCard help={() => open('help')} />
         </aside>
         <div className="desk">
           <header>
@@ -417,7 +416,7 @@ export function Workspace({
             >
               <PanelLeft />
             </button>
-            <Link to="/">工作台</Link>
+            <Link to={home}>{w.config.name}</Link>
             <ChevronRight size={15} />
             {page ? <Link to={page.to}>{page.name}</Link> : labels[section]}
             {!bad && (product || project) && (
@@ -434,10 +433,12 @@ export function Workspace({
                 </button>
               )}
               <span className="source">本机模拟</span>
-              <button className="tool" title="搜索工作台" aria-label="打开搜索" onClick={() => open('search')}>
-                <Search />
-              </button>
-              {!suspended && <ReleaseDialog current={bad ? undefined : current} />}
+              {a.writer && (
+                <button className="tool" title="搜索工作台" aria-label="打开搜索" onClick={() => open('search')}>
+                  <Search />
+                </button>
+              )}
+              {a.writer && !suspended && <ReleaseDialog current={bad ? undefined : current} />}
               <button className="tool" aria-label="待我处理" title="待我处理" onClick={() => open('inbox')}>
                 <Bell />
                 {count > 0 && <i />}
@@ -448,7 +449,25 @@ export function Workspace({
             </div>
           </header>
           <main>
-            {children}
+            {w.config.announcement && (
+              <div className="workspace-announcement">
+                <Bell size={15} />
+                {w.config.announcement}
+              </div>
+            )}
+            {a.writer ||
+            (!bad && section === '') ||
+            ['work', 'accounts', 'profile', 'settings'].includes(section) ||
+            (a.admin && section === 'assistant') ? (
+              children
+            ) : (
+              <section className="stack">
+                <h1>当前账号没有此页面的访问权限</h1>
+                <Link to={home} className="link">
+                  {a.admin ? '进入账号管理' : '进入我的工作'}
+                </Link>
+              </section>
+            )}
             <footer>
               <span>产品标准与资产工作台</span>
               <span>本机合成数据　·　仅用于体验</span>

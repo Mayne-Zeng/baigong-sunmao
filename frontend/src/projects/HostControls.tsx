@@ -1,3 +1,4 @@
+import { Feedback } from '@/components/ui/feedback'
 import { useState, useSyncExternalStore } from 'react'
 import { types, allowed, readPolicy, decode, mergePolicy, type HostPolicy, type OutputKind } from './returnPolicy'
 import { Button } from '@/components/ui/button'
@@ -67,7 +68,7 @@ export function HostControls({ storageKey, kind }: { storageKey: string; kind: O
         ))}
       </fieldset>
       <p>{allowed(config, kind) ? '还需核实个人许可、原件与本次确认。' : '所选成果不会发送。'}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <Feedback>{error}</Feedback>}
     </details>
   )
 }

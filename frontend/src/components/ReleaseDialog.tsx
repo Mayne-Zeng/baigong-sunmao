@@ -1,30 +1,23 @@
+import { Form, FormInput } from '@/components/ui/form'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, LocateFixed, X } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { LocateFixed, X } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { validId, type ReleaseLocation } from '@/location'
 import { Button } from './ui/button'
 
 export function ReleaseDialog({ current }: { current?: ReleaseLocation }) {
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState<keyof ReleaseLocation>()
   const productInput = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
+  const checkId = (value: string) =>
+    validId(value) ? undefined : '以字母或数字开头，最多 160 位，仅支持字母、数字、点、下划线和短横线。'
+  function submit(form: HTMLFormElement) {
     const values = new FormData(form)
     const params = {
       productId: String(values.get('productId') ?? '').trim(),
       releaseId: String(values.get('releaseId') ?? '').trim(),
-    }
-    for (const key of ['productId', 'releaseId'] as const) {
-      if (!validId(params[key])) {
-        setError(key)
-        form.querySelector<HTMLInputElement>('input[name="' + key + '"]')?.focus()
-        return
-      }
     }
     setOpen(false)
     void navigate({ to: '/products/$productId/releases/$releaseId', params })
@@ -35,7 +28,6 @@ export function ReleaseDialog({ current }: { current?: ReleaseLocation }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        setError(undefined)
       }}
     >
       <Dialog.Trigger asChild>
@@ -61,35 +53,25 @@ export function ReleaseDialog({ current }: { current?: ReleaseLocation }) {
               <X />
             </Button>
           </Dialog.Close>
-          <form noValidate onSubmit={submit}>
+          <Form checks={{ productId: checkId, releaseId: checkId }} onSubmit={submit}>
             {(['productId', 'releaseId'] as const).map((key) => (
               <label className="mt-5 block text-sm font-medium" key={key}>
                 {key === 'productId' ? '产品标识' : '发布标识'}
-                <input
+                <FormInput
+                  aria-label={key === 'productId' ? '产品标识' : '发布标识'}
                   ref={key === 'productId' ? productInput : undefined}
                   name={key}
                   autoComplete="off"
                   required
                   spellCheck={false}
                   defaultValue={current?.[key]}
-                  aria-invalid={error === key}
-                  aria-describedby={error === key ? 'id-error' : undefined}
                 />
               </label>
             ))}
-            {error && (
-              <p id="id-error" className="mt-3 text-sm text-red-800" role="alert">
-                {error === 'productId' ? '产品标识' : '发布标识'}需以字母或数字开头，最多 160
-                位，可包含点、下划线和短横线。
-              </p>
-            )}
             <div className="mt-7 flex justify-end">
-              <Button type="submit">
-                打开固定地址
-                <ArrowRight />
-              </Button>
+              <Button type="submit">打开固定地址</Button>
             </div>
-          </form>
+          </Form>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

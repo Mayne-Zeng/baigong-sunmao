@@ -70,7 +70,7 @@ it('停止后不能接纳旧运行', () => {
 })
 it('裁定者不能自审，补无关资料不能代替撤回来源', () => {
   const { id, act } = scenario()
-  act('resolveIssue', { id, delegate: 'reviewer' })
+  act('resolveIssue', { id, delegate: 'project' })
   act('resolveIssue', { id, basis: '复核字典', choice: '一主三副' }, 1)
   expect(() =>
     act(
@@ -147,9 +147,17 @@ it('文件按固定版本恢复，旧位置不漂移', () => {
 })
 it('指定模型被收权时禁止回落默认与运行中切备，历史引用可回读', () => {
   const { act, db } = scenario()
-  act('saveAgent', { primary: 'a', backup: 'b', override: 'c', denied: 'c' })
+  act(
+    'saveAgent',
+    { primary: 'a', backup: 'b', override: 'c', denied: 'c' },
+    db.people.findIndex((a) => a.admin),
+  )
   expect(() => act('ask', { permission: 'on', question: '群组', fail: 'on' })).toThrow('失权')
-  act('saveAgent', { primary: 'a', backup: 'b', override: 'c' })
+  act(
+    'saveAgent',
+    { primary: 'a', backup: 'b', override: 'c' },
+    db.people.findIndex((a) => a.admin),
+  )
   act('ask', { permission: 'on', question: '群组' })
   const id = db.ai.chats[0]!.id
   for (let attempt = 1; attempt <= 4; attempt++) {
@@ -163,7 +171,11 @@ it('指定模型被收权时禁止回落默认与运行中切备，历史引用�
   act('run', { id, attempt: '5' })
   act('partial', { id, attempt: '5', cursor: '0' })
   expect(() => act('partial', { id, attempt: '5', cursor: '0' })).toThrow('序号过期')
-  act('saveAgent', { primary: 'a', backup: 'b', denied: 'c' })
+  act(
+    'saveAgent',
+    { primary: 'a', backup: 'b', denied: 'c' },
+    db.people.findIndex((a) => a.admin),
+  )
   expect(() => act('run', { id, attempt: '5' })).toThrow('收回')
 })
 it('间接依赖修订冲突显示两路来源，命令重放不重复发布', () => {
@@ -229,7 +241,7 @@ it('必要环缺独立复现时拒绝，说明互引不参与版本判定', asyn
   a.dependencies = [right]
   b.dependencies = [left]
   expect(dependencies(assets, [left]).issues.join('')).toContain('必要依赖成环')
-  a.reproduction = { checkedBy: 'reviewer', proof: 'proof', order: [one!.id, two!.id] }
+  a.reproduction = { checkedBy: 'project', proof: 'proof', order: [one!.id, two!.id] }
   expect(dependencies(assets, [left]).issues).toHaveLength(0)
   delete a.reproduction
   b.dependencies = [{ ...left, kind: '说明引用' }]

@@ -1,3 +1,7 @@
+import { Button } from '@/components/ui/button'
+import { Feedback } from '@/components/ui/feedback'
+import { useConfirm } from '@/components/ui/confirm'
+import { FormArea, FormInput } from '@/components/ui/form'
 import { PageHeader } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { RunStatus, Usage } from './RunStatus'
@@ -9,20 +13,33 @@ import { Link } from '@tanstack/react-router'
 import { useRead, useWire } from '@/shared/api'
 import { Panel, State } from '@/shared/ui'
 import { Act, CommandForm, Input } from '@/work/Forms'
-import { useWork } from '@/work/Session'
+import { useAction, useWork } from '@/work/Session'
 import { kinds, type Directory, type Product } from '@/product/model'
 import type { Original, Assistant } from './model'
 
 export { Assets } from './Catalog'
 export function OriginalPage({ id, revision }: { id: string; revision: string }) {
   const item = useRead<Original>('assets/' + id + '/revisions/' + encodeURIComponent(revision))
-  const { a, run } = useWork()
+  const { a } = useWork()
+  const save = useAction(),
+    restore = useAction()
   const [input, set] = useState<string>()
   const x = item.data
   const [file, changeFile] = useState({ path: '', body: '' })
   const fileDirty = !!(file.path || file.body)
   const dirty = fileDirty || (input !== undefined && input !== (x?.draft ?? x?.revisions.at(-1)?.body))
-  useBlocker({ shouldBlockFn: () => dirty && !confirm('输入尚未保存，确定离开？'), enableBeforeUnload: dirty })
+  const ask = useConfirm()
+  useBlocker({
+    shouldBlockFn: async () =>
+      dirty &&
+      !(await ask({
+        title: '离开原件编辑页？',
+        detail: '尚未保存的原文或文件改动将丢失。可以先返回编辑，保存后再离开。',
+        cancel: '继续编辑',
+        action: '放弃并离开',
+      })),
+    enableBeforeUnload: dirty,
+  })
   const r = x?.revisions.find((y) => y.revision === revision)
   if (item.error || !x || x.id !== id || !r)
     return (
@@ -107,7 +124,16 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
               title="编辑工作稿"
               action={dirty ? <small>输入尚未保存</small> : <small>{x.draft ? '已保存草稿' : '与原件一致'}</small>}
             >
-              <Author key={id} kind={x.category} value={body} change={set} />
+              <Author
+                key={id}
+                kind={x.category}
+                value={body}
+                change={(next) => {
+                  save.clear?.()
+                  restore.clear?.()
+                  set(next)
+                }}
+              />
               <details>
                 <summary>文件工作稿 · {x.draftFiles?.length ?? r.files?.length ?? 0}</summary>
                 {(x.draftFiles ?? r.files)?.map((file) => (
@@ -126,7 +152,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                     )
                   }
                 >
-                  <input
+                  <FormInput
                     name="path"
                     aria-label="文件相对路径"
                     placeholder="文件相对路径"
@@ -134,7 +160,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                     value={file.path}
                     onChange={(e) => changeFile({ ...file, path: e.target.value })}
                   />
-                  <textarea
+                  <FormArea
                     aria-label="文件正文"
                     name="body"
                     required
@@ -144,29 +170,45 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                 </CommandForm>
               </details>
               <div className="actions command">
-                <button
-                  className="link"
+                <Button
+                  {...save.button}
+                  disabled={save.busy}
+                  type="button"
+                  variant="subtle"
                   onClick={async () => {
-                    await run('editAssetDraft', { ...data, body }, () =>
+                    await save.run('editAssetDraft', { ...data, body }, () =>
                       set((current) => (current === body ? undefined : current)),
                     )
                   }}
                 >
                   保存工作稿
-                </button>
+                </Button>
                 {x.restore !== undefined && (
-                  <button
-                    className="link"
+                  <Button
+                    {...restore.button}
+                    disabled={restore.busy}
+                    type="button"
+                    variant="subtle"
                     onClick={async () => {
-                      if (!dirty || confirm('放弃未保存的输入并恢复？'))
-                        await run('restore', data, () =>
+                      if (
+                        !dirty ||
+                        (await ask({
+                          title: '恢复上次保存前的内容？',
+                          detail: '尚未保存的输入将被替换，已封存的修订不受影响。',
+                          cancel: '继续编辑',
+                          action: '放弃并恢复',
+                        }))
+                      )
+                        await restore.run('restore', data, () =>
                           set((current) => (current === body ? undefined : current)),
                         )
                     }}
                   >
                     恢复上次保存前
-                  </button>
+                  </Button>
                 )}
+                {save.notice}
+                {restore.notice}
                 {fileDirty ? (
                   <>
                     <button disabled>封存修订</button>
@@ -190,7 +232,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
               ) : (
                 <CommandForm op="addLocation" data={data} label="核对第二位置">
                   <Input name="ref" label="外部位置标识" />
-                  <textarea name="body" aria-label="回查原文" placeholder="粘贴外部回查原文" required />
+                  <FormArea name="body" aria-label="回查原文" placeholder="粘贴外部回查原文" required />
                 </CommandForm>
               )}
             </Panel>
@@ -229,9 +271,33 @@ function PublicListing({ item }: { item: Original }) {
     </div>
   )
 }
-export function AssistantPage() {
+function ModelSettings({ data }: { data: Assistant }) {
   const { a } = useWork()
+  return (
+    <Panel
+      title="模型与智能体"
+      action={
+        a.admin ? (
+          <Link className="link" to="/settings/$area" params={{ area: 'policy' }}>
+            管理模型配置
+          </Link>
+        ) : undefined
+      }
+    >
+      <p>
+        当前模型　{data.override || data.primary || '未配置'}　·　{data.override ? '单独指定' : '继承默认模型'}
+        　·　备用模型　{data.backup || '未配置'}
+      </p>
+      <Usage />
+    </Panel>
+  )
+}
+export function AssistantPage() {
   const { data, error, refetch } = useRead<Assistant>('assistant')
+  if (error || !data) return <State error={error} retry={error ? () => void refetch() : undefined} />
+  return <Conversations data={data} />
+}
+function Conversations({ data }: { data: Assistant }) {
   const directory = useRead<Directory>('directory')
   const products = useRead<import('@/shared/wire').Page>('products')
   const [scope, choose] = useState('')
@@ -240,7 +306,6 @@ export function AssistantPage() {
   const product = useWire<Product>(productId ? 'products/' + productId : undefined)
   const chats = data?.chats.filter((j) => j.productId === productId) ?? []
   const agent = useRead<import('@/shared/wire').AgentView>('agents/workbench')
-  const defaults = useRead<import('@/shared/wire').DefaultModel>('models/default')
   const suggestions =
     directory.error || product.error || product.data?.id !== productId
       ? []
@@ -252,7 +317,10 @@ export function AssistantPage() {
   const [question, write] = useState('')
   const [config, showConfig] = useState(false)
   const [chat, select] = useState('')
-  if (error || !data) return <State error={error} retry={() => void refetch()} />
+  // The form is keyed by product. Do not expose an editable form under a temporary empty key.
+  if (!products.data || products.error)
+    return <State error={products.error} retry={products.error ? () => void products.refetch() : undefined} />
+  if (!productId) return <State>暂无可检索产品，请先核对产品访问权限。</State>
   return (
     <div className="stack assistant-page">
       <PageHeader title="智能助手" subtitle="检索产品定义，核对原文，随时接续已有的会话。">
@@ -261,39 +329,7 @@ export function AssistantPage() {
           {config ? '收起配置' : '模型与智能体'}
         </button>
       </PageHeader>
-      {config && (
-        <Panel title="模型与智能体" action={<small>本机模拟 · 不向外发送</small>}>
-          {a.admin ? (
-            <CommandForm
-              op="saveAgent"
-              label="更新配置"
-              data={{
-                configSeq: String(agent.data?.seq),
-                defaultSeq: String(defaults.data?.seq),
-                previousPrimary: data.primary,
-                previousBackup: data.backup,
-                previousOverride: data.override,
-                previousDenied: data.denied,
-              }}
-            >
-              <Input name="primary" optional label="默认主模型" value={data.primary} />
-              <Input name="denied" optional label="模拟收回模型许可" value={data.denied} />
-              <label>
-                <input type="checkbox" name="disable" defaultChecked={!data.primary} /> 不配置主模型
-              </label>
-              <Input name="backup" label="备用模型" optional value={data.backup} />
-              <Input name="override" label="单独指定，留空继承" optional value={data.override} />
-            </CommandForm>
-          ) : (
-            <p>{data.override || data.primary}</p>
-          )}
-          <p>
-            助手配置版本　{agent.data?.seq ?? '待核'}　·　{data.override ? '单独指定' : '继承默认模型'}
-            　·　默认配置版本　{defaults.data?.seq ?? '待核'}
-          </p>
-          <Usage />
-        </Panel>
-      )}
+      {config && <ModelSettings data={data} />}
       <div className="chat-layout">
         <div className="chat-list">
           <Select
@@ -315,7 +351,6 @@ export function AssistantPage() {
             <b>会话记录</b>
             <span className="count">{chats.length}</span>
           </div>
-          {products.error && <State error={products.error} retry={() => void products.refetch()} />}
           <button
             className="pick"
             onClick={() => {
@@ -346,7 +381,9 @@ export function AssistantPage() {
             </div>
             <h2>从产品标准中查找答案</h2>
             <p>当前模型　{data.override || data.primary || '未配置'} · 本机模拟</p>
-            {agent.data?.effective.state === 'denied' && <p role="alert">当前模型已失权，请改用人工核对。</p>}
+            {agent.data?.effective.state === 'denied' && (
+              <Feedback tone="warning">当前模型已失权，请改用人工核对。</Feedback>
+            )}
             <div className="actions">
               {suggestions?.map((x) => (
                 <button key={x} className="pick" onClick={() => write(x + '的业务规则是什么？')}>
@@ -367,7 +404,7 @@ export function AssistantPage() {
               }}
               clear
             >
-              <textarea
+              <FormArea
                 name="question"
                 required
                 placeholder="输入业务域或能力，例如群组成员查询"

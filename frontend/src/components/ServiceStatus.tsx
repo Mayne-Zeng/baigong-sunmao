@@ -92,7 +92,7 @@ const columns = [
 const subscribe = (notify: () => void) => onlineManager.subscribe(notify)
 const online = () => onlineManager.isOnline() && navigator.onLine
 
-export function ServiceStatus() {
+export function ServiceStatus({ embedded = false }: { embedded?: boolean } = {}) {
   const query = useQuery(readiness)
   const connected = useSyncExternalStore(subscribe, online)
   const offline = !connected || query.isPaused || query.isError
@@ -101,7 +101,11 @@ export function ServiceStatus() {
   const checkedAt = Math.max(query.dataUpdatedAt, query.errorUpdatedAt)
   return (
     <section className="services" aria-label="服务状态检查">
-      <PageHeader title="服务状态" subtitle="这里检查后端服务。使用本机模拟时，后端离线不影响工作台演示。">
+      <PageHeader
+        level={embedded ? 2 : 1}
+        title="服务状态"
+        subtitle="这里检查后端服务。使用本机模拟时，后端离线不影响工作台演示。"
+      >
         <div className="flex items-center gap-4">
           {checkedAt > 0 && (
             <span className="text-xs text-muted">

@@ -1,3 +1,6 @@
+import { suggestions, historical } from './modelRegistry.ts'
+import { settingsOps } from './settings.ts'
+import { localPasswords } from './localAccounts.ts'
 import { chatView } from './conversation.ts'
 import { auxiliary } from '../src/shared/auxiliary.ts'
 import { simulate, stream } from './conversation.ts'
@@ -17,9 +20,21 @@ import { workspace, session, work, execute, audit, check, need, type Workspace }
 import type { Fields, Person } from '../src/work/types.ts'
 
 function read(data: Workspace, a: Person, group: string, id?: string) {
+  if (group === 'model-catalog') {
+    check(a.admin, '需要管理权限', 'ACCESS_DENIED')
+    return suggestions(id)
+  }
+  if (group === 'registry') {
+    check(a.admin, '需要管理权限', 'ACCESS_DENIED')
+    return {
+      models: data.models.map((m) => ({ ...m, historical: historical(data, m) })),
+      providers: data.providers,
+    }
+  }
   if (group === 'navigation') return navigation(data, a)
   if (group === 'work') return work(data, a)
 
+  if (group === 'assistant' && (a.writer || a.admin)) return chatView(data, a)
   check(a.writer, '已限制访问', 'ACCESS_DENIED')
   if (group === 'code') {
     const e = need(data.editions.find((x) => x.id === id))
@@ -48,7 +63,6 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
           restoreFiles: undefined,
         }
   }
-  if (group === 'assistant') return chatView(data, a)
   if (group === 'packages') {
     const pkg = packageView(data, need(id))
     const origin = originOf(data, pkg.edition.productId)
@@ -95,6 +109,7 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
 }
 
 export function createHandler(): Connect.NextHandleFunction {
+  const passwords = localPasswords()
   const labs = new Map<string, Workspace>()
   return async (req, res, next) => {
     const path = req.url?.split('?')[0] ?? ''
@@ -121,7 +136,7 @@ export function createHandler(): Connect.NextHandleFunction {
       }
       if (!db && binding?.op === 'session') {
         sid = crypto.randomUUID()
-        db = workspace()
+        db = workspace(passwords)
         labs.set(sid, db)
         if (labs.size > 100) labs.delete(labs.keys().next().value!)
         res.setHeader('Set-Cookie', jar + '=' + sid + '; Path=/; HttpOnly; SameSite=Strict')
@@ -162,7 +177,7 @@ export function createHandler(): Connect.NextHandleFunction {
       }
       // Transitional presentation and local-only actions live outside the versioned API.
       if (req.method === 'GET' && group === 'context') {
-        res.end(JSON.stringify({ actor: s.actor, samples: s.samples, presetEnabled: s.presetEnabled }))
+        res.end(JSON.stringify({ actor: s.actor, presetEnabled: s.presetEnabled }))
         return
       }
       if (mcp) {
@@ -178,7 +193,7 @@ export function createHandler(): Connect.NextHandleFunction {
       if (req.method === 'POST')
         check(s.csrfToken === req.headers['x-csrf-token'], '会话已变更，请重新确认', 'CSRF_INVALID')
       if (group === 'reset' && req.method === 'POST') {
-        Object.assign(db, workspace())
+        Object.assign(db, workspace(passwords))
         res.end('{}')
         return
       }
@@ -224,7 +239,7 @@ export function createHandler(): Connect.NextHandleFunction {
         const old = db.results.find(
           (x) => x.actor === actor.id && x.key === f.key && x.op === f.op && x.target === f.target,
         )
-        check(actor.writer, '没有访问权限', 'ACCESS_DENIED')
+        check(settingsOps.includes(f.op ?? '') ? actor.admin : actor.writer, '没有访问权限', 'ACCESS_DENIED')
         res.end(JSON.stringify(old?.outcome ?? { state: 'unknown' }))
         return
       }
@@ -268,14 +283,13 @@ export function createHandler(): Connect.NextHandleFunction {
   }
 }
 export function sampleService(): Plugin {
-  const handler = createHandler()
   return {
     name: 'workspace-samples',
     configureServer(s) {
-      s.middlewares.use(handler)
+      s.middlewares.use(createHandler())
     },
     configurePreviewServer(s) {
-      s.middlewares.use(handler)
+      s.middlewares.use(createHandler())
     },
   }
 }

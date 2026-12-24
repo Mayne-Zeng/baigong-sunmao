@@ -1,3 +1,5 @@
+import { initialRegistry, settingsOps, configure } from './settings.ts'
+import { roles } from '../src/work/types.ts'
 import { advance } from './conversation.ts'
 import type { Reference } from './references.ts'
 import { operations, operate } from './operations.ts'
@@ -8,7 +10,7 @@ import { sensitive, resource } from '../src/work/types.ts'
 import { editAsset, assistant, chat } from './studio.ts'
 import type { Job } from '../src/studio/model.ts'
 import { createHash, randomUUID as uid, scryptSync } from 'node:crypto'
-import type { Fields, Log, Note, Person, Session, Work, Outcome } from '../src/work/types.ts'
+import type { Fields, Log, Note, Person, Role, Session, Work, Outcome } from '../src/work/types.ts'
 import { catalog, createProduct, emptyEdition, scope } from './catalog.ts'
 
 export function check(ok: unknown, message = '当前状态不允许此操作', code = 'INVALID_INPUT'): asserts ok {
@@ -21,33 +23,50 @@ export function need<T>(item: T | undefined): T {
 function encode(secret: string, salt: string) {
   return scryptSync(secret, salt, 32).toString('hex')
 }
+type Membership = Pick<Person, 'id' | 'displayName' | 'kind' | 'writer' | 'role'>
 export function member(
-  id: string,
-  displayName: string,
-  kind: Person['kind'],
-  admin: boolean,
-  writer: boolean,
-  initial?: string,
+  { id, displayName, kind, writer, role }: Membership,
+  password: string,
+  options: { mustChange?: boolean; approver?: boolean; directory?: boolean } = {},
 ) {
-  const password = initial ?? uid().slice(0, 10)
   const salt = uid()
   return {
     id,
+    source: (options.directory ? 'ldap' : 'personal') as Person['source'],
     displayName,
-    enabled: true,
-    approver: id === 'reviewer',
-    seq: 1,
-    mustChange: kind === 'preset' || !!initial,
     kind,
-    admin,
+    role,
     writer,
+    admin: role === 'admin',
+    approver: options.approver ?? false,
+    enabled: true,
+    deleted: undefined as { at: string; by: string; reason: string } | undefined,
+    seq: 1,
+    mustChange: kind === 'preset' || (options.mustChange ?? true),
     salt,
-    digest: encode(password, salt),
+    digest: options.directory ? '' : encode(password, salt),
     principal: id,
-    sample: initial ? undefined : password,
   }
 }
-export function workspace() {
+export type InitialPasswords = Record<Role, string>
+function initialPeople(passwords?: InitialPasswords) {
+  function seed(role: Role, displayName: string, writer: boolean, approver = false) {
+    return member({ id: role, displayName, role, kind: 'personal', writer }, passwords?.[role] ?? uid(), {
+      mustChange: false,
+      approver,
+    })
+  }
+  return [
+    seed('product', '产品负责人', true),
+    // Only this demo person has the additional independent review assignment.
+    seed('project', '项目负责人', true, true),
+    seed('member', '普通成员', true),
+    seed('admin', '工作台管理员', false),
+  ]
+}
+export function workspace(passwords?: InitialPasswords) {
+  const defaults = assistant()
+  const registry = initialRegistry(defaults.primary, defaults.backup)
   return {
     ...catalog(),
     closedDrafts: [] as import('../src/shared/wire.ts').AssetDraft[],
@@ -76,15 +95,16 @@ export function workspace() {
     reviews: {} as Record<string, Review>,
     archive: [] as import('./conversation.ts').Archive[],
     talk: [] as import('./conversation.ts').Dialog[],
-    models: [] as { id: string; name: string }[],
+    config: { name: '工作台', announcement: '', sessionMinutes: 60 },
+    ...registry,
     ai: {
-      ...assistant(),
+      ...defaults,
       configSeq: 1,
       overrideId: '',
       defaultSeq: 1,
       configRef: uid(),
-      mainId: String(uid()),
-      backupId: String(uid()),
+      mainId: registry.models[0]!.id,
+      backupId: registry.models[1]!.id,
       chats: [] as (Job & { owner: string })[],
     },
     grants: [] as {
@@ -96,12 +116,8 @@ export function workspace() {
     csrfToken: uid(),
     actorId: '',
     expires: 0,
-    presetEnabled: true,
-    people: [
-      member('editor', '产品负责人', 'personal', true, true),
-      member('reviewer', '独立核验人', 'personal', false, true),
-      member('starter', '新成员', 'preset', false, true),
-    ],
+    presetEnabled: false,
+    people: initialPeople(passwords),
     transfers: [] as string[],
     notes: [] as Note[],
     log: [] as Log[],
@@ -124,8 +140,20 @@ export function independent(db: Workspace, id: string, ...people: (string | unde
   const actor = principal(db, id)
   return people.every((other) => !other || principal(db, other) !== actor)
 }
-function profile({ seq, approver, id, displayName, enabled, mustChange, kind, admin, writer }: Person) {
-  return { seq, approver, id, displayName, enabled, mustChange, kind, admin, writer }
+function profile({
+  source,
+  role,
+  seq,
+  approver,
+  id,
+  displayName,
+  enabled,
+  mustChange,
+  kind,
+  admin,
+  writer,
+}: Person) {
+  return { source, role, seq, approver, id, displayName, enabled, mustChange, kind, admin, writer }
 }
 export function signOut(db: Workspace) {
   db.actorId = ''
@@ -143,14 +171,6 @@ export function session(db: Workspace): Session {
     state,
     presetEnabled: db.presetEnabled,
     actor: state === 'authenticated' && actor ? profile(actor) : undefined,
-    samples:
-      state === 'anonymous'
-        ? db.people.flatMap((a) =>
-            a.sample && a.enabled && (db.presetEnabled || a.kind === 'personal')
-              ? [{ kind: a.kind, loginName: a.id, displayName: a.displayName, password: a.sample }]
-              : [],
-          )
-        : [],
   }
 }
 export function authenticate(db: Workspace, action: string, f: Fields) {
@@ -163,6 +183,7 @@ export function authenticate(db: Workspace, action: string, f: Fields) {
     check(
       !db.actorId &&
         a?.enabled &&
+        a.source === 'personal' &&
         (a.kind === 'personal' || db.presetEnabled) &&
         encode(f.password ?? '', a.salt) === a.digest,
       '账号或密码无效，或入口已关闭',
@@ -172,23 +193,26 @@ export function authenticate(db: Workspace, action: string, f: Fields) {
     const a = need(db.people.find((x) => x.id === db.actorId))
     check(
       action === 'password' &&
+        a.source === 'personal' &&
         f.newPassword &&
         f.newPassword.length >= 8 &&
         encode(f.newPassword, a.salt) !== a.digest,
       '请使用至少 8 位且不同的新密码',
     )
     a.digest = encode(f.newPassword, a.salt)
-    a.sample = undefined
     a.mustChange = false
   }
   db.csrfToken = uid()
-  db.expires = Date.now() + 3600000
+  db.expires = Date.now() + db.config.sessionMinutes * 60000
 }
 export function work(db: Workspace, a: Person): Work {
   return {
     seq: db.seq,
+    config: db.config,
     policyVersion: db.policyVersion,
-    people: db.people.filter((p) => a.admin || p.id === a.id || (a.writer && p.writer && p.enabled)).map(profile),
+    people: db.people
+      .filter((p) => !p.deleted && (a.admin || p.id === a.id || (a.writer && p.writer && p.enabled)))
+      .map(profile),
     transfers: a.writer ? db.transfers : [],
     notes: db.notes.filter(
       (n) =>
@@ -215,20 +239,47 @@ function accounts(db: Workspace, a: Person, op: string, f: Fields) {
     check(
       !target &&
         f.id &&
+        !f.id.toLowerCase().startsWith('ldap-') &&
         /^[A-Za-z][A-Za-z0-9_-]{1,32}$/.test(f.id) &&
         f.name &&
         f.password &&
         f.password.length >= 8,
       '账号重复或输入不符合要求',
     )
-    db.people.push(member(f.id, f.name, f.kind === 'preset' ? 'preset' : 'personal', false, false, f.password))
+    db.people.push(
+      member(
+        {
+          id: f.id,
+          displayName: f.name,
+          kind: f.kind === 'preset' ? 'preset' : 'personal',
+          role: 'member',
+          writer: false,
+        },
+        f.password,
+      ),
+    )
     return '已创建，首次登录须改密'
   }
-  check(target && a.id !== target.id && f.basis, '请核对账号并填写审批依据')
-  if (op === 'grantRole' || op === 'restrict') target.writer = op === 'grantRole'
-  else if (f.action === 'reset') {
+  check(target && !target.deleted && a.id !== target.id && f.basis?.trim(), '请核对账号并填写审批依据')
+  if (target.source === 'ldap')
+    check(
+      op === 'restrict' || (op === 'grantRole' && f.role === 'writer'),
+      '企业账号由目录维护，仅可调整本地协作授权。',
+      'ACCESS_DENIED',
+    )
+  if (op === 'grantRole' && f.role && f.role !== 'writer') {
+    check(
+      target.enabled && Object.hasOwn(roles, f.role) && !Object.hasOwn(roles, target.id),
+      '仅可调整已启用的非内置账号角色。',
+    )
+    target.role = f.role as Role
+    target.admin = target.role === 'admin'
+  } else if (op === 'grantRole' || op === 'restrict') {
+    check(target.enabled, '请先启用账号。')
+    target.writer = op === 'grantRole'
+    if (!target.writer) target.approver = false
+  } else if (f.action === 'reset') {
     check(f.password && f.password.length >= 8, '请填写至少 8 位临时密码')
-    target.sample = undefined
     target.digest = encode(f.password, target.salt)
     target.mustChange = true
   } else target.enabled = f.action === 'enable' || (f.action !== 'disable' && !target.enabled)
@@ -386,7 +437,9 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
   }
 }
 export function apply(db: Workspace, a: Person, op: string, f: Fields): string {
+  if (settingsOps.includes(op)) return configure(db, a, op, f)
   if (management.includes(op)) return accounts(db, a, op, f)
+  if (op === 'saveAgent') return chat(db, a, op, f)
   if (['startIntake', 'editIntake', 'actIntake'].includes(op)) return intake(db, a, op, f)
   check(a.writer, '没有访问权限', 'ACCESS_DENIED')
   if (
@@ -404,7 +457,7 @@ export function apply(db: Workspace, a: Person, op: string, f: Fields): string {
   )
     return editAsset(db, a, op, f)
   if (['partial', 'run', 'cancelFailed'].includes(op)) return advance(db, a, op, f)
-  if (['saveAgent', 'followUp', 'partial', 'cancelFailed', 'ask', 'stop', 'rerun', 'run'].includes(op))
+  if (['followUp', 'partial', 'cancelFailed', 'ask', 'stop', 'rerun', 'run'].includes(op))
     return chat(db, a, op, f)
   if (
     [
@@ -474,8 +527,8 @@ export function apply(db: Workspace, a: Person, op: string, f: Fields): string {
     return operate(db, a, op, f)
   return productWork(db, a, op, f)
 }
-export function audit(db: Workspace, op: string, key: string, result: string) {
-  db.log.unshift({ key, actor: db.actorId, op, result, when: new Date().toISOString() })
+export function audit(db: Workspace, op: string, key: string, result: string, target?: string) {
+  db.log.unshift({ target, key, actor: db.actorId, op, result, when: new Date().toISOString() })
 }
 export function execute(db: Workspace, a: Person, op: string, f: Fields, key: string, seq: number) {
   check((key || sensitive(op)) && op && Object.values(f).every((v) => typeof v === 'string'))
@@ -488,7 +541,11 @@ export function execute(db: Workspace, a: Person, op: string, f: Fields, key: st
   const prev = db.results.find((x) => x.actor === a.id && x.key === key && x.op === op && x.target === target)
   if (prev) {
     check(
-      a.writer || (management.includes(op) && a.admin) || ['startIntake', 'editIntake'].includes(op),
+      settingsOps.includes(op)
+        ? a.admin
+        : a.writer ||
+            ((management.includes(op) || op === 'saveAgent') && a.admin) ||
+            ['startIntake', 'editIntake'].includes(op),
       '访问已受限',
       'ACCESS_DENIED',
     )
@@ -500,7 +557,7 @@ export function execute(db: Workspace, a: Person, op: string, f: Fields, key: st
   const message = apply(copy, a, op, f)
   const outcome = { message, key }
   if (!sensitive(op)) copy.results.push({ key, actor: a.id, target, op, fingerprint, outcome })
-  audit(copy, op, key, message)
+  audit(copy, op, key, message, settingsOps.includes(op) ? f.id : undefined)
   copy.seq++
   Object.assign(db, copy)
   return outcome
