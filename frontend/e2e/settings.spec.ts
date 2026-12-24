@@ -362,9 +362,71 @@ test('另一标签更新同一账号后，重新载入可在原弹窗保留并�
   await edit(other, '另一标签姓名')
   await actions(other).click('保存修改')
   await expect(actions(other).row('member')).toContainText('另一标签姓名')
+  await context.setOffline(true)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(page.getByLabel('显示名称', { exact: true })).toHaveValue('本页姓名')
   await actions(page).click('保存修改')
+  await expect(page.getByRole('button', { name: '载入更新并保留输入' })).toBeVisible()
   await actions(page).click('载入更新并保留输入')
   await expect(page.getByLabel('显示名称', { exact: true })).toHaveValue('本页姓名')
   await actions(page).click('保存修改')
   await expect(actions(page).row('member')).toContainText('本页姓名')
+})
+
+test('提交时锁定临时密码和确认，删除已生效但回执丢失时在原弹窗核对', async ({ page, context }) => {
+  await login(page, 'admin')
+  const { click, fill, row } = actions(page)
+  const dialog = page.getByRole('dialog')
+  const block = async (
+    path: string,
+    submit: string,
+    field: ReturnType<Page['getByLabel']>,
+    loseResponse = false,
+  ) => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(
+      path,
+      async (route) => {
+        await gate
+        if (!loseResponse) return route.continue()
+        const reply = await route.fetch()
+        expect(reply.ok()).toBeTruthy()
+        await route.abort()
+      },
+      { times: 1 },
+    )
+    await click(submit)
+    try {
+      await expect(field).toBeDisabled()
+    } finally {
+      release()
+    }
+  }
+  await click('新增账号')
+  await fill('登录名', 'review-only')
+  await fill('显示名称', '回执验证')
+  await fill('临时密码', 'sample-only')
+  await block('**/api/v1/people', '创建账号', page.getByLabel('临时密码', { exact: true }))
+  await expect(row('review-only')).toBeVisible()
+  await click('更多操作 · review-only')
+  await click('删除账号')
+  await fill('删除依据', '合成核验完成')
+  const confirmation = page.getByLabel(/已核对账号及维护责任/)
+  await confirmation.check()
+  await page.route('**/api/sample/actions/lookup', (r) => r.abort(), { times: 1 })
+  await block('**/api/sample/actions/delete-account', '确认删除', confirmation, true)
+  const lookup = dialog.getByRole('button', { name: '核对原回执' })
+  await expect(lookup).toBeVisible()
+  await context.setOffline(true)
+  await expect(dialog).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(lookup).toBeVisible()
+  await lookup.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row('review-only')).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText('已查到原回执')
 })

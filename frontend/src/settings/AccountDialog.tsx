@@ -23,7 +23,7 @@ const titles = {
 export type Mode = keyof typeof titles
 type Props = { mode: Mode; person?: Person; close: () => void; change: (mode: Mode) => void; created: () => void }
 export function AccountDialog({ mode, person: original, close, change, created }: Props) {
-  const { w, a } = useWork()
+  const { w, a, busy } = useWork()
   // The portal closes during session verification. Keep non-sensitive fields above it.
   const { field } = useSettingsDraft()
   if (mode === 'directory')
@@ -46,7 +46,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
             ))}
           </div>
           <label>
-            <FormInput name="confirm" type="checkbox" required />
+            <FormInput name="confirm" type="checkbox" disabled={busy} required />
             已核对演示账号，仅导入身份，不授予协作权限
           </label>
         </CommandForm>
@@ -81,7 +81,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
             formatHint="以字母开头，2 至 33 位，可用字母、数字、下划线或短横线。"
           />
           <Input {...field('name')} label="显示名称" />
-          <Input name="password" type="password" label="临时密码" />
+          <Input name="password" type="password" disabled={busy} label="临时密码" />
           <Select field {...field('alias')} aria-label="人员归属">
             <option value="">新人员</option>
             {w.people
@@ -163,7 +163,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
       )}
       {mode === 'reset' && !enterprise && (
         <CommandForm {...target} label="重置密码" op="manageAccount" data={{ ...data, action: 'reset' }}>
-          <Input name="password" type="password" label="新临时密码" />
+          <Input name="password" type="password" disabled={busy} label="新临时密码" />
           <Input {...field('basis')} label="重置依据" />
           <small>旧密码将失效。下次登录时需要重新设置密码。</small>
         </CommandForm>
@@ -183,7 +183,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
           </Feedback>
           <Input {...field('basis')} label="删除依据" />
           <label>
-            <FormInput type="checkbox" name="confirm" required />
+            <FormInput type="checkbox" name="confirm" disabled={busy} required />
             已核对账号及维护责任，确认删除
           </label>
         </CommandForm>

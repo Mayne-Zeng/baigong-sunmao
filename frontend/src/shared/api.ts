@@ -79,6 +79,8 @@ export function useRead<T>(path: string) {
   return useQuery({
     queryKey: ['workspace', path],
     queryFn: ({ signal }) => query(path, signal) as Promise<T>,
+    // Session verifies identity on reconnect. Keep the loaded edit version until explicit refresh.
+    refetchOnReconnect: (q) => path !== 'work' || q.state.data === undefined,
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
