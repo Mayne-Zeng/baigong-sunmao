@@ -1,3 +1,4 @@
+import { useSettingsDraft } from './useSettingsDraft'
 import { Inventory } from './Inventory'
 import { Boxes } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
@@ -29,6 +30,7 @@ export default function Models({ policy }: { policy: boolean }) {
 type Props = { data: Registry; ai: Assistant }
 
 function Policy({ data, ai }: Props) {
+  const draft = useSettingsDraft()
   const agent = useRead<AgentView>('agents/workbench')
   const defaults = useRead<DefaultModel>('models/default')
   if (agent.error || defaults.error || !agent.data || !defaults.data)
@@ -73,7 +75,7 @@ function Policy({ data, ai }: Props) {
           <Feedback tone="warning">当前模型授权已收回，请重新选择。</Feedback>
         )}
         <CommandForm
-          key={agent.data.seq + '-' + defaults.data.seq}
+          onSaved={draft.committed}
           op="saveAgent"
           label="更新配置"
           data={{
@@ -85,19 +87,19 @@ function Policy({ data, ai }: Props) {
             previousDenied: ai.denied,
           }}
         >
-          <Select field name="primary" aria-label="默认主模型" defaultValue={ai.primary}>
+          <Select field {...draft.field('primary', ai.primary)} aria-label="默认主模型">
             <option value="">不配置主模型</option>
             {options}
           </Select>
-          <Select field name="backup" aria-label="备用模型" defaultValue={ai.backup}>
+          <Select field {...draft.field('backup', ai.backup)} aria-label="备用模型">
             <option value="">不使用备用</option>
             {options}
           </Select>
-          <Select field name="override" aria-label="助手指定模型" defaultValue={ai.override}>
+          <Select field {...draft.field('override', ai.override)} aria-label="助手指定模型">
             <option value="">继承默认模型</option>
             {options}
           </Select>
-          <Select field name="denied" aria-label="模拟收回模型许可" defaultValue={ai.denied}>
+          <Select field {...draft.field('denied', ai.denied)} aria-label="模拟收回模型许可">
             <option value="">不收回</option>
             {options}
           </Select>

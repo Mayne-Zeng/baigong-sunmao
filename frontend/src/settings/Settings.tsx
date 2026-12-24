@@ -1,3 +1,4 @@
+import { useSettingsDraft } from './useSettingsDraft'
 import { Activity, BookOpenCheck, Boxes, Settings2, SlidersHorizontal, UsersRound } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
@@ -66,6 +67,7 @@ export default function Settings({ area }: { area: string }) {
 }
 function Configuration() {
   const { a, w, sign, busy } = useWork()
+  const draft = useSettingsDraft()
   const c = w.config
   const confirmReset = useConfirm()
   return (
@@ -73,7 +75,7 @@ function Configuration() {
       <Panel title="工作台配置" action={<small>{a.admin ? '对工作区所有成员生效' : '仅管理员可修改'}</small>}>
         {a.admin ? (
           <CommandForm
-            key={JSON.stringify(c)}
+            onSaved={draft.committed}
             op="workspaceConfig"
             label="保存配置"
             checks={{
@@ -81,15 +83,15 @@ function Configuration() {
               announcement: (value) => (value.length > 120 ? '公告最多 120 个字符。' : undefined),
             }}
           >
-            <Input name="name" label="工作台名称" value={c.name} />
-            <Select field aria-label="会话有效期" name="sessionMinutes" defaultValue={String(c.sessionMinutes)}>
+            <Input {...draft.field('name', c.name)} label="工作台名称" />
+            <Select field aria-label="会话有效期" {...draft.field('sessionMinutes', String(c.sessionMinutes))}>
               {durations.map((minutes) => (
                 <option key={minutes} value={minutes}>
                   {minutes < 60 ? minutes + ' 分钟' : minutes / 60 + ' 小时'}
                 </option>
               ))}
             </Select>
-            <Input name="announcement" label="工作台公告" optional value={c.announcement} />
+            <Input {...draft.field('announcement', c.announcement)} label="工作台公告" optional />
             <small>名称显示在顶部导航。公告留空即可关闭，新的会话时长从下次登录开始生效。</small>
           </CommandForm>
         ) : (

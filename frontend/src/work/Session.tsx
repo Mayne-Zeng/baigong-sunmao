@@ -185,10 +185,11 @@ function Workspace({
   const [saving, setSaving] = useState(false)
   const [message, show] = useState('')
   const [error, fail] = useState('')
-  const [conflict, mark] = useState(false)
+  const [recovery, mark] = useState<'version' | 'unknown'>()
 
-  const [origin, track] = useState<string>()
-  const detach = useCallback((id: string) => track((owner) => (owner === id ? undefined : owner)), [])
+  // undefined is a workspace action. A closed local action only surfaces unresolved results.
+  const [origin, track] = useState<string | null>()
+  const detach = useCallback((id: string) => track((owner) => (owner === id ? null : owner)), [])
   const pending = useRef<Intent | null>(null)
   useEffect(() => {
     if (!message) return
@@ -299,7 +300,7 @@ function Workspace({
     setSaving(true)
     fail('')
     show('')
-    mark(false)
+    mark(undefined)
     try {
       if (!w) return false
       intent.write ??= await prepare(intent, a, w, headers)
@@ -332,12 +333,13 @@ function Workspace({
     } catch (e) {
       if (intent.write && e instanceof Failure && ['RESULT_UNKNOWN', 'TEMPORARY'].includes(e.code)) {
         if (!sensitive(op)) return await reconcile()
+        mark('unknown')
         fail('操作结果待核，请重新读取账号状态。')
         await refresh()
         return false
       }
       pending.current = null
-      mark(e instanceof Failure && e.code === 'VERSION_CHANGED')
+      mark(e instanceof Failure && e.code === 'VERSION_CHANGED' ? 'version' : undefined)
       fail((e as Error).message)
       return false
     } finally {
@@ -352,9 +354,17 @@ function Workspace({
   function dismiss() {
     fail('')
     show('')
-    mark(false)
+    mark(undefined)
   }
-  const requiresAction = !!pending.current || conflict
+  function recover(action: 'retry' | 'lookup') {
+    const intent = pending.current
+    if (!intent || saving) return
+    // Once the original form is gone, the workspace owns this explicit recovery attempt.
+    if (origin === null) track(undefined)
+    if (action === 'retry') void send(intent)
+    else void reconcile()
+  }
+  const requiresAction = !!pending.current || !!recovery
   const notice = !suspended && !!error && (
     <Feedback
       id={origin ? origin + '-action' : undefined}
@@ -362,7 +372,7 @@ function Workspace({
       className={origin ? 'action-feedback' : 'notice'}
       actions={
         <>
-          {conflict && (
+          {recovery === 'version' && (
             <button
               type="button"
               onClick={async () => {
@@ -375,14 +385,10 @@ function Workspace({
           )}
           {pending.current ? (
             <>
-              <button type="button" disabled={saving} onClick={() => void reconcile()}>
+              <button type="button" disabled={saving} onClick={() => recover('lookup')}>
                 核对原回执
               </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => pending.current && void send(pending.current)}
-              >
+              <button type="button" disabled={saving} onClick={() => recover('retry')}>
                 原键补投
               </button>
             </>
@@ -429,7 +435,7 @@ function Workspace({
       <ConfirmProvider disabled={suspended}>
         <div hidden={suspended}>{children}</div>
       </ConfirmProvider>
-      {!origin && notice}
+      {(origin === undefined || (origin === null && requiresAction)) && notice}
       {!suspended && message && !error && (
         <Feedback
           className="notice"

@@ -113,6 +113,7 @@ export function Input({
   step,
   pattern,
   formatHint,
+  onValueChange,
 }: {
   name: string
   label: string
@@ -124,6 +125,7 @@ export function Input({
   step?: number | 'any'
   pattern?: string
   formatHint?: string
+  onValueChange?: (value: string) => void
 }) {
   return (
     <Field caption={label} optional={optional}>
@@ -143,7 +145,9 @@ export function Input({
             data-format-hint={formatHint}
             minLength={type === 'password' ? 8 : undefined}
             type={type}
-            defaultValue={value}
+            {...(onValueChange
+              ? { value: value ?? '', onChange: (event) => onValueChange(event.currentTarget.value) }
+              : { defaultValue: value })}
             placeholder={'请输入' + label}
             autoComplete="off"
           />

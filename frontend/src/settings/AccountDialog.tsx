@@ -1,3 +1,4 @@
+import { useSettingsDraft } from './useSettingsDraft'
 import { useState } from 'react'
 import { useWork } from '@/work/Session'
 import { roles, type Person } from '@/work/types'
@@ -23,6 +24,8 @@ export type Mode = keyof typeof titles
 type Props = { mode: Mode; person?: Person; close: () => void; change: (mode: Mode) => void; created: () => void }
 export function AccountDialog({ mode, person: p, close, change, created }: Props) {
   const { w, a } = useWork()
+  // The portal closes during session verification. Keep non-sensitive fields above it.
+  const { field } = useSettingsDraft()
   if (mode === 'directory')
     return (
       <Modal
@@ -72,14 +75,14 @@ export function AccountDialog({ mode, person: p, close, change, created }: Props
           }}
         >
           <Input
-            name="id"
+            {...field('id')}
             label="登录名"
             pattern="[A-Za-z][A-Za-z0-9_\-]{1,32}"
             formatHint="以字母开头，2 至 33 位，可用字母、数字、下划线或短横线。"
           />
-          <Input name="name" label="显示名称" />
+          <Input {...field('name')} label="显示名称" />
           <Input name="password" type="password" label="临时密码" />
-          <Select field name="alias" aria-label="人员归属">
+          <Select field {...field('alias')} aria-label="人员归属">
             <option value="">新人员</option>
             {w.people
               .filter((x) => x.enabled && x.source === 'personal')
@@ -96,15 +99,13 @@ export function AccountDialog({ mode, person: p, close, change, created }: Props
   if (!p) return null
   const data = { id: p.id, accountSeq: String(p.seq) }
   const enterprise = p.source === 'ldap'
+  const detail = p.displayName + ' · ' + p.id + '　/　' + (enterprise ? '企业账号 · LDAP' : '个人账号')
+  if (mode === 'access') return <Access person={p} detail={detail} close={close} />
   const target = { data, onSaved: close, cancel: close }
   const status = p.enabled ? '停用' : '启用'
   const title = mode === 'status' ? status + '账号' : titles[mode]
   return (
-    <Modal
-      title={title}
-      close={close}
-      detail={p.displayName + ' · ' + p.id + '　/　' + (enterprise ? '企业账号 · LDAP' : '个人账号')}
-    >
+    <Modal title={title} close={close} detail={detail}>
       {mode === 'detail' && (
         <>
           <div className="account-detail">
@@ -148,14 +149,14 @@ export function AccountDialog({ mode, person: p, close, change, created }: Props
           op="editAccount"
           checks={{ name: (v) => (v.length > 48 ? '显示名称最多 48 个字符。' : undefined) }}
         >
-          <Input name="name" label="显示名称" value={p.displayName} />
+          <Input {...field('name', p.displayName)} label="显示名称" />
           <small>登录名和人员归属保持不变，历史记录仍归属原账号。</small>
         </CommandForm>
       )}
       {mode === 'reset' && !enterprise && (
         <CommandForm {...target} label="重置密码" op="manageAccount" data={{ ...data, action: 'reset' }}>
           <Input name="password" type="password" label="新临时密码" />
-          <Input name="basis" label="重置依据" />
+          <Input {...field('basis')} label="重置依据" />
           <small>旧密码将失效。下次登录时需要重新设置密码。</small>
         </CommandForm>
       )}
@@ -164,7 +165,7 @@ export function AccountDialog({ mode, person: p, close, change, created }: Props
           <Feedback tone={p.enabled ? 'warning' : 'info'}>
             {p.enabled ? '停用后此账号将无法登录，保留原有资料和授权。' : '启用后此账号可以重新登录。'}
           </Feedback>
-          <Input name="basis" label="审批依据" />
+          <Input {...field('basis')} label="审批依据" />
         </CommandForm>
       )}
       {mode === 'remove' && !enterprise && (
@@ -172,14 +173,13 @@ export function AccountDialog({ mode, person: p, close, change, created }: Props
           <Feedback tone="warning">
             删除后立即停止登录和授权，账号将从列表移除。历史归属和操作记录保留，登录名不可复用。
           </Feedback>
-          <Input name="basis" label="删除依据" />
+          <Input {...field('basis')} label="删除依据" />
           <label>
             <FormInput type="checkbox" name="confirm" required />
             已核对账号及维护责任，确认删除
           </label>
         </CommandForm>
       )}
-      {mode === 'access' && <Access person={p} close={close} />}
     </Modal>
   )
 }
@@ -190,7 +190,8 @@ function DirectoryHint() {
     </Feedback>
   )
 }
-function Access({ person: p, close }: { person: Person; close: () => void }) {
+function Access({ person: p, close, detail }: { person: Person; close: () => void; detail: string }) {
+  const [basis, setBasis] = useState('')
   const [mode, select] = useState('产品协作')
   const [role, choose] = useState<string>(p.role)
   const permissions = [
@@ -205,14 +206,22 @@ function Access({ person: p, close }: { person: Person; close: () => void }) {
     ? '更新角色'
     : (remove ? '收回' : '授权') + (reviewer ? '独立核验' : '产品协作') + (remove ? '权限' : '')
   return (
-    <>
+    <Modal title={titles.access} detail={detail} close={close}>
       {p.source === 'ldap' && <DirectoryHint />}
       {permissions.length === 1 ? (
         <h3 className="access-title">产品协作</h3>
       ) : (
         <div className="permission-tabs">
           {permissions.map((tab) => (
-            <button type="button" key={tab} onClick={() => select(tab)} aria-pressed={tab === mode}>
+            <button
+              type="button"
+              key={tab}
+              onClick={() => {
+                if (tab !== mode) setBasis('')
+                select(tab)
+              }}
+              aria-pressed={tab === mode}
+            >
               {tab}
             </button>
           ))}
@@ -245,8 +254,8 @@ function Access({ person: p, close }: { person: Person; close: () => void }) {
                 ? '收回协作权限后同时收回独立核验职责，保留个人稿。'
                 : '授予后可以参与产品、资产和项目协作。具体的维护操作仍按对象归属核对。'}
         </p>
-        <Input name="basis" label="授权依据" />
+        <Input name="basis" label="授权依据" value={basis} onValueChange={setBasis} />
       </CommandForm>
-    </>
+    </Modal>
   )
 }
