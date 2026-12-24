@@ -15,7 +15,7 @@ import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Panel, State } from '@/shared/ui'
 import { fields, useAction, useWork } from './Session'
-import type { Fields, Note } from './types'
+import { canOwnProduct, type Fields, type Note } from './types'
 import type { Product, Row, Directory, Release } from '@/product/model'
 import { useRead } from '@/shared/api'
 
@@ -114,6 +114,7 @@ export function Input({
   pattern,
   formatHint,
   onValueChange,
+  disabled,
 }: {
   name: string
   label: string
@@ -126,6 +127,7 @@ export function Input({
   pattern?: string
   formatHint?: string
   onValueChange?: (value: string) => void
+  disabled?: boolean
 }) {
   return (
     <Field caption={label} optional={optional}>
@@ -136,6 +138,7 @@ export function Input({
           <FormInput
             id={id}
             name={name}
+            disabled={disabled}
             aria-label={label}
             required={!optional}
             min={min}
@@ -374,11 +377,11 @@ function Support({ id, productId }: { id: string; productId: string }) {
   )
 }
 export function ProductEditor({ p, dir }: { p: Product; dir: Directory }) {
-  const { a, w } = useWork()
+  const { a, w, s } = useWork()
   const [inputs, setInputs] = useState<Fields>({})
   const [create, setCreate] = useState(false)
   const data = { productId: p.id, seq: String(p.seq) }
-  const people = w.people.filter((x) => x.writer && x.enabled && x.id !== a.id)
+  const people = w.people.filter((x) => canOwnProduct(x, s.presetEnabled) && x.id !== a.id)
   return (
     <>
       {p.drafts.map((d) => (

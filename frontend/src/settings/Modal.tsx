@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import { useWork } from '@/work/Session'
+import { DialogActionScope, useWork } from '@/work/Session'
 import { useRef, type ReactNode } from 'react'
 
 export function Modal({
@@ -17,32 +17,34 @@ export function Modal({
   const { busy, suspended } = useWork()
   const previous = useRef(document.activeElement)
   return (
-    <Dialog.Root
-      open={!suspended}
-      onOpenChange={(open) => {
-        if (!open && !busy) close()
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="overlay" />
-        <Dialog.Content
-          className="dialog settings-dialog"
-          onCloseAutoFocus={(event) => {
-            const target = previous.current
-            if (target instanceof HTMLElement && target.isConnected) {
-              event.preventDefault()
-              target.focus({ preventScroll: true })
-            }
-          }}
-        >
-          <Dialog.Title>{title}</Dialog.Title>
-          <Dialog.Description>{detail}</Dialog.Description>
-          <Dialog.Close className="tool close-settings" disabled={busy} aria-label="关闭">
-            <X />
-          </Dialog.Close>
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <DialogActionScope>
+      <Dialog.Root
+        open={!suspended}
+        onOpenChange={(open) => {
+          if (!open && !busy) close()
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="overlay" />
+          <Dialog.Content
+            className="dialog settings-dialog"
+            onCloseAutoFocus={(event) => {
+              const target = previous.current
+              if (target instanceof HTMLElement && target.isConnected) {
+                event.preventDefault()
+                target.focus({ preventScroll: true })
+              }
+            }}
+          >
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Description>{detail}</Dialog.Description>
+            <Dialog.Close className="tool close-settings" disabled={busy} aria-label="关闭">
+              <X />
+            </Dialog.Close>
+            {children}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </DialogActionScope>
   )
 }

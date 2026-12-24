@@ -29,12 +29,23 @@ const Current = createContext<Context | null>(null)
 export function useWork() {
   return useContext(Current)!
 }
-// A command owns its feedback until it completes, the user corrects it or its view unmounts.
+// A modal's command belongs to the dialog, even if session verification suspends its portal.
+const ActionOwner = createContext<string | undefined>(undefined)
+function useActionId() {
+  const id = useId()
+  const { detach } = useWork()
+  useEffect(() => () => detach(id), [detach, id])
+  return id
+}
+export function DialogActionScope({ children }: { children: ReactNode }) {
+  const id = useActionId()
+  return <ActionOwner.Provider value={id}>{children}</ActionOwner.Provider>
+}
 export function useAction() {
   const { busy, run, active, detach } = useWork()
-  const id = useId()
+  const ownId = useActionId()
+  const id = useContext(ActionOwner) ?? ownId
   const local = active?.id === id ? active : undefined
-  useEffect(() => () => detach(id), [detach, id])
   return {
     busy,
     notice: local?.notice,
@@ -283,8 +294,10 @@ function Workspace({
     if (!intent) return false
     try {
       const result = await lookup(intent, headers)
+      if (pending.current !== intent) return false
       if (result) return committed(result, '已查到原回执 · ')
     } catch (e) {
+      if (pending.current !== intent) return false
       if (e instanceof Failure && e.code === 'REJECTED') {
         pending.current = null
         fail(e.message)
@@ -362,7 +375,10 @@ function Workspace({
     // Once the original form is gone, the workspace owns this explicit recovery attempt.
     if (origin === null) track(undefined)
     if (action === 'retry') void send(intent)
-    else void reconcile()
+    else {
+      setSaving(true)
+      void reconcile().finally(() => setSaving(false))
+    }
   }
   const requiresAction = !!pending.current || !!recovery
   const notice = !suspended && !!error && (

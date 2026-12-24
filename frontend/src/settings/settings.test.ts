@@ -79,3 +79,39 @@ it('当前模型不能停用，模型参数和服务地址限制', () => {
   expect(() => modelLimits({ contextWindow: '1000', maxOutput: '1001' })).toThrow('不能超过')
   expect(() => modelLimits({ maxOutput: '1.2' })).toThrow('正整数')
 })
+
+it('仅授权协作的目录账号不能接任产品，保留原负责人和移交记录', () => {
+  const { db, act } = fixture()
+  act('syncDirectory', { confirm: 'on' })
+  const id = 'ldap-design'
+  act('grantRole', { id, role: 'writer', basis: '演示协作' })
+  const before = structuredClone(db.products)
+  expect(() => act('handover', { productId: 'p-2', owner: id, basis: '产品交接' }, 'product')).toThrow()
+  expect(db.products).toEqual(before)
+  expect(db.transfers).toHaveLength(0)
+})
+it('待准入稿阻止删除，核准前重查负责人的协作资格，退回后可删除', () => {
+  const { db, act } = fixture()
+  const id = 'new-owner'
+  act('createAccount', { id, name: '拟任负责人', password: 'example-only' })
+  act('grantRole', { id, role: 'writer', basis: '产品申报' })
+  act('startIntake', { statement: '合成场景' }, id)
+  const note = db.notes[0]!.id
+  act('actIntake', { id: note, action: 'claim', department: '样本部门' }, id)
+  act('actIntake', { id: note, action: 'submit', mode: 'core', name: '待准入样本', basis: '无重复' }, id)
+  const remove = () =>
+    act('deleteAccount', {
+      id,
+      basis: '离开',
+      confirm: 'on',
+      accountSeq: String(db.people.find((x) => x.id === id)!.seq),
+    })
+  expect(remove).toThrow('待准入')
+  act('restrict', { id, basis: '暂停协作' })
+  expect(() => act('actIntake', { id: note, action: 'admit', basis: '已审' }, 'project')).toThrow('负责人')
+  expect(db.notes[0]!.state).toBe('待准入')
+  expect(db.products.some((p) => p.ownerRef === id)).toBe(false)
+  act('actIntake', { id: note, action: 'return', basis: '移交前退回' }, 'project')
+  remove()
+  expect(db.people.find((x) => x.id === id)?.deleted).toBeDefined()
+})

@@ -1,11 +1,14 @@
 import { useState } from 'react'
+import { useWork } from '@/work/Session'
 
 // Keep only explicit edits in the mounted view. Untouched fields follow the latest read.
 export function useSettingsDraft() {
+  const { busy } = useWork()
   const [edits, set] = useState<Record<string, string>>({})
   function field(name: string, saved = '') {
     return {
       name,
+      disabled: busy,
       value: edits[name] ?? saved,
       onValueChange(value: string) {
         set((prev) => {
@@ -17,11 +20,8 @@ export function useSettingsDraft() {
       },
     }
   }
-  function committed(submitted: Record<string, string | undefined>) {
-    // A new edit may already have been made while the request was in flight.
-    set((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key, value]) => submitted[key] !== value.trim())),
-    )
+  function committed() {
+    set({})
   }
   return { field, committed }
 }

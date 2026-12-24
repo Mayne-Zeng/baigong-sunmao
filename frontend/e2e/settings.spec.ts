@@ -130,6 +130,13 @@ test('LDAP 目录同步幂等，企业账号隐藏生命周期操作，只能调
   await expect(user).toContainText('产品协作')
   await p.reload()
   await expect(user).toContainText('企业账号')
+  await logout(p)
+  await login(p, 'product')
+  await p.goto('/products/p-2')
+  await p.getByText('移交维护责任').click()
+  await p.getByLabel('接任人').click()
+  await expect(p.getByRole('option').filter({ hasText: '项目负责人' })).toBeVisible()
+  await expect(p.getByRole('listbox').locator('[data-value="ldap-delivery"]')).toHaveCount(0)
 })
 test('供应商下登记模型，按组选择主备，使用中的模型不能停供，工作台配置刷新回读', async ({ page: p }) => {
   const { click, fill, link, choose } = actions(p)
@@ -244,7 +251,25 @@ test('工作台配置冲突时保留本页改动，并载入其他标签页更�
   await expect(page.getByLabel('工作台名称', { exact: true })).toHaveValue('本页待保存')
   await expect(page.getByLabel('会话有效期')).toHaveAttribute('data-value', '120')
   await expect(page.getByLabel('工作台公告')).toHaveValue('另一页公告')
+  let release!: () => void
+  const saving = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    '**/api/sample/actions/workspace-config',
+    async (route) => {
+      await saving
+      await route.continue()
+    },
+    { times: 1 },
+  )
   await click('保存配置')
+  try {
+    await expect(page.getByLabel('工作台名称')).toBeDisabled()
+    await expect(page.getByLabel('会话有效期')).toBeDisabled()
+  } finally {
+    release()
+  }
   await expect(page.getByRole('link', { name: '本页待保存' })).toBeVisible()
   await page.reload()
   await expect(page.getByLabel('会话有效期')).toHaveAttribute('data-value', '120')
@@ -284,4 +309,62 @@ test('账号弹窗断网遮蔽，恢复后保留非敏感输入，关闭时丢�
   await page.keyboard.press('Escape')
   await click('新增账号')
   await expect(page.getByLabel('登录名', { exact: true })).toHaveValue('')
+})
+
+test('账号编辑待核后断网重连，可在弹窗内核对并使用原键补投', async ({ page, context }) => {
+  await login(page, 'admin')
+  const { row, click, fill } = actions(page)
+  await row('普通成员').filter({ hasText: 'member' }).getByText('编辑').click()
+  await fill('显示名称', '核对后生效')
+  await page.route('**/api/sample/actions/edit-account', (r) => r.abort(), { times: 1 })
+  await click('保存修改')
+  const dialog = page.getByRole('dialog')
+  const lookup = dialog.getByRole('button', { name: '核对原回执' })
+  const retry = dialog.getByRole('button', { name: '原键补投' })
+  await expect(lookup).toBeVisible()
+  await context.setOffline(true)
+  await expect(dialog).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(lookup).toBeVisible()
+  let resume!: () => void
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  await page.route(
+    '**/api/sample/actions/lookup',
+    async (route) => {
+      await gate
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await lookup.click()
+  try {
+    await expect(lookup).toBeDisabled()
+    await expect(retry).toBeDisabled()
+  } finally {
+    resume()
+  }
+  await retry.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row('member')).toContainText('核对后生效')
+})
+
+test('另一标签更新同一账号后，重新载入可在原弹窗保留并提交姓名', async ({ page, context }) => {
+  await login(page, 'admin')
+  const edit = async (p: Page, name: string) => {
+    await actions(p).row('member').getByText('编辑').click()
+    await actions(p).fill('显示名称', name)
+  }
+  await edit(page, '本页姓名')
+  const other = await context.newPage()
+  await other.goto('/accounts')
+  await edit(other, '另一标签姓名')
+  await actions(other).click('保存修改')
+  await expect(actions(other).row('member')).toContainText('另一标签姓名')
+  await actions(page).click('保存修改')
+  await actions(page).click('载入更新并保留输入')
+  await expect(page.getByLabel('显示名称', { exact: true })).toHaveValue('本页姓名')
+  await actions(page).click('保存修改')
+  await expect(actions(page).row('member')).toContainText('本页姓名')
 })

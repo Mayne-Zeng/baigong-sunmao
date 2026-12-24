@@ -1,5 +1,5 @@
 import { initialRegistry, settingsOps, configure } from './settings.ts'
-import { roles } from '../src/work/types.ts'
+import { canOwnProduct, roles } from '../src/work/types.ts'
 import { advance } from './conversation.ts'
 import type { Reference } from './references.ts'
 import { operations, operate } from './operations.ts'
@@ -343,6 +343,10 @@ function intake(db: Workspace, a: Person, op: string, f: Fields) {
       break
     case 'admit': {
       check(n.state === '待准入' && f.basis && !db.products.some((p) => p.name === n.name))
+      check(
+        db.people.some((x) => x.id === n.owner && !x.deleted && canOwnProduct(x, db.presetEnabled)),
+        '拟任负责人暂时无法维护产品，请核实账号及协作权限或退回申请。',
+      )
       const p = createProduct(uid(), n.name, n.owner)
       p.mode = need(n.mode)
       db.products.push(p)
@@ -379,7 +383,11 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
       return release.accepting ? '已恢复新采用' : '已停止新采用，项目原绑定保留'
     }
     case 'handover': {
-      const owner = need(db.people.find((x) => x.id === f.owner && x.enabled && x.writer && x.id !== a.id))
+      const owner = need(
+        db.people.find(
+          (x) => x.id === f.owner && x.id !== a.id && !x.deleted && canOwnProduct(x, db.presetEnabled),
+        ),
+      )
       check(f.basis, '请填写交接依据')
       db.transfers.unshift([p.name, a.id + ' → ' + owner.id, f.basis].join(' · '))
       p.ownerRef = owner.id

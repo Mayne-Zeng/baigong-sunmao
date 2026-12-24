@@ -166,6 +166,10 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
     check(!Object.hasOwn(roles, target.id), '内置账号不能删除。')
     check(f.confirm === 'on', '请确认删除账号。')
     check(
+      !db.notes.some((note) => note.owner === target.id && note.state === '待准入'),
+      '该账号还有待准入的申请，请先由核定人处理。',
+    )
+    check(
       !db.products.some((p) => p.ownerRef === target.id) &&
         !db.projects.list.some((p) => p.owner === target.id) &&
         !db.assets.some((a) => a.owner === target.id),

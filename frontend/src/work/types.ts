@@ -19,6 +19,14 @@ export type Person = {
   writer: boolean
   kind: 'personal' | 'preset'
 }
+export function canOwnProduct(person: Person, presetEnabled: boolean) {
+  return (
+    person.enabled &&
+    person.writer &&
+    person.source === 'personal' &&
+    (person.kind === 'personal' || presetEnabled)
+  )
+}
 export type Session = {
   state: 'anonymous' | 'change_only' | 'authenticated'
   csrfToken: string

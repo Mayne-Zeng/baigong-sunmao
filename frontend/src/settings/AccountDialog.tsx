@@ -22,7 +22,7 @@ const titles = {
 }
 export type Mode = keyof typeof titles
 type Props = { mode: Mode; person?: Person; close: () => void; change: (mode: Mode) => void; created: () => void }
-export function AccountDialog({ mode, person: p, close, change, created }: Props) {
+export function AccountDialog({ mode, person: original, close, change, created }: Props) {
   const { w, a } = useWork()
   // The portal closes during session verification. Keep non-sensitive fields above it.
   const { field } = useSettingsDraft()
@@ -96,7 +96,15 @@ export function AccountDialog({ mode, person: p, close, change, created }: Props
         </CommandForm>
       </Modal>
     )
-  if (!p) return null
+  const p = w.people.find((item) => item.id === original?.id)
+  if (!p || (p.seq !== original?.seq && !['edit', 'detail'].includes(mode)))
+    return (
+      <Modal title={titles[mode]} detail="账号已变更，请关闭后重新核对。" close={close}>
+        <button type="button" className="link" onClick={close}>
+          返回账号列表
+        </button>
+      </Modal>
+    )
   const data = { id: p.id, accountSeq: String(p.seq) }
   const enterprise = p.source === 'ldap'
   const detail = p.displayName + ' · ' + p.id + '　/　' + (enterprise ? '企业账号 · LDAP' : '个人账号')
@@ -191,6 +199,7 @@ function DirectoryHint() {
   )
 }
 function Access({ person: p, close, detail }: { person: Person; close: () => void; detail: string }) {
+  const { busy, active } = useWork()
   const [basis, setBasis] = useState('')
   const [mode, select] = useState('产品协作')
   const [role, choose] = useState<string>(p.role)
@@ -216,8 +225,12 @@ function Access({ person: p, close, detail }: { person: Person; close: () => voi
             <button
               type="button"
               key={tab}
+              disabled={busy}
               onClick={() => {
-                if (tab !== mode) setBasis('')
+                if (tab !== mode) {
+                  active?.clear()
+                  setBasis('')
+                }
                 select(tab)
               }}
               aria-pressed={tab === mode}
@@ -237,7 +250,7 @@ function Access({ person: p, close, detail }: { person: Person; close: () => voi
         disabled={main && role === p.role}
       >
         {main && (
-          <Select field aria-label="系统角色" name="role" value={role} onValueChange={choose}>
+          <Select field aria-label="系统角色" name="role" disabled={busy} value={role} onValueChange={choose}>
             {Object.entries(roles).map(([value, name]) => (
               <option key={value} value={value}>
                 {name}
@@ -254,7 +267,7 @@ function Access({ person: p, close, detail }: { person: Person; close: () => voi
                 ? '收回协作权限后同时收回独立核验职责，保留个人稿。'
                 : '授予后可以参与产品、资产和项目协作。具体的维护操作仍按对象归属核对。'}
         </p>
-        <Input name="basis" label="授权依据" value={basis} onValueChange={setBasis} />
+        <Input name="basis" label="授权依据" disabled={busy} value={basis} onValueChange={setBasis} />
       </CommandForm>
     </Modal>
   )
