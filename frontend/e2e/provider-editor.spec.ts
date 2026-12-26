@@ -81,9 +81,12 @@ test('手动添加与修改模型参数，校验长度、推理映射与引用�
   await field('最大输出').fill('8192')
   await p.getByRole('switch').click()
   await button('保存模型').click()
-  const toggle = p.locator('.model-toggle').filter({ hasText: 'custom-model' })
+  // The unsaved row already has this identifier while the save is in flight.
+  const toggle = p.locator('.provider-model .model-toggle').filter({ hasText: 'custom-model' })
   await expect(toggle).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(field('最大输出')).toHaveValue('8K')
   await button('添加档位').click()
   await pick(field('档位 4'), 'xhigh')

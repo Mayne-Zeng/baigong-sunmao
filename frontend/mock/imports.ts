@@ -27,6 +27,7 @@ export type Batch = {
   sources: W.Source[]
   revoked: boolean
   first: W.Row[]
+  historyLengthBeforeImport: number
   // Capture each independent clause just before the first file for its topic.
   beforeImport: Record<number, Pick<Clause, 'text' | 'source' | 'revision' | 'reference'> | null>
 }
@@ -133,6 +134,8 @@ function restoreManualDraft(review: Review, batch: Batch): Review {
   const restored = initialReview(batch.owner)
   restored.batchId = batch.id
   restored.mandatory = review.mandatory
+  // Earlier observations remain readable. They do not qualify the restored draft for publication.
+  restored.history = review.history.slice(0, batch.historyLengthBeforeImport)
   restored.clauses = review.clauses.map((current, topic) => {
     const prior = Object.hasOwn(batch.beforeImport, topic) ? batch.beforeImport[topic] : current
     return {
@@ -357,11 +360,11 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     revoked: false,
     requestId: uid(),
     first: [],
+    historyLengthBeforeImport: view.review.history.length,
     beforeImport: {},
   }
-  const existing = db.reviews[draft]
-  const review = existing ?? initialReview(a.id)
-  check(!db.reviews[draft]?.sample, '请在已有批次中补传')
+  const review = view.review
+  check(!review.sample, '请在已有批次中补传')
   const product = need(db.products.find((p) => p.id === e.productId))
   resolveReference(db, a, 'purpose', draft, input.purposeRef)
   const count = batch.sources.length
