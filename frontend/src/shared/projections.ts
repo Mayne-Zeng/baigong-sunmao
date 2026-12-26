@@ -65,22 +65,34 @@ export async function packageInfo(path: string, signal: AbortSignal) {
       if (error instanceof Failure && error.code === 'PREVIEW_STALE') return null
       throw error
     })
-    if (!result) return { ...view, edition: e, previewId: undefined, previewExpiresAt: undefined }
+    if (!result)
+      return {
+        ...view,
+        edition: e,
+        previewId: undefined,
+        previewExpiresAt: undefined,
+        previewEligible: false,
+      }
     const [preview, detail] = result
+    const matches = (item: W.Preview) =>
+      item.previewId === view.previewId &&
+      item.draftId === e.id &&
+      item.seq === e.seq &&
+      item.manifestRef === e.manifestRef &&
+      item.expiresAt === view.previewExpiresAt
     if (
-      preview.previewId !== view.previewId ||
-      preview.manifestRef !== e.manifestRef ||
-      preview.eligible !== detail.preview.eligible
-    )
-      unavailable()
-    if (
+      !matches(preview) ||
+      !matches(detail.preview) ||
+      preview.eligible !== detail.preview.eligible ||
       detail.snapshot.id !== e.id ||
-      detail.preview.seq !== e.seq ||
+      detail.snapshot.productId !== e.productId ||
+      detail.snapshot.seq !== e.seq ||
       detail.snapshot.manifestRef !== e.manifestRef
     )
       unavailable()
+    return { ...view, edition: e, previewEligible: preview.eligible === true }
   }
-  return { ...view, edition: e }
+  return { ...view, edition: e, previewEligible: false }
 }
 export async function code(path: string, signal: AbortSignal) {
   const e = await request<W.Edition>('editions/' + path.split('/')[1], { signal })

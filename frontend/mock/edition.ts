@@ -596,23 +596,26 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
         ? r.mandatory.filter((x) => x !== f.kind)
         : [...r.mandatory, f.kind]
       return '已重核按需依赖'
-    case 'syncCode':
+    case 'syncCode': {
       check(
         f.module && /^[A-Za-z0-9._-]+$/.test(f.module) && f.commit && /^[a-f0-9]{7,40}$/.test(f.commit),
         '同步失败，请核对仓库与提交标识',
       )
       const prior = e.code.find((c) => c.module === f.module)
       if (prior?.commitRef === f.commit) return '代码提交未变化'
-      e.code = e.code.filter((c) => c.module !== f.module)
-      e.code.push({
-        module: f.module,
-        label: f.module + '.git',
-        repositoryRef: prior?.repositoryRef ?? uid(),
-        commitRef: f.commit,
-        adaptationRef: prior?.adaptationRef ?? 'general',
-      })
+      // A module keeps its repository identity across sync requests.
+      if (prior) prior.commitRef = f.commit
+      else
+        e.code.push({
+          module: f.module,
+          label: f.module + '.git',
+          repositoryRef: f.repositoryRef ?? uid(),
+          commitRef: f.commit,
+          adaptationRef: 'general',
+        })
       invalidateUses(e)
       return '已模拟同步固定代码，需重新复测'
+    }
     case 'submitAssertion': {
       check(
         f.evidence &&

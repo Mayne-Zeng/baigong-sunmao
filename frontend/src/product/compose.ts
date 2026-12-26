@@ -34,7 +34,7 @@ export async function compose(
         path: 'code/sync',
         scope: 'collection.syncCode',
         body: { repositoryRef, scopeRef, commitRef: f.commit! } satisfies W.GitSync,
-        message: '已模拟同步固定代码，需重新复测',
+        message: '已模拟同步固定提交。代码有变化时需重新复测。',
       }
     }
     case 'draftStandard': {

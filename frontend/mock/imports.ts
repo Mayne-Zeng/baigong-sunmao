@@ -5,7 +5,7 @@ import { resolveReference } from './references.ts'
 import { initialReview, invalidateUses, packageView } from './edition.ts'
 import { topics } from '../src/product/model.ts'
 import type { Person } from '../src/work/types.ts'
-import type { Review, Material } from '../src/studio/model.ts'
+import type { Clause, Review, Material } from '../src/studio/model.ts'
 import type * as W from '../src/shared/wire.ts'
 import type { Call } from './protocol.ts'
 
@@ -27,6 +27,8 @@ export type Batch = {
   sources: W.Source[]
   revoked: boolean
   first: W.Row[]
+  // Capture each independent clause just before the first file for its topic.
+  beforeImport: Record<number, Pick<Clause, 'text' | 'source' | 'revision' | 'reference'> | null>
 }
 
 function version(v: number | undefined, current: number) {
@@ -125,6 +127,26 @@ export function importRead(db: Workspace, a: Person, c: Call) {
     state: batch.revoked ? 'withdrawn' : 'ready',
     items: batch.revoked ? [] : batch.first,
   }
+}
+
+function restoreManualDraft(review: Review, batch: Batch): Review {
+  const restored = initialReview(batch.owner)
+  restored.batchId = batch.id
+  restored.mandatory = review.mandatory
+  restored.clauses = review.clauses.map((current, topic) => {
+    const prior = Object.hasOwn(batch.beforeImport, topic) ? batch.beforeImport[topic] : current
+    return {
+      name: current.name,
+      text: prior?.text ?? '',
+      source: prior?.source ?? '待填写',
+      reference: prior?.reference,
+      revision: prior?.revision ?? uid(),
+      seq: (current.seq ?? 1) + 1,
+      approved: false,
+    }
+  })
+  batch.beforeImport = {}
+  return restored
 }
 
 function collect(review: Review) {
@@ -282,7 +304,6 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     check(!batch.revoked && view.edition.state === 'editing' && view.owner === a.id)
     version(c.version, batch.seq)
     batch.revoked = true
-    delete view.review.delegate
     batch.seq++
     for (const x of db.receipts)
       if (x.operationId === 'resolveIssue' && view.review.conflicts?.some((k) => k.id === x.scope))
@@ -300,7 +321,7 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
         db.references = db.references.filter((r) => r.id !== s.locationRef)
       }
     db.proposals = db.proposals.filter((p) => !batch.sources.some((x) => x.sourceId === p.source))
-    collect(view.review)
+    db.reviews[batch.draft] = restoreManualDraft(view.review, batch)
     view.edition.seq++
     invalidateUses(view.edition)
     return { id: batch.id, seq: batch.seq, state: 'withdrawn', traceId }
@@ -336,9 +357,10 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     revoked: false,
     requestId: uid(),
     first: [],
+    beforeImport: {},
   }
   const existing = db.reviews[draft]
-  const review = active ? need(existing) : existing && !existing.batchId ? existing : initialReview(a.id)
+  const review = existing ?? initialReview(a.id)
   check(!db.reviews[draft]?.sample, '请在已有批次中补传')
   const product = need(db.products.find((p) => p.id === e.productId))
   resolveReference(db, a, 'purpose', draft, input.purposeRef)
@@ -347,6 +369,14 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     const material = incoming(db, a, draft, src)
     check(!db.batches.some((b) => b.id !== batch.id && b.sources.some((s) => s.sourceId === src.sourceId)))
     if (batch.sources.some((s) => s.revision === src.revision)) continue
+    const topic = material.topic
+    check(topic !== undefined, '请选择对应标准')
+    if (!Object.hasOwn(batch.beforeImport, topic)) {
+      const prior = review.clauses[topic]
+      batch.beforeImport[topic] = prior?.text
+        ? { text: prior.text, source: prior.source, revision: prior.revision, reference: prior.reference }
+        : null
+    }
     for (const k of review.conflicts ?? [])
       if (material.rows?.some((r) => r.text.split(/[：:|=]/)[0]?.trim() === k.key)) k.seq++
     batch.sources.push(src)

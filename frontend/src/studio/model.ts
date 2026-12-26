@@ -93,6 +93,7 @@ export type PackageView = {
   publicAssets?: string[]
   dependencyChanged?: boolean
   previewExpiresAt?: string
+  previewEligible?: boolean
   previewId?: string
   edition: Edition
   review: Review

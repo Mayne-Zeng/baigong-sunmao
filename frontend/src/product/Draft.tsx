@@ -192,6 +192,7 @@ export function ClauseEditor({ view, dir, index: i }: { view: PackageView; dir: 
           <CommandForm
             op="editStandard"
             label="保存条款"
+            clear
             onSaved={(f) => change((old) => (old?.text.trim() === f.text ? undefined : old))}
             confirm={
               local && local.revision !== c.revision && local.text !== c.text
@@ -437,6 +438,7 @@ export function ReleaseCheck({
   const [now, tick] = useState(Date.now)
   const expiry = Date.parse(view.previewExpiresAt ?? '')
   const valid = !!view.previewId && expiry > now
+  const eligible = valid && view.previewEligible === true && !blockers.length
   const groups = new Map<import('@/studio/model').CheckArea, string[]>()
   blockers.forEach((message, i) => {
     const area = view.checkAreas?.[i] ?? 'compare'
@@ -463,7 +465,7 @@ export function ReleaseCheck({
   return (
     <>
       <Panel title="发布检查" action={<small>{blockers.length} 项待处理</small>}>
-        {!blockers.length && <p>检查通过。请核对整版清单后确认发布。</p>}
+        {a.id === owner && !blockers.length && !r.preview && <p>检查通过，请预览整版。</p>}
         <p>分型交付　{r.typeBasis ?? '待核对'}</p>
         <p>标准确认　{r.standardBasis ?? '待确认'}</p>
         {!!blockers.length && (
@@ -511,15 +513,17 @@ export function ReleaseCheck({
             </Act>
             {r.preview && (
               <p>
-                {valid
-                  ? `已预览 ${e.version} · ${e.pins.length} 份资产 · ${e.capabilities.length} 项能力 · ${e.code.length} 个仓库`
-                  : '预览已过期，请重新预览'}
+                {!valid
+                  ? '预览已过期，请重新预览'
+                  : !blockers.length && !eligible
+                    ? '上次预览未通过。当前缺项已补齐，请重新预览。'
+                    : `已预览 ${e.version} · ${e.pins.length} 份资产 · ${e.capabilities.length} 项能力 · ${e.code.length} 个仓库`}
               </p>
             )}
             {unsaved.length > 0 && (
               <p role="note">以下页签有未保存内容，请在发布前核对：{unsaved.join('、')}</p>
             )}
-            {valid && view.previewId && !blockers.length && !unsaved.length && (
+            {eligible && view.previewId && !unsaved.length && (
               <CommandForm
                 op="publish"
                 label="确认发布"

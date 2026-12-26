@@ -193,7 +193,7 @@ test('同条标准被另一个窗口保存后，保留本地正文和修改依�
   await expect(other.getByLabel('修改依据').first()).toHaveValue('新依据')
   await expect(other.getByText(/条款已更新/)).toBeVisible()
 })
-test('首次导入补充人工标准，保留原文和修改依据', async ({ page: p }) => {
+test('首次导入补充人工标准，撤回和再次导入保留独立原文及依据', async ({ page: p }) => {
   await p.goto('/products/new')
   await p.getByLabel('产品名称').fill('保留标准')
   await p.getByLabel('业务范围').fill('订单受理')
@@ -216,6 +216,123 @@ test('首次导入补充人工标准，保留原文和修改依据', async ({ pa
   await expect(section.getByLabel('条款内容')).toHaveValue('订单只能触发一次发货')
   await expect(section.getByText(/依据.*订单准则/)).toBeVisible()
   await expect(p.locator('.draft-standard').first()).toContainText('未支付不能出库')
+  const first = p.locator('.draft-standard').first()
+  const upload = p.getByLabel('选择资料', { exact: true })
+  const quality = p.locator('.draft-standard').nth(4)
+  await quality.locator('summary').first().click()
+  await quality.getByLabel('条款内容').fill('先核实订单状态')
+  await quality.getByLabel('修改依据').fill('人工验收记录')
+  await quality.getByRole('button', { name: '保存条款' }).click()
+  await expect(quality.getByText(/依据.*人工验收记录/)).toBeVisible()
+  await upload.setInputFiles({
+    name: '补充测试.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('批次专属用例'),
+  })
+  await action(p, '确认补传 · 1 份').click()
+  await expect(p.getByText(/来源明细.*2 份/)).toBeVisible()
+  await expect(quality).toContainText('批次专属用例')
+  await quality.getByLabel('条款内容').fill('仅适用于本批的衍生内容')
+  await quality.getByLabel('修改依据').fill('本批补充材料')
+  await quality.getByRole('button', { name: '保存条款' }).click()
+  await expect(quality.getByText(/依据.*本批补充材料/)).toBeVisible()
+  await action(p, '撤回整批资料').click()
+  await p.getByRole('alertdialog').getByRole('button', { name: '确认撤回' }).click()
+  await expect(p.getByText(/来源明细.*0 份/)).toBeVisible()
+  await expect(quality.getByLabel('条款内容')).toHaveValue('先核实订单状态')
+  await expect(quality.getByLabel('修改依据')).not.toHaveValue('本批补充材料')
+  await p.reload()
+  await tab(p, '产品标准')
+  await expect(first).toContainText('未支付不能出库')
+  await expect(section).toContainText('订单只能触发一次发货')
+  await expect(quality).toContainText('先核实订单状态')
+  await expect(quality).toContainText('人工验收记录')
+  await expect(quality).not.toContainText('本批补充材料')
+  await expect(quality).not.toContainText('仅适用于本批的衍生内容')
+  await expect(p.locator('main')).not.toContainText('已支付方可出库')
+  await expect(p.locator('main')).not.toContainText('批次专属用例')
+  await upload.setInputFiles({
+    name: '下一批接口.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('按流水号退回'),
+  })
+  await action(p, '确认导入 · 1 份').click()
+  await expect(p.getByText(/来源明细.*1 份/)).toBeVisible()
+  await expect(first).toContainText('未支付不能出库')
+  await section.locator('summary').first().click()
+  await expect(section.getByLabel('条款内容')).toHaveValue('订单只能触发一次发货')
+  await expect(section.getByText(/依据.*订单准则/)).toBeVisible()
+  await expect(p.locator('.draft-standard').nth(2)).toContainText('按流水号退回')
+  await expect(quality).toContainText('先核实订单状态')
+  await expect(p.locator('main')).not.toContainText('批次专属用例')
+})
+test('同主题重复补传后撤回仍恢复第一次导入前的固定原件', async ({ page: p }) => {
+  await p.goto('/products/new')
+  await p.getByLabel('产品名称').fill('计费产品')
+  await p.getByLabel('业务范围').fill('账单核对')
+  await action(p, '创建产品').click()
+  await tab(p, '产品标准')
+  await p.getByText('从空白编制标准').click()
+  await p.getByLabel('首条原文').fill('人工条款')
+  await action(p, '建立标准草稿').click()
+  const clause = p.locator('.draft-standard').first()
+  await clause.locator('summary').first().click()
+  await clause.getByText('引用已封存原件').click()
+  await pick(clause.getByLabel('选择已封存原件'), 'order-knowledge@1.0')
+  await clause.getByRole('button', { name: '引用固定修订' }).click()
+  const source = clause.getByRole('link', { name: '查看固定依据 · 1.0' })
+  await expect(source).toHaveAttribute('href', '/assets/order-knowledge/1.0')
+  const original = await clause.getByLabel('条款内容').inputValue()
+  for (const [i, name] of ['首批', '补充'].entries()) {
+    await p.getByLabel('选择资料', { exact: true }).setInputFiles({
+      name: name + '.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(name + '限定条款'),
+    })
+    await action(p, i ? '确认补传 · 1 份' : '确认导入 · 1 份').click()
+    await expect(clause).toContainText(name + '限定条款')
+  }
+  await action(p, '撤回整批资料').click()
+  await action(p, '确认撤回').click()
+  await expect(p.getByText(/来源明细.*0 份/)).toBeVisible()
+  await expect(source).toHaveAttribute('href', '/assets/order-knowledge/1.0')
+  await expect(clause.getByLabel('条款内容')).toHaveValue(original)
+  await expect(clause).not.toContainText('限定条款')
+})
+test('多仓同步只更新指定模块，原样同步和改回来源提交均不能空发', async ({ page: p }) => {
+  await inherit(p)
+  const path = '/api/v1/editions/' + p.url().split('/').at(-1)
+  const read = async () =>
+    (await p.request.get(path)).json() as Promise<import('../src/product/model').Edition>
+  const before = await read()
+  expect(before.code.map((c) => c.module)).toEqual(['workspace', 'groups', 'orders'])
+  const sync = async (commit: string) => {
+    await tab(p, '代码与仓库')
+    await p.getByLabel('仓库模块').fill('workspace')
+    await p.getByLabel('提交标识').fill(commit)
+    const response = p.waitForResponse((r) => r.url().endsWith('/api/v1/code/sync'))
+    await action(p, '同步固定提交').click()
+    expect((await response).ok()).toBe(true)
+    await expect(action(p, '同步固定提交')).toBeEnabled()
+    return read()
+  }
+  const original = before.code[0]!.commitRef
+  const unchanged = await sync(original)
+  expect(unchanged.code).toEqual(before.code)
+  expect(unchanged.pins).toEqual(before.pins)
+  await tab(p, '整版清单')
+  await expect(p.getByText(/没有业务变化/)).toBeVisible()
+  const changed = await sync('abcdef0')
+  expect(changed.code).toEqual(
+    before.code.map((c) => (c.module === 'workspace' ? { ...c, commitRef: 'abcdef0' } : c)),
+  )
+  expect(changed.pins.flatMap((pin) => pin.uses).every((u) => !u.assertionIds.length)).toBe(true)
+  expect((await sync(original)).code).toEqual(before.code)
+  await tab(p, '整版清单')
+  await expect(p.getByText(/没有业务变化/)).toBeVisible()
+  await action(p, '预览整版').click()
+  await expect(p.getByText(/已预览 V3/)).toBeVisible()
+  await expect(action(p, '确认发布')).toHaveCount(0)
 })
 test('发布和工作稿间切换保留资产阅读条件，变更修订后不能沿用旧勾选', async ({ page: p }) => {
   await inherit(p)

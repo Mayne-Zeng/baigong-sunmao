@@ -233,15 +233,15 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
     const module = ref('repository', 'module', f.repositoryRef)
     const e = editableEdition(db, a, id, op)
     check(e.seq === seq, '有更新', 'VERSION_CHANGED')
-    reviewEdition(db, a, op, { id, module, commit: f.commitRef })
-    need(e.code.at(-1)).repositoryRef = f.repositoryRef
+    reviewEdition(db, a, op, { id, module, commit: f.commitRef, repositoryRef: f.repositoryRef })
+    const pin = need(e.code.find((x) => x.module === module))
     const syncId = uid(),
       requestId = uid()
     db.syncs.push({
       id: syncId,
       requestId,
       draft: id,
-      repositoryRef: f.repositoryRef,
+      repositoryRef: pin.repositoryRef,
       state: 'verified',
       commitRef: f.commitRef,
       checkedAt: new Date().toISOString(),

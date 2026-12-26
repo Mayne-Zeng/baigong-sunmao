@@ -65,7 +65,7 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     await p.getByRole('button', { name: /^回流记录/ }).click()
     await expect(p.getByText(/service-event · V1.0/)).toBeVisible()
   })
-  test('采纳原回执，完成两项能力复测，再发布后项目仍绑定首版', async () => {
+  test('采纳原回执，完成两项能力复测', async () => {
     await p.goto('/operations')
     await p.locator('summary').filter({ hasText: 'service-event' }).click()
     await p
@@ -98,7 +98,32 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
           .first(),
       ).toBeVisible()
     }
+    await expect(p.getByText('0 项待处理')).toBeVisible()
+  })
+  test('暂停来源时的预览在恢复后仍须重做，再发布后项目仍绑定首版', async () => {
+    const draft = p.url()
+    await p.goto(project)
+    await click('交付智能体')
+    await click('暂停回传')
+    await expect(p.getByText('已暂停', { exact: true })).toBeVisible()
+    await p.goto(draft)
+    await click('整版清单')
+    await expect(p.getByText(/采纳来源已失效/)).toBeVisible()
+    const blocked = p.waitForResponse((r) => r.url().endsWith('/previews'))
     await click('预览整版')
+    expect((await (await blocked).json()).eligible).toBe(false)
+    await expect(p.getByText(/已预览 V1.1/)).toBeVisible()
+    await p.goto(project)
+    await grant(p)
+    await expect(p.getByRole('button', { name: '暂停回传', exact: true })).toBeVisible()
+    await p.goto(draft)
+    await click('整版清单')
+    await expect(p.getByText('0 项待处理')).toBeVisible()
+    await expect(p.getByRole('button', { name: '确认发布', exact: true })).toHaveCount(0)
+    await expect(p.getByText(/上次预览未通过.*重新预览/)).toBeVisible()
+    const fresh = p.waitForResponse((r) => r.url().endsWith('/previews'))
+    await click('预览整版')
+    expect((await (await fresh).json()).eligible).toBe(true)
     await click('确认发布')
     await expect(p).toHaveURL(new RegExp('/products/' + product + '/releases/'))
     await expect(p.getByLabel('选择版本')).toHaveText('V1.1')
