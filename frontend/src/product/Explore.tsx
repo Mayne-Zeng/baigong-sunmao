@@ -98,7 +98,13 @@ function Matrix({ view }: { view: Props }) {
 export function AssetTable({ view }: { view: Props }) {
   const { filter, setFilter, kind, setKind, scope, setScope, edition: e } = view
   const [editing, edit] = useState('')
-  const currentPin = view.draft && view.canEdit && view.edition.pins.find((x) => x.assetId === editing)
+  const selectedAsset = view.dir.assets.find((x) => x.id === editing)
+  const currentPin =
+    view.draft &&
+    view.canEdit &&
+    selectedAsset &&
+    (selectedAsset.listedIn?.includes(view.product.id) ||
+      view.edition.pins.some((x) => x.assetId === editing))
   useLayoutEffect(() => {
     if (editing) document.querySelector('.use-editor')?.scrollIntoView({ block: 'center' })
   }, [editing])
@@ -292,7 +298,7 @@ export function AssetTable({ view }: { view: Props }) {
                       )}
                       {view.draft && view.canEdit && e.capabilities.length > 0 && (
                         <button type="button" className="link" onClick={() => edit(pin.assetId)}>
-                          调整用途
+                          {pinned.has(pin.assetId) ? '调整用途' : '选择用途并纳入'}
                         </button>
                       )}
                     </td>

@@ -10,7 +10,7 @@ import { currentVersion, useDestination, useNavigation } from '@/shared/navigati
 import { ProductIcon } from '@/shared/Workspace'
 import type { Inbox } from '@/operations/model'
 import type { ReactNode } from 'react'
-import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { useConfirm } from '@/components/ui/confirm'
 import { DraftEdits } from '@/product/DraftEdits'
 import { versionHint, versionPattern, type Edition } from '@/product/model'
@@ -52,6 +52,15 @@ export function CommandForm({
 }) {
   const fieldId = useId()
   const edit = useContext(DraftEdits)
+  const baseline = useRef('')
+  const observe = useCallback(
+    (form: HTMLFormElement, initial: boolean) => {
+      const value = JSON.stringify(fields(form))
+      if (initial) baseline.current = value
+      else edit?.(fieldId, baseline.current !== value)
+    },
+    [edit, fieldId],
+  )
   const alternate = useRef(false)
   useEffect(() => () => edit?.(fieldId, false), [fieldId, edit])
   const primary = [
@@ -74,7 +83,7 @@ export function CommandForm({
   return (
     <Form
       onEdit={clearIssue}
-      onChangeCapture={() => edit?.(fieldId, true)}
+      onFields={edit ? observe : undefined}
       checks={checks}
       data-operation={op}
       className={primary ? 'actions command command-primary' : 'actions command'}
@@ -86,6 +95,7 @@ export function CommandForm({
         await run(op, values, () => {
           if (form.isConnected && JSON.stringify(fields(form)) === JSON.stringify(submitted)) {
             if (clear) form.reset()
+            if (edit) baseline.current = JSON.stringify(fields(form))
             edit?.(fieldId, false)
           }
           onSaved?.(submitted)

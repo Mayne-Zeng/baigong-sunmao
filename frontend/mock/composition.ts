@@ -1,3 +1,4 @@
+import { draftSnapshot } from '../src/product/changes.ts'
 import { visibleAsset } from './operations.ts'
 import { detail } from './assetHttp.ts'
 import { randomUUID as uid } from 'node:crypto'
@@ -102,7 +103,7 @@ export function readComposition(db: Workspace, a: Person, call: Call) {
   check(currentPreview(db, e) === preview, '预览已过期，请重新预览', 'PREVIEW_STALE')
   return {
     preview,
-    snapshot: e,
+    snapshot: draftSnapshot({ edition: e, review: need(db.reviews[e.id]) }),
     proposed: [],
     retestRefs: e.pins.flatMap((p) => p.uses.filter((u) => !u.assertionIds.length).map((u) => u.useId)),
     unchangedAssetIds: [],
@@ -177,7 +178,13 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
         check(source.revision === row.revision)
         basis = ref('standard-source', draftId, source.locationRef)
       }
-      reviewEdition(db, a, op, { id: e.id, index: String(i), text: f.text, basis })
+      reviewEdition(db, a, op, {
+        id: e.id,
+        index: String(i),
+        text: f.text,
+        basis,
+        reference: external ? JSON.stringify(source) : '',
+      })
       const changed = need(db.reviews[e.id]?.clauses[i])
       changed.reference = external ? source : undefined
       changed.seq = row.seq + 1

@@ -48,7 +48,9 @@ function status(batch: Batch, review: Review): W.ImportStatus {
         })),
     gaps: batch.revoked
       ? []
-      : review.clauses.filter((c) => !c.text.trim()).map((c) => ({ code: 'missing', reason: c.name + ' 待补齐' })),
+      : review.clauses
+          .filter((c) => !c.text.trim())
+          .map((c) => ({ code: 'missing', reason: c.name + ' 待补齐' })),
   }
 }
 export function readFile(db: Workspace, a: Person, id: string) {
@@ -91,18 +93,25 @@ export function importRead(db: Workspace, a: Person, c: Call) {
     }
   }
   if (c.op === 'issue') {
-    const review = need(Object.values(db.reviews).find((x) => x.conflicts?.some((k) => k.id === c.params.issueId)))
+    const review = need(
+      Object.values(db.reviews).find((x) => x.conflicts?.some((k) => k.id === c.params.issueId)),
+    )
     const { batch } = find(db, a, need(review.batchId), c.params.issueId)
     const conflict = need(review.conflicts?.find((x) => x.id === c.params.issueId))
     return {
       id: conflict.id,
       seq: conflict.seq,
       question: conflict.key,
-      alternatives: conflict.values.map((value, i) => ({ id: 'choice-' + i, label: value, state: 'candidate' })),
+      alternatives: conflict.values.map((value, i) => ({
+        id: 'choice-' + i,
+        label: value,
+        state: 'candidate',
+      })),
       sources: batch.sources.filter((s) =>
         review.sources.some(
           (m) =>
-            m.sourceId === s.sourceId && m.rows?.some((r) => r.text.split(/[：:|=]/)[0]?.trim() === conflict.key),
+            m.sourceId === s.sourceId &&
+            m.rows?.some((r) => r.text.split(/[：:|=]/)[0]?.trim() === conflict.key),
         ),
       ),
       ownerRef: conflict.recipient ?? batch.owner,
@@ -148,19 +157,26 @@ function collect(review: Review) {
     const text = lines.slice(0, 8).map((row) => {
       const key = row.text.split(/[：:|=]/)[0]?.trim()
       const decision = review.conflicts?.find((x) => x.key === key)
-      return decision ? (decision.resolution ? key + ' · ' + decision.resolution : '待核对 · ' + key) : row.text
+      return decision
+        ? decision.resolution
+          ? key + ' · ' + decision.resolution
+          : '待核对 · ' + key
+        : row.text
     })
     const proposed = [...new Set(text)].join('\n')
     const basis = sources.map((s) => s.sourceId).join(',')
     if (prior && prior.basis === basis && prior.suggestion === proposed) return prior
-    const manuallyEdited = prior && prior.text !== prior.suggestion
+    const independent = !!prior?.text && prior.basis === undefined
+    if (independent && !sources.length) return prior
+    const manuallyEdited = !!prior?.text && prior.text !== prior.suggestion
     return {
       name,
       seq: (prior?.seq ?? 1) + 1,
       text: manuallyEdited && sources.length ? prior.text : proposed,
       revision: 'rev-' + uid(),
       approved: false,
-      source: source || '待补传',
+      source: manuallyEdited && sources.length ? prior.source : source || '待补传',
+      reference: manuallyEdited && sources.length ? prior.reference : undefined,
       suggestion: proposed,
       basis,
       needsReview: !!manuallyEdited,
@@ -232,7 +248,9 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     return { fileRef: file.id, digest: file.digest, size: bytes.length, scan: 'verified' }
   }
   if (c.op === 'resolveIssue') {
-    const review = need(Object.values(db.reviews).find((x) => x.conflicts?.some((k) => k.id === c.params.issueId)))
+    const review = need(
+      Object.values(db.reviews).find((x) => x.conflicts?.some((k) => k.id === c.params.issueId)),
+    )
     const { batch, view } = find(db, a, need(review.batchId), c.params.issueId)
     const item = need(review.conflicts?.find((k) => k.id === c.params.issueId))
     check(view.owner === a.id || item.recipient === a.id, '没有裁定权限', 'ACCESS_DENIED')
@@ -267,7 +285,8 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     delete view.review.delegate
     batch.seq++
     for (const x of db.receipts)
-      if (x.operationId === 'resolveIssue' && view.review.conflicts?.some((k) => k.id === x.scope)) x.result = null
+      if (x.operationId === 'resolveIssue' && view.review.conflicts?.some((k) => k.id === x.scope))
+        x.result = null
     for (const s of view.review.sources)
       if (batch.sources.some((b) => b.sourceId === s.sourceId)) {
         s.withdrawn = true
@@ -293,7 +312,8 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
   check(view.owner === a.id && e.state === 'editing' && !e.parentRelease, '仅限首版维护人', 'ACCESS_DENIED')
   const origin = originOf(db, e.productId)
   check(
-    origin && origin.id === (c.params.intakeId ?? db.batches.find((b) => b.id === c.params.batchId)?.intakeId),
+    origin &&
+      origin.id === (c.params.intakeId ?? db.batches.find((b) => b.id === c.params.batchId)?.intakeId),
     '资料与产品不一致',
     'ACCESS_DENIED',
   )
@@ -317,7 +337,8 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     requestId: uid(),
     first: [],
   }
-  const review = active ? need(db.reviews[draft]) : initialReview(a.id)
+  const existing = db.reviews[draft]
+  const review = active ? need(existing) : existing && !existing.batchId ? existing : initialReview(a.id)
   check(!db.reviews[draft]?.sample, '请在已有批次中补传')
   const product = need(db.products.find((p) => p.id === e.productId))
   resolveReference(db, a, 'purpose', draft, input.purposeRef)

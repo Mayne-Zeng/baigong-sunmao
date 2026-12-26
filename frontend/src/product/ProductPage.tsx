@@ -17,7 +17,7 @@ import { ClipboardCheck, Link2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useRead } from '@/shared/api'
 import { State } from '@/shared/ui'
-import { draftSnapshot } from './views'
+import { draftSnapshot } from './changes'
 import { type Directory, type Product } from './model'
 import { Overview, tabs, type Tab } from './Overview'
 import type { Props } from './views'
@@ -222,7 +222,8 @@ export function ProductPage({
   const view: Props | null = current
     ? {
         draft,
-        canEdit: owner && !suspended,
+        // SessionGate already hides and locks the entire workspace while reconnecting.
+        canEdit: owner && (!draft || draft.owner === a.id),
         editInfo: () => editButton.current?.click(),
         publicAssets: draft ? draft.publicAssets : release?.publicAssets,
         product: identity,

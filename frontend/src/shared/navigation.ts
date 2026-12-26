@@ -13,6 +13,7 @@ export type ProductIdentity = {
   lead?: string
 }
 export type Summary = Row & {
+  dependencyChanged?: boolean
   info?: ProductIdentity
   publicAssets: string[]
   capabilities: string[]

@@ -1,9 +1,9 @@
-import { changes, standardsFor } from '../src/product/changes.ts'
+import { changes, draftSnapshot } from '../src/product/changes.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { canOwnProduct } from '../src/work/types.ts'
 import { validId } from '../src/location.ts'
 import { detail } from './assetHttp.ts'
-import { visibleAsset } from './operations.ts'
+import { visibleAsset, validSources } from './operations.ts'
 import { captureProductInfo } from './productInfo.ts'
 import { dependencies } from './dependencies.ts'
 import { randomUUID as uid } from 'node:crypto'
@@ -162,7 +162,7 @@ function publicScope(db: Workspace, e: Edition) {
     )
     .map((pin) => pin.assetId)
 }
-function dependencyChanged(db: Workspace, e: Edition, r: Review) {
+export function dependencyChanged(db: Workspace, e: Edition, r: Review) {
   const parent = db.releases.find((x) => x.releaseId === e.parentRelease && x.productId === e.productId)
   return (
     !!parent &&
@@ -209,7 +209,7 @@ export function blockers(db: Workspace, e: Edition, r: Review, areas: CheckArea[
     if (!e.pins.some((p) => p.assetId === id && p.revision === dep.revision))
       issues.push('缺运行依赖　' + dep.path)
   mark('assets')
-  if (db.ops.candidates.some((c) => c.draft === e.id && ['需重比', '来源失效'].includes(c.state)))
+  if (e.state === 'editing' && db.ops.candidates.some((c) => c.draft === e.id && !validSources(db, c)))
     issues.push('采纳来源已失效，须重新评审')
   mark('review')
   if (!fixedCode(e)) issues.push('请同步有效的固定代码提交')
@@ -221,7 +221,7 @@ export function blockers(db: Workspace, e: Edition, r: Review, areas: CheckArea[
   const inherited =
     e.state === 'published' ? e : db.editions.find((x) => x.id === parent?.draftId && x.state === 'published')
   if (inherited && e.state === 'editing' && !dependencyChanged(db, e, r)) {
-    const current = { ...e, standards: standardsFor(e, r) }
+    const current = draftSnapshot({ edition: e, review: r })
     const diff = changes(current, inherited, { definitions: db.definitions, assets: db.assets, titles: [] })
     if (!diff.some((d) => d.added.length || d.removed.length || d.updated.length))
       issues.push('与来源版没有业务变化，请先调整标准、能力、资产、依赖或代码。')
@@ -411,6 +411,12 @@ export function referenceable(db: Workspace, a: Person, e: Edition, id: string, 
   )
   return item
 }
+function originalClause(db: Workspace, e: Edition, index: number) {
+  const release = db.releases.find((x) => x.releaseId === e.parentRelease && x.productId === e.productId)
+  if (!release) return undefined
+  const base = need(db.editions.find((x) => x.id === release.draftId))
+  return (db.reviews[base.id] ?? inherited(db, base)).clauses[index]
+}
 export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
   const e = editableEdition(db, a, need(f.id), op)
   const { owner, review: r } = packageView(db, e.id)
@@ -434,24 +440,9 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
     db.publicByEdition[e.id] = need(publicScope(db, e))
     e.state = 'published'
     e.manifestRef = uid()
-    e.standards = standardsFor(e, r)
-    for (const c of e.capabilities)
-      c.checks = categories.map((category) => {
-        const evidenceRefs = e.pins.flatMap((p) =>
-          p.uses
-            .filter((u) => u.capabilityId === c.capabilityId && u.purpose === category)
-            .flatMap((u) => u.assertionIds),
-        )
-        return evidenceRefs.length
-          ? { category, kind: 'required', evidenceRefs }
-          : {
-              category,
-              kind: 'na',
-              reason: need(r.checks[c.capabilityId]).reason,
-              scopeRef: c.capabilityId,
-              reviewRef: need(r.checks[c.capabilityId]).actor,
-            }
-      })
+    const snapshot = draftSnapshot({ edition: e, review: r })
+    e.standards = snapshot.standards
+    e.capabilities = snapshot.capabilities
     db.releases.push({
       productId: p.id,
       releaseId,
@@ -549,10 +540,19 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       check(f.text && f.text.trim() && f.basis && f.basis.trim(), '需填写条款和依据')
       if (r.membership && [1, 2, 4].includes(Number(f.index)))
         check(f.text === c.text, '与结构化人数口径冲突，请返回来源裁定')
+      const original = originalClause(db, e, Number(f.index))
+      const reference = f.reference ? (JSON.parse(f.reference) as Clause['reference']) : undefined
+      const matches = (other?: Clause) =>
+        !!other &&
+        other.text === f.text &&
+        other.source === f.basis &&
+        isDeepStrictEqual(other.reference, reference)
+      if (matches(c) && !c.needsReview) return '条款和依据未变化'
       c.needsReview = false
       c.text = f.text
       c.source = f.basis
-      c.revision = 'rev-' + uid()
+      c.reference = reference
+      c.revision = original && matches(original) ? original.revision : 'rev-' + uid()
       c.approved = false
       r.author = a.id
       invalidateUses(e)
@@ -601,13 +601,15 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
         f.module && /^[A-Za-z0-9._-]+$/.test(f.module) && f.commit && /^[a-f0-9]{7,40}$/.test(f.commit),
         '同步失败，请核对仓库与提交标识',
       )
+      const prior = e.code.find((c) => c.module === f.module)
+      if (prior?.commitRef === f.commit) return '代码提交未变化'
       e.code = e.code.filter((c) => c.module !== f.module)
       e.code.push({
         module: f.module,
         label: f.module + '.git',
-        repositoryRef: uid(),
+        repositoryRef: prior?.repositoryRef ?? uid(),
         commitRef: f.commit,
-        adaptationRef: 'general',
+        adaptationRef: prior?.adaptationRef ?? 'general',
       })
       invalidateUses(e)
       return '已模拟同步固定代码，需重新复测'

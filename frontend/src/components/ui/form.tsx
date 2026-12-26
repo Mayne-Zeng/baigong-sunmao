@@ -18,13 +18,17 @@ type Props = Omit<ComponentProps<'form'>, 'onSubmit' | 'noValidate' | 'onChange'
   onSubmit: (form: HTMLFormElement) => void
   checks?: Checks
   onEdit?: () => void
+  onFields?: (form: HTMLFormElement, initial: boolean) => void
 }
 
 // Submit is the first validation boundary. Recheck only fields that already have an error.
-export function Form({ checks, children, onSubmit, onEdit, ...props }: Props) {
+export function Form({ checks, children, onSubmit, onEdit, onFields, ...props }: Props) {
   const [issues, setIssues] = useState<Issues>(new Map())
   const focus = useRef<Control | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    if (formRef.current) onFields?.(formRef.current, true)
+  }, [onFields])
   // A conditional field can disappear or be populated by a suggestion, without a DOM input event.
   useLayoutEffect(() => {
     if (!issues.size || !formRef.current) return
@@ -72,6 +76,7 @@ export function Form({ checks, children, onSubmit, onEdit, ...props }: Props) {
     onSubmit(form)
   }
   function edit(control?: Control) {
+    if (formRef.current) onFields?.(formRef.current, false)
     onEdit?.()
     const key = control?.dataset.check
     if (!key || !issues.has(key)) return
@@ -96,7 +101,9 @@ export function Form({ checks, children, onSubmit, onEdit, ...props }: Props) {
         }}
         onChange={(event) => {
           const source = event.target
-          edit(source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement ? source : undefined)
+          edit(
+            source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement ? source : undefined,
+          )
         }}
       >
         {children}

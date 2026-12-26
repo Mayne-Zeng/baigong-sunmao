@@ -416,3 +416,46 @@ it('同一负责人从创建产品、首发、项目授权回传到采纳复测�
   expect(db.projects.list.find((p) => p.id === id)?.refs).toEqual([release.releaseId])
   expect(db.ops.candidates[0]?.sources).toEqual([receipt.id])
 })
+it('重复保存或改回来源内容不构成新版业务变化', () => {
+  const db = workspace()
+  const act = (op: string, f: Fields) => execute(db, db.people[0]!, op, f, crypto.randomUUID(), db.seq)
+  act('createEdition', { productId: 'p-1', parent: 'r2', version: 'V2.4' })
+  const id = db.editions.at(-1)!.id
+  const view = () => packageView(db, id)
+  const clause = view().review.clauses[0]!
+  const data = { id, index: '0', text: clause.text, basis: clause.source }
+  act('editStandard', data)
+  expect(view().blockers.join()).toContain('没有业务变化')
+  act('editStandard', { ...data, text: '新条款' })
+  expect(view().blockers.join()).not.toContain('没有业务变化')
+  act('editStandard', data)
+  expect(view().review.clauses[0]!.revision).toBe(clause.revision)
+  expect(view().blockers.join()).toContain('没有业务变化')
+})
+
+it('预览按稿件与有效期核对，过期后工作稿可继续预览', async () => {
+  const { currentPreview } = await import('../../mock/edition')
+  const { db, id, act } = scenario()
+  act('preview', { id })
+  const view = packageView(db, id)
+  const preview = {
+    draftId: id,
+    seq: view.edition.seq,
+    manifestRef: view.edition.manifestRef,
+    previewId: 'prior-preview',
+    expiresAt: new Date(Date.now() - 1000).toISOString(),
+    eligible: false as const,
+    blockers: [{ code: 'missing' as const, reason: '待核' }],
+  }
+  db.previews.push(preview)
+  expect(currentPreview(db, view.edition)).toBeUndefined()
+  act('preview', { id })
+  db.previews.push({
+    ...preview,
+    previewId: 'new-preview',
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  })
+  expect(currentPreview(db, packageView(db, id).edition)?.previewId).toBe('new-preview')
+  act('confirmStandard', confirmed(id))
+  expect(currentPreview(db, packageView(db, id).edition)).toBeUndefined()
+})

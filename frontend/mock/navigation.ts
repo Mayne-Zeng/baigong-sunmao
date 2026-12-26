@@ -1,3 +1,4 @@
+import { dependencyChanged } from './edition.ts'
 import { findings } from './operations.ts'
 import { taskView } from './projects.ts'
 import { readableAssets } from './assetHttp.ts'
@@ -8,10 +9,13 @@ import type { Navigation } from '../src/shared/navigation.ts'
 
 // Only presentation fields. A summary never grants access to an original or a release.
 export function navigation(db: Workspace, actor: Person): Navigation {
-  if (!actor.writer) return { products: [], projects: [], tasks: [], contributions: [], drafts: [], returned: [] }
+  if (!actor.writer)
+    return { products: [], projects: [], tasks: [], contributions: [], drafts: [], returned: [] }
   const person = (id?: string) => db.people.find((p) => p.id === id && p.enabled)?.displayName
   const assets = readableAssets(db, actor)
-  const receipts = db.projects.list.flatMap((p) => taskView(db, p.id, actor).receipts.filter((r) => !r.withdrawn))
+  const receipts = db.projects.list.flatMap((p) =>
+    taskView(db, p.id, actor).receipts.filter((r) => !r.withdrawn),
+  )
   const pending = findings(db, actor).filter(
     (item) => !db.ops.candidates.some((c) => c.sources.includes(item.id) && c.state === '已纳入'),
   )
@@ -33,8 +37,12 @@ export function navigation(db: Workspace, actor: Person): Navigation {
         return [
           {
             ...row,
+            dependencyChanged: db.reviews[e.id] ? dependencyChanged(db, e, db.reviews[e.id]!) : false,
             info: db.releaseInfo[e.id] ?? {
-              ...db.summaries.find((s) => s.id === p.id), name: p.name, mode: p.mode, owner: person(p.ownerRef),
+              ...db.summaries.find((s) => s.id === p.id),
+              name: p.name,
+              mode: p.mode,
+              owner: person(p.ownerRef),
             },
             publicAssets: db.publicByEdition[e.id] ?? [],
             capabilities: e.capabilities.map((c) => c.capabilityId),
@@ -61,7 +69,9 @@ export function navigation(db: Workspace, actor: Person): Navigation {
         lead: metadata?.lead,
         department: metadata?.department,
         team: metadata?.team,
-        domains: [...new Set(db.definitions.filter((d) => p.capabilityIds.includes(d.id)).map((d) => d.domain))],
+        domains: [
+          ...new Set(db.definitions.filter((d) => p.capabilityIds.includes(d.id)).map((d) => d.domain)),
+        ],
         releases,
         drafts: p.drafts,
       }

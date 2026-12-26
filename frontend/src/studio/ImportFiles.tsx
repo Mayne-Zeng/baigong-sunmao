@@ -1,6 +1,7 @@
 import { Feedback } from '@/components/ui/feedback'
 import { Select } from '@/components/ui/select'
-import { useState, useRef } from 'react'
+import { DraftEdits } from '@/product/DraftEdits'
+import { useId, useContext, useEffect, useState, useRef } from 'react'
 import { FileUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAction, useWork } from '@/work/Session'
@@ -26,6 +27,13 @@ export function ImportFiles({ view }: { view: PackageView }) {
   const [files, choose] = useState<Choice[]>([])
   const [working, set] = useState(false)
   const [error, fail] = useState('')
+  const track = useContext(DraftEdits)
+  const fieldId = useId()
+  const pending = working || files.length > 0
+  useEffect(() => {
+    track?.(fieldId, pending)
+    return () => track?.(fieldId, false)
+  }, [fieldId, track, pending])
   const lock = useRef(false)
   const { review, edition: e } = view
   if (e.parentRelease || a.id !== view.owner || review.sample || !view.intake) return null
@@ -49,7 +57,14 @@ export function ImportFiles({ view }: { view: PackageView }) {
             : /规则|知识/.test(file.name)
               ? 1
               : 0
-        const item: Choice = { file, rows: [], id: crypto.randomUUID(), allowed: false, topic, capability: '' }
+        const item: Choice = {
+          file,
+          rows: [],
+          id: crypto.randomUUID(),
+          allowed: false,
+          topic,
+          capability: '',
+        }
         try {
           item.rows = await extract(file)
         } catch (e) {
@@ -203,7 +218,8 @@ export function ImportFiles({ view }: { view: PackageView }) {
           disabled={working || busy || !files.some((x) => !x.error)}
           onClick={upload}
         >
-          {working ? '正在处理…' : current ? '确认补传' : '确认导入'} · {files.filter((f) => !f.error).length} 份
+          {working ? '正在处理…' : current ? '确认补传' : '确认导入'} · {files.filter((f) => !f.error).length}{' '}
+          份
         </Button>
       )}
     </div>

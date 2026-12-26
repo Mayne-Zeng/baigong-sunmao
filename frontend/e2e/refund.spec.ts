@@ -74,7 +74,7 @@ test('负责人登记六类退款原件，按文件定义能力、自测修正�
   for (const [, name] of materials) {
     await pick(p.getByLabel('选择原件', { exact: true }), { label: name })
     await p.getByRole('checkbox', { name: '原路退款', exact: true }).check()
-    await click('替换全部用途')
+    await click('纳入本版')
   }
   await click('产品资产')
   for (const [, name] of materials)

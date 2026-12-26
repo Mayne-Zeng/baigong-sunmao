@@ -197,12 +197,14 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key)!.push(el)
     }
+    let measured = 0
     for (const [parent, els] of groups) {
       for (let i = 1; i < els.length; i++) {
         const prev = els[i - 1]!
         const cur = els[i]!
         const a = prev.getBoundingClientRect()
         const c = cur.getBoundingClientRect()
+        measured++
         const sameRow = Math.abs(a.top - c.top) < 4
         const gap = sameRow ? c.left - a.right : c.top - a.bottom
         const sizeOk = sameRow ? Math.abs(a.height - c.height) < 6 : Math.abs(a.width - c.width) < 80
@@ -219,7 +221,28 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
           )
       }
     }
+    if (!measured) out.push('没有测量到相邻条目')
     return out
+  }
+  const ready: Record<string, string> = {
+    '/': '.catalog-row',
+    '/products/new': 'form .modal-footer',
+    '/products/p-1/releases/r2': '.domain',
+    '/assets': '.kind-list button',
+    '/projects': '.project-row:not(.list-heading)',
+    '/projects/west': '.project-detail .page-head',
+    '/operations': '.ops-row',
+    '/work': '.work-page .directory-list',
+    '/profile': '.profile-basics',
+    '/settings/workspace': '.settings-config .panel',
+    产品标准: '.standard-list summary',
+    能力与资产: '.cap-group button',
+    产品资产: '.data-table tbody tr',
+    代码与仓库: 'summary',
+    变更影响: '.relation-map',
+    项目实例: '.related-row',
+    整版清单: '.manifest-rows button',
+    版本记录: '.change-lines',
   }
   const pages: [string, string[]][] = [
     ['/', []],
@@ -239,7 +262,7 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
   const findings: string[] = []
   for (const [url, tabs] of pages) {
     await page.goto(url)
-    await expect(page.locator('main h1, main h2').first()).toBeVisible()
+    await expect(page.locator('main').locator(ready[url]!).first()).toBeVisible()
     await expect(page.locator('aside nav .nav')).toHaveCount(5)
     if (tabs.length) await expect(page.locator('.product-tabs > button')).toHaveCount(9)
     findings.push(...(await page.evaluate(scan)).map((f) => url + ' ' + f))
@@ -248,6 +271,7 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
         .locator('.product-tabs')
         .getByRole('button', { name: new RegExp('^' + tab) })
         .click()
+      await expect(page.locator('main').locator(ready[tab]!).filter({ visible: true }).first()).toBeVisible()
       findings.push(...(await page.evaluate(scan)).map((f) => url + '#' + tab + ' ' + f))
     }
     findings.push(...(await page.evaluate(scan)).map((f) => url + ' ' + f))

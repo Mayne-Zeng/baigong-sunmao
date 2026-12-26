@@ -66,7 +66,12 @@ export function VersionChanges({ view }: { view: Props }) {
   const base = p.releases.find((r) => r.id === e.parentRelease)
   const original = useManifest(p, base?.id, 'comparison')
   const delta = original.data && !original.error ? changes(e, original.data, dir) : []
-  if (view.draft?.dependencyChanged)
+  const navigation = useNavigation()
+  const { releaseId } = useParams({ strict: false })
+  const activeRelease = navigation.data?.products
+    .find((x) => x.id === p.id)
+    ?.releases.find((x) => x.id === releaseId)
+  if (view.draft?.dependencyChanged ?? activeRelease?.dependencyChanged)
     delta.push({ label: '运行依赖', added: [], removed: [], updated: ['按需项要求'] })
   return (
     <Section

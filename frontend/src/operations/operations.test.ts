@@ -14,8 +14,13 @@ function setup() {
   return { db, act, share }
 }
 const post = {
-  id: 'west', target: 'V1.0', asset: 'order-retry-test', confirm: 'on', share: 'on',
-  event: 'result-A', body: '仅供本人核对：客户编号 991',
+  id: 'west',
+  target: 'V1.0',
+  asset: 'order-retry-test',
+  confirm: 'on',
+  share: 'on',
+  event: 'result-A',
+  body: '仅供本人核对：客户编号 991',
 }
 const grant = { id: 'west', consent: 'on', write: 'on' }
 it('负责人本人确认的两份成果可直接合并和采纳，不冒充项目独立核证，不改变历史版与绑定', () => {
@@ -84,7 +89,10 @@ it('跨人只读明确授权的片段，产品侧另存新资产，不改个人�
 it('无共享许可、无获准片段、未匹配原件或失去原任务授权均不能处理', () => {
   const { db, act, share } = setup()
   act('grantMcp', grant, 1)
-  for (const row of [{ ...post, share: '' }, { ...post, event: 'no-excerpt' }]) {
+  for (const row of [
+    { ...post, share: '' },
+    { ...post, event: 'no-excerpt' },
+  ]) {
     act('submit_confirmed_result', row, 1)
     expect(() => act('confirmShare', { ...share, id: db.projects.receipts[0]!.id })).toThrow()
   }
@@ -135,10 +143,14 @@ it('共享、单借与推荐使用同一份修订资格，暂停阻止新试用'
   act('recordUsage', use, 1)
   act('publishAsset', { ...f, basis: 'ok' })
   expect(projectList(db).assets.some((a) => a.id === f.id)).toBe(true)
-  expect(() => act('recordUsage', { ...use, task: 'B', project: 'different', phase: '正式采用' }, 1)).toThrow()
+  expect(() =>
+    act('recordUsage', { ...use, task: 'B', project: 'different', phase: '正式采用' }, 1),
+  ).toThrow()
   act('updateQualification', { ...f, basis: 'suspend' })
   expect(projectList(db).assets.some((a) => a.id === f.id)).toBe(false)
-  expect(() => act('permitTrial', { ...f, project: 'new', scope: 'scope', expires: '2099-01-01' })).toThrow('暂停')
+  expect(() => act('permitTrial', { ...f, project: 'new', scope: 'scope', expires: '2099-01-01' })).toThrow(
+    '暂停',
+  )
 })
 it('原批次更正、跨项目分摊上限及同一期证据不能反复晋级', () => {
   const { db, act } = setup()
@@ -229,7 +241,8 @@ it('两期不重叠后仍需两种独立任务批准记录，未送达不得跳�
   const path = db.ops.candidates[0]!.paths[0]!.id
   act('dispatch', { id, path, basis: '外发登记' })
   expect(() => act('respond', { id, path, stage: '待复测', basis: '跳过送达' })).toThrow('送达')
-  for (const stage of ['待送达', '待回复', '待复测']) act('respond', { id, path, stage, basis: stage + '凭证' })
+  for (const stage of ['待送达', '待回复', '待复测'])
+    act('respond', { id, path, stage, basis: stage + '凭证' })
   act('recordChoice', { id, path, choice: '暂缓', basis: '外部批准' })
   expect(db.ops.candidates[0]!.paths[1]!.stage).toBe('待通知')
   expect(db.projects.list[0]!.target).toBe('V1.0')
@@ -246,4 +259,22 @@ it('撤回主回执后，接替的兄弟回执仍可进入负责人的回流列�
   expect(promoted.duplicateOf).toBeUndefined()
   expect(promoted.state).toBe('已收件')
   expect(inbox(db, db.people[0]!).items.some((x) => x.id === 'sibling')).toBe(true)
+})
+
+it('采纳后的来源暂停会阻止发布，恢复授权后重新核对', () => {
+  const { db, act, share } = setup()
+  act('grantMcp', grant)
+  act('submit_confirmed_result', post)
+  const receipt = db.projects.receipts[0]!
+  act('confirmShare', { ...share, id: receipt.id })
+  const id = db.ops.candidates[0]!.id
+  act('claim', { id })
+  act('adopt', { id, version: 'V2.2', reason: '复测订单' })
+  const draft = db.ops.candidates[0]!.draft!
+  const blocked = () => packageView(db, draft).blockers.includes('采纳来源已失效，须重新评审')
+  expect(blocked()).toBe(false)
+  act('pause', { id: 'west' })
+  expect(blocked()).toBe(true)
+  act('grantMcp', grant)
+  expect(blocked()).toBe(false)
 })

@@ -41,6 +41,7 @@ export function Materials({ view, go }: { view: PackageView; go: (t: Tab) => voi
   const { a, w } = useWork()
   const { review: r, edition: e, owner } = view
   const data = { id: e.id, seq: String(e.seq) }
+  if (e.parentRelease && !r.batchId && !r.sources.length) return null
   return (
     <>
       <Panel
@@ -139,6 +140,8 @@ export function ClauseEditor({ view, dir, index: i }: { view: PackageView; dir: 
   const { a } = useWork()
   const { review: r, owner, edition: e } = view
   const c = r.clauses[i]
+  const [local, change] = useState<{ text: string; revision: string }>()
+  const ask = useConfirm()
   if (!c) return null
   const data = { id: e.id, seq: String(e.seq) }
   return (
@@ -189,9 +192,35 @@ export function ClauseEditor({ view, dir, index: i }: { view: PackageView; dir: 
           <CommandForm
             op="editStandard"
             label="保存条款"
+            onSaved={(f) => change((old) => (old?.text.trim() === f.text ? undefined : old))}
+            confirm={
+              local && local.revision !== c.revision && local.text !== c.text
+                ? () =>
+                    ask({
+                      title: '以本地内容更新条款？',
+                      detail:
+                        '条款在编辑期间有新修订。已保存的内容为「' + c.text + '」。请确认要用当前输入更新。',
+                      action: '确认更新',
+                    })
+                : undefined
+            }
             data={{ ...data, index: String(i), standardSeq: String(c.seq ?? 1) }}
           >
-            <FormArea key={c.revision} name="text" aria-label="条款内容" defaultValue={c.text} required />
+            {local && local.revision !== c.revision && local.text !== c.text && (
+              <Feedback tone="warning">条款已更新。你的输入已保留，请与上方已保存的内容核对。</Feedback>
+            )}
+            <FormArea
+              name="text"
+              aria-label="条款内容"
+              value={local?.text ?? c.text}
+              required
+              onChange={(event) => {
+                const text = event.currentTarget.value
+                change((old) =>
+                  text === c.text ? undefined : { text, revision: old?.revision ?? c.revision },
+                )
+              }}
+            />
             <Input name="basis" label="修改依据" />
           </CommandForm>
         )
@@ -267,7 +296,7 @@ export function PinEditor({ id, view }: { id: string; view: PackageView }) {
     <CommandForm
       op="pin"
       data={{ id: e.id, seq: String(e.seq), asset: id, category: item.data.category }}
-      label="替换全部用途"
+      label={pin ? '替换全部用途' : '纳入本版'}
       confirm={async (f) => {
         const removed = pin?.uses.filter((u) => f[u.capabilityId] !== 'on') ?? []
         const empty = !e.capabilities.some((c) => f[c.capabilityId] === 'on')
@@ -516,6 +545,21 @@ export function CapabilityChecks({ view, dir }: { view: PackageView; dir: Direct
       <div id="use-checks" className="stack">
         {e.capabilities.map((c) => {
           const def = view.definitions.find((d) => d.id === c.capabilityId)
+          // Proof and selection must be renewed if the tested material changed.
+          const basis = JSON.stringify([
+            c.definitionRef,
+            c.conditionRef,
+            e.code,
+            e.edges,
+            r.mandatory,
+            view.mode,
+            r.clauses.map((clause) => clause.revision),
+            e.pins.flatMap((p) =>
+              p.uses
+                .filter((u) => u.capabilityId === c.capabilityId)
+                .map((u) => [p.assetId, p.revision, u.useId, u.purpose, u.conditionRef]),
+            ),
+          ])
           return (
             <Panel key={c.capabilityId} title={def?.name}>
               <p>{def?.statement}</p>
@@ -544,18 +588,20 @@ export function CapabilityChecks({ view, dir }: { view: PackageView; dir: Direct
                     data={{ ...data, cap: c.capabilityId }}
                     label="登记本能力复测"
                   >
-                    <small>勾选本次实测的用途。同一能力可分次登记，不同能力请用不同的用例编号。</small>
+                    <small>
+                      标准、引用或代码变化后，请重新勾选实测用途并选择结论。不同能力使用不同的用例编号。
+                    </small>
                     {e.pins.flatMap((p) =>
                       p.uses
                         .filter((u) => u.capabilityId === c.capabilityId)
                         .map((u) => (
-                          <label key={u.useId}>
+                          <label key={basis + u.useId}>
                             <FormInput type="checkbox" name={u.useId} />{' '}
                             {dir.assets.find((x) => x.id === p.assetId)?.name}
                           </label>
                         )),
                     )}
-                    <Select field name="result" aria-label="核验结论" defaultValue="" required>
+                    <Select key={basis} field name="result" aria-label="核验结论" defaultValue="" required>
                       <option value="">选择核验结论</option>
                       <option value="fail">未通过</option>
                       <option value="pass">通过</option>

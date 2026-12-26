@@ -92,3 +92,42 @@ export function changes(
     diff('仓库', a.repositories, b.repositories),
   ]
 }
+
+export function draftSnapshot({ edition, review }: { edition: Edition; review: Review }): Edition {
+  return {
+    ...edition,
+    standards: standardsFor(edition, review),
+    capabilities: edition.capabilities.map((c) => ({
+      ...c,
+      checks: c.checks.map((check) => {
+        const uses = edition.pins.flatMap((pin) =>
+          pin.uses.filter((u) => u.capabilityId === c.capabilityId && u.purpose === check.category),
+        )
+        if (uses.length && uses.every((u) => u.assertionIds.length)) {
+          return {
+            category: check.category,
+            kind: 'required',
+            evidenceRefs: uses.flatMap((u) => u.assertionIds),
+          }
+        }
+        const record = review.checks[c.capabilityId]
+        if (
+          !uses.length &&
+          (check.category === 'agent' || check.category === 'tool') &&
+          !review.mandatory.includes(check.category) &&
+          !review.mandatory.includes(c.capabilityId + '.' + check.category) &&
+          record?.reason &&
+          record.outcome === 'pass'
+        )
+          return {
+            category: check.category,
+            kind: 'na',
+            reason: record.reason,
+            scopeRef: c.capabilityId,
+            reviewRef: record.actor,
+          }
+        return { category: check.category, kind: 'pending' }
+      }),
+    })),
+  }
+}
