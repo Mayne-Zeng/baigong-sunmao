@@ -5,7 +5,15 @@ import type { Candidate, Path } from '../src/operations/model.ts'
 import type { Call } from './protocol.ts'
 import { check, need, type Workspace } from './work.ts'
 import { projectAction, taskView } from './projects.ts'
-import { canSeeCandidate, findings, operate } from './operations.ts'
+import {
+  canManageCandidate,
+  canSeeCandidate,
+  compareFinding,
+  findings,
+  operate,
+  requireCompared,
+  validSources,
+} from './operations.ts'
 import { registerReference, resolveReference } from './references.ts'
 
 export type OperationJob = { id: string; actor: string; target: W.JobTarget }
@@ -29,7 +37,7 @@ function candidate(db: Workspace, c: Candidate): W.Candidate {
     draftId: draft.id,
     draftSeq: draft.seq,
     assetId: c.asset,
-    baseRev: need(base.pins.find((x) => x.assetId === c.asset)).revision,
+    baseRev: need(base.pins.find((x) => x.assetId === (c.sourceAsset ?? c.asset))).revision,
     proposalRef: c.proposalRef ?? c.id,
     reviewScope: release.productId,
     state,
@@ -124,7 +132,10 @@ export function improvementRead(db: Workspace, a: Person, c: Call) {
     ),
   )
   check(canSeeCandidate(db, a, row), '不可查阅该候选', 'ACCESS_DENIED')
-  if (op === 'candidate') return candidate(db, row)
+  if (op === 'candidate') {
+    check(canManageCandidate(db, a, row), '不可查阅该候选', 'ACCESS_DENIED')
+    return candidate(db, row)
+  }
   check(!['需重比', '来源失效'].includes(row.state))
   if (op === 'impactList')
     return list(
@@ -177,7 +188,9 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
       '没有核证权限',
       'ACCESS_DENIED',
     )
-    const r = need(db.projects.receipts.find((x) => x.project === id && x.id === data.receipt && !x.withdrawn))
+    const r = need(
+      db.projects.receipts.find((x) => x.project === id && x.id === data.receipt && !x.withdrawn),
+    )
     if (op === 'checkRecovery') check(task.project.linkId === p.linkId && data.recovery === 'on')
     else check(r.event === f.eventId && f.executionRef === r.id)
     if (op === 'correctEvidence') check(f.corrects === r.id)
@@ -192,22 +205,8 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
     }
   }
   if (op === 'compare') {
-    const f = body as W.Compare
     const item = need(findings(db, a).find((x) => x.projectId === p.projectId && x.receipt === p.eventId))
-    const r = need(db.projects.receipts.find((x) => x.id === item.id))
-    const e =
-      f.mode === 'target'
-        ? need(
-            db.editions.find((e) => e.id === f.draftId && e.seq === f.draftSeq && e.productId === item.productId),
-          )
-        : undefined
-    const row = {
-      id: e?.id ?? r.id,
-      label: e?.version ?? item.actual,
-      state: f.mode,
-      revision: e?.pins.find((x) => x.assetId === r.asset)?.revision ?? item.sourceRev,
-    }
-    r.comparisons = [...(r.comparisons ?? []).filter((x) => x.id !== row.id), row]
+    const r = compareFinding(db, a, item, body as W.Compare)
     return accepted({ kind: 'compare', findingIds: [r.id] })
   }
   if (op === 'editItem') {
@@ -222,9 +221,8 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
   if (op === 'confirmShare') {
     const f = body as W.Review
     const id = need(p.candidateId)
-    const r = need(db.projects.receipts.find((x) => x.id === id && x.owner === a.id))
+    const r = requireCompared(db, a, id)
     version(r.seq)
-    check(r.comparisons?.some((x) => x.state === 'execution'))
     operate(db, a, op, {
       id,
       proposed: ref('proposal', id, f.proposalRef),
@@ -251,7 +249,12 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
     ),
   )
   const id = row.id
-  check(canSeeCandidate(db, a, row), '不可处理该候选', 'ACCESS_DENIED')
+  const pathAction = ['dispatch', 'respond', 'recordChoice', 'disposition'].includes(op)
+  check(
+    pathAction ? canSeeCandidate(db, a, row) : canManageCandidate(db, a, row),
+    '不可处理该候选',
+    'ACCESS_DENIED',
+  )
   const before = candidate(db, row)
   if (op === 'checkInclusion') {
     const f = body as W.InclusionCheck
@@ -269,7 +272,8 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
     row.seq = before.seq + 1
     return result(id, row.seq, outcome)
   }
-  if (['dispatch', 'respond', 'recordChoice', 'disposition'].includes(op)) {
+  if (pathAction) {
+    check(validSources(db, row), '来源已失效', 'BASIS_CHANGED')
     const path = need(
       row.paths.find(
         (x) =>
@@ -343,14 +347,12 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
       const f = body as W.Reply
       if (f.action === 'close') {
         check(
-          path.stage === '已复测' && f.deliveryProof === path.deliveryProof && f.responseRef === path.responseRef,
+          path.stage === '已复测' &&
+            f.deliveryProof === path.deliveryProof &&
+            f.responseRef === path.responseRef,
         )
         const proof = ref('closure', path.id, f.closureRef)
-        check(
-          !path.proof.includes(proof) &&
-            row.sources.length &&
-            row.sources.every((source) => findings(db, a).some((x) => x.id === source)),
-        )
+        check(!path.proof.includes(proof))
         path.proof.push(proof)
         path.stage = '已结案'
       } else {
@@ -378,22 +380,28 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
   if (op === 'appendSource') {
     const f = body as W.AddSource
     const source = f.comparisonId
+    const receipt = requireCompared(db, a, source)
     const x = fields('merge', id, f.mergeConfirmation)
     check(
       x.source === source &&
+        x.sourceSeq === String(receipt.seq) &&
         x.confirm === 'on' &&
         ref('sharing-source', id, f.sharingRef) === source &&
         ref('extract-source', id, f.extractRef) === source &&
         ref('redaction-source', id, f.redactionRef) === source &&
         ref('project-confirmation', id, f.projectConfirmation) === source,
     )
-    operate(db, a, op, { id, source, confirm: x.confirm })
+    operate(db, a, op, { id, source, confirm: x.confirm, proposed: x.proposed ?? '' })
   } else if (op === 'claim') {
     const f = body as W.Review
     check(f.proposalRef === before.proposalRef)
     const proposed = ref('claim', id, f.confirmationRef)
-    check(row.state === '待认领' || proposed !== '认领评审', '需要重新核实共享内容')
-    operate(db, a, op, { id, proposed })
+    const target = findings(db, a).find((item) => item.id === row.sources[0] && item.canPrepare)?.destination
+    if (row.state === '需重比' || row.state === '已退回' || target !== row.target) {
+      check(proposed !== '开始处理', '请重新核实共享内容')
+      for (const source of row.sources) requireCompared(db, a, source)
+    }
+    operate(db, a, op, { id, proposed, target: target ?? '' })
   } else if (op === 'returnCandidate') {
     const f = body as W.ReturnInput
     check(f.proposalRef === before.proposalRef)
@@ -404,7 +412,6 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
     check(op === 'adopt')
     const f = body as W.AdoptInput
     const asset = need(db.assets.find((x) => x.id === row.asset))
-    check(!asset.working && !asset.draft, '原件另有工作稿', 'CANDIDATE_STALE')
     check(
       f.proposalRef === before.proposalRef &&
         f.draftId === before.draftId &&
@@ -417,7 +424,7 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
     )
     const decision = fields('adopt', id, f.confirmationRef)
     operate(db, a, op, { ...decision, id })
-    asset.seq = (asset.seq ?? 1) + 1
+    const adopted = need(db.assets.find((x) => x.id === row.asset && x.owner === a.id))
     row.seq = before.seq + 1
     row.decisionId = uid()
     const draft = need(db.editions.find((x) => x.id === row.draft))
@@ -426,12 +433,12 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
     const contentRef = registerReference(db, a, {
       kind: 'adopted',
       subject: assetDraftId,
-      text: need(asset.revisions.at(-1)).body,
+      text: need(adopted.revisions.at(-1)).body,
     }).ref
     db.closedDrafts.push({
       id: assetDraftId,
-      assetId: asset.id,
-      baseRev: asset.revision,
+      assetId: adopted.id,
+      baseRev: adopted.revision,
       seq: 1,
       contentRef,
       state: 'closed',
@@ -444,7 +451,7 @@ export function improvementWrite(db: Workspace, a: Person, c: Call, traceId: str
       manifestRef: draft.manifestRef,
       expiresAt: new Date(Date.now() + 600000).toISOString(),
       eligible: false,
-      blockers: [{ code: 'retest', reason: '新稿待独立复测' }],
+      blockers: [{ code: 'retest', reason: '新稿待按用途复测' }],
     })
     return {
       decisionId: row.decisionId,

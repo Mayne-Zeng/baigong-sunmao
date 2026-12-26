@@ -19,6 +19,7 @@ import {
 
 import { validId, validRelease } from './location'
 const Products = lazy(() => import('./product/Products').then((m) => ({ default: m.Products })))
+const NewProduct = lazy(() => import('./product/ProductInfo').then((m) => ({ default: m.NewProduct })))
 const ProductPage = lazy(() => import('./product/ProductPage').then((m) => ({ default: m.ProductPage })))
 import { type Row } from './product/model'
 import { useRead } from './shared/api'
@@ -30,7 +31,7 @@ const Project = lazy(() => import('./projects/Projects').then((m) => ({ default:
 const Assets = lazy(() => import('./studio/Assets').then((m) => ({ default: m.Assets })))
 const OriginalPage = lazy(() => import('./studio/Assets').then((m) => ({ default: m.OriginalPage })))
 const AssistantPage = lazy(() => import('./studio/Assets').then((m) => ({ default: m.AssistantPage })))
-const Draft = lazy(() => import('./product/Draft').then((m) => ({ default: m.Draft })))
+const Draft = lazy(() => import('./product/ProductPage').then((m) => ({ default: m.DraftPage })))
 const ServiceStatus = lazy(() => import('./components/ServiceStatus').then((m) => ({ default: m.ServiceStatus })))
 
 function Invalid() {
@@ -104,6 +105,11 @@ function DirectoryHome() {
 }
 const root = createRootRoute({ component: Layout, notFoundComponent: Invalid })
 const home = createRoute({ getParentRoute: () => root, path: '/', component: Home })
+const newProduct = createRoute({
+  getParentRoute: () => root,
+  path: '/products/new',
+  component: NewProduct,
+})
 const product = createRoute({
   getParentRoute: () => root,
   path: '/products/$productId',
@@ -176,6 +182,7 @@ export const router = createRouter({
     original,
     assistantPage,
     home,
+    newProduct,
     product,
     release,
     services,

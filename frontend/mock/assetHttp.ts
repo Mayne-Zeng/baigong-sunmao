@@ -6,6 +6,7 @@ import type { Call } from './protocol.ts'
 import { check, need, type Workspace } from './work.ts'
 import { readFile } from './imports.ts'
 import { editAsset } from './studio.ts'
+import { visibleAsset } from './operations.ts'
 import { resolveReference } from './references.ts'
 
 export type Staged = W.ManifestPlan & { id: string; actor: string }
@@ -14,8 +15,11 @@ function files(item: Original, r: Revision) {
   const entry = { path: 'index.md', body: r.body, fileId: 'entry-' + hash(item.id + '|' + r.revision) }
   return [entry, ...(r.files ?? [])]
 }
-export function sealedFile(db: Workspace, id: string) {
-  for (const item of db.assets)
+export function readableAssets(db: Workspace, a: Person) {
+  return db.assets.flatMap((x) => visibleAsset(db, a, x) ?? [])
+}
+export function sealedFile(db: Workspace, a: Person, id: string) {
+  for (const item of readableAssets(db, a))
     for (const r of item.revisions) {
       if (r.blocked) continue
       const file = files(item, r).find((f) => f.fileId === id)
@@ -69,7 +73,7 @@ export function assetRead(db: Workspace, a: Person, c: Call) {
   if (op === 'assets' || op === 'searchAssets') {
     const body = c.body as W.Search | undefined
     check(!p.filterRef && (!body || body.scopeRef === 'workspace'))
-    const rows = db.assets.filter(
+    const rows = readableAssets(db, a).filter(
       (x) =>
         x.revisions.some((r) => !r.blocked) && (!body || x.name.toLowerCase().includes(body.term.toLowerCase())),
     )
@@ -105,7 +109,7 @@ export function assetRead(db: Workspace, a: Person, c: Call) {
     )
   if (op === 'lookupExternal') {
     const { reference } = c.body as W.AssetLookup
-    const item = need(db.assets.find((x) => x.id === reference.sourceId))
+    const item = need(readableAssets(db, a).find((x) => x.id === reference.sourceId))
     const r = need(
       item.revisions.find(
         (x) => x.revision === reference.revision && !x.blocked && x.locationId === reference.locationRef,
@@ -113,7 +117,7 @@ export function assetRead(db: Workspace, a: Person, c: Call) {
     )
     return { id: item.id, available: !r.offline, reference }
   }
-  const item = need(db.assets.find((x) => x.id === p.assetId))
+  const item = need(readableAssets(db, a).find((x) => x.id === p.assetId))
   if (op === 'asset') return describe(item, a)
   const r = need(item.revisions.find((x) => !x.blocked && x.revision === p.revision))
   if (op === 'revision') return detail(item, r)
@@ -173,7 +177,7 @@ export function assetWrite(db: Workspace, a: Person, c: Call, traceId: string) {
     check(metadata.owner === a.id && typeof metadata.dependency === 'string' && typeof metadata.kind === 'string')
     if (metadata.dependency)
       check(
-        db.assets.some(
+        readableAssets(db, a).some(
           (x) =>
             x.id === metadata.dependency &&
             x.revision === metadata.revision &&
@@ -203,6 +207,7 @@ export function assetWrite(db: Workspace, a: Person, c: Call, traceId: string) {
           ),
         )
   const id = item.id
+  check(visibleAsset(db, a, item)?.revision === item.revision, '最新修订仍在工作稿中', 'ACCESS_DENIED')
   const w = item.working
   if (op === 'listPublic') {
     const f = body as W.PublicListing

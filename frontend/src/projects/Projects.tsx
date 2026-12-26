@@ -11,7 +11,6 @@ import {
   Folder,
   Plus,
   ArrowLeft,
-  Search as Magnifier,
   SquareTerminal,
   ClipboardCheck,
   ArrowRight,
@@ -65,7 +64,11 @@ export function List() {
       (!method || x.p.mode === method) &&
       [x.p.name, x.name, x.meta?.owner, x.p.task].join(' ').includes(query.trim()),
   )
-  const groups = [matches, matches.filter((x) => x.meta?.pending), matches.filter((x) => x.meta?.receipts === 0)]
+  const groups = [
+    matches,
+    matches.filter((x) => x.meta?.pending),
+    matches.filter((x) => x.meta?.receipts === 0),
+  ]
   const visible = groups[tab] ?? []
   function reset() {
     change(0)
@@ -75,7 +78,7 @@ export function List() {
   }
   return (
     <>
-      <PageHeader title="项目" subtitle="查看项目引用的产品版本、回流成果和待处理差异。">
+      <PageHeader title="项目管理" subtitle="查看项目引用的产品版本、回流成果和待处理差异。">
         <Button onClick={() => display(!show)}>
           <Plus />
           {show ? '取消创建' : '创建项目'}
@@ -164,16 +167,14 @@ export function List() {
               <option key={v}>{v}</option>
             ))}
           </Select>
-          <label className="field-search">
-            <Magnifier />
-            <input
-              type="search"
-              placeholder="查找项目、产品或负责人"
-              aria-label="查找项目"
-              value={query}
-              onChange={(ev) => search(ev.target.value)}
-            />
-          </label>
+          <Search
+            icon
+
+            placeholder="查找项目、产品或负责人"
+            label="查找项目"
+            value={query}
+            onChange={(text) => search(text)}
+          />
         </div>
       </div>
       <div className="panel table-list">
@@ -355,7 +356,11 @@ function Task({ task }: { task: TaskView }) {
               本次实装回执　{r.event}　·　{r.state}
             </summary>
             <p>撤回后将停止使用本份内容，保留回执和其他有效来源。</p>
-            <CommandForm op="revoke_result" data={{ ...data, receipt: r.id, event: r.event }} label="从原任务撤回">
+            <CommandForm
+              op="revoke_result"
+              data={{ ...data, receipt: r.id, event: r.event }}
+              label="从原任务撤回"
+            >
               <label>
                 <FormInput type="checkbox" name="confirm" required /> 已核对本份来源
               </label>
@@ -421,7 +426,15 @@ function Task({ task }: { task: TaskView }) {
               <input name="share" type="checkbox" /> 允许提炼共享稿
             </label>
             <label>
-              <input name="confirm" type="checkbox" /> 已在原任务确认
+              允许共享的片段（选填）
+              <FormArea
+                name="excerpt"
+                aria-label="允许共享的片段"
+                placeholder="勾选共享后，仅这段文字可交给产品负责人。请先去掉客户信息。"
+              />
+            </label>
+            <label>
+              <FormInput name="confirm" type="checkbox" required /> 已在原任务确认
             </label>
           </CommandForm>
         </Panel>
@@ -459,7 +472,9 @@ export function Detail({ id }: { id: string }) {
     !Array.isArray(t.receipts) ||
     t.receipts.some((r) => r.project !== id || r.task !== t.project.task || r.target !== t.project.target)
   )
-    return <State error={new Error('无法核实项目、任务或本人连接，请重新读取。')} retry={() => void refetch()} />
+    return (
+      <State error={new Error('无法核实项目、任务或本人连接，请重新读取。')} retry={() => void refetch()} />
+    )
   const { project: p, matches, connection: c } = t
   const data = {
     id,
@@ -558,7 +573,7 @@ export function Detail({ id }: { id: string }) {
                 成果回流任务
               </h2>
               <p>
-                {records.length} 份回执 · {tasks.length} 份已核证的共享成果
+                {records.length} 份回执 · {tasks.length} 份共享成果待处理
               </p>
             </div>
             <button className="link" onClick={() => open('回流记录')}>
@@ -583,14 +598,16 @@ export function Detail({ id }: { id: string }) {
                 <span className="link ml-auto">处理差异 →</span>
               </Link>
             ))}
-            {!tasks.length && <State>暂无已核证的回流任务。</State>}
+            {!tasks.length && <State>暂无待处理的共享成果。</State>}
           </div>
         </>
       )}
       <div hidden={active !== '接入与实装'}>
         <Panel
           title={p.mode + ' · ' + p.target}
-          action={<span className="badge">{matches ? '实装一致' : p.installed ? '实装偏差' : '实装待核'}</span>}
+          action={
+            <span className="badge">{matches ? '实装一致' : p.installed ? '实装偏差' : '实装待核'}</span>
+          }
         >
           <p>
             本期范围　{p.phase}　原任务　{p.task || '待绑定'}　实际加载　{p.installed || '待核'}
@@ -678,7 +695,10 @@ export function Detail({ id }: { id: string }) {
           </State>
         )}
         {matches && (
-          <Panel title="本人项目连接" action={<small>{c.paused ? '已暂停' : c.read ? '已连接' : '未授权'}</small>}>
+          <Panel
+            title="本人项目连接"
+            action={<small>{c.paused ? '已暂停' : c.read ? '已连接' : '未授权'}</small>}
+          >
             {!c.read || c.paused ? (
               <CommandForm op="grantMcp" data={data} label={c.paused ? '重新核权并恢复' : '授权连接'}>
                 <label>
@@ -732,7 +752,7 @@ export function Detail({ id }: { id: string }) {
                     原执行　{r.execution} · {r.environment} · {r.participants}
                   </p>
                 )}
-                {r.share && r.auditor && !r.withdrawn && r.asset && (
+                {meta?.pendingIds.includes(r.id) && (
                   <Link className="link" to="/operations/$receiptId" params={{ receiptId: r.id }}>
                     处理差异 →
                   </Link>

@@ -84,9 +84,15 @@ export type Review = {
   preview?: number
   sample?: boolean
 }
+export type CheckArea = 'info' | 'standards' | 'assets' | 'code' | 'capabilities' | 'compare' | 'review' | 'tests'
 export type PackageView = {
+  checkAreas?: CheckArea[]
+  example?: { name: string; title: string; question: string; options: string[]; label: string }
   delegatedIssues?: NonNullable<Review['conflicts']>
   intake?: { id: string; seq: number }
+  publicAssets?: string[]
+  dependencyChanged?: boolean
+  previewExpiresAt?: string
   previewId?: string
   edition: Edition
   review: Review

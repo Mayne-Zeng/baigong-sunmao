@@ -1,0 +1,136 @@
+.product-info-owner {
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+.product-info form.command.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--panel-gap);
+  margin: 0;
+}
+.product-info .modal-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 18px;
+  border-top: 1px solid var(--faint);
+}
+.product-title {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.product-title:hover {
+  color: var(--jade);
+}
+.product-more {
+  position: relative;
+}
+.product-more > summary {
+  list-style: none;
+}
+.product-more > summary::after {
+  content: '⌄';
+}
+.manage-product {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(480px, 50vw);
+  padding: 16px;
+  background: white;
+  box-shadow: 0 6px 24px #24413c1a;
+}
+.draft-guidance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px var(--row-pad);
+  border-bottom: 1px solid var(--faint);
+  color: var(--quiet);
+}
+.use-editor {
+  padding: var(--panel-gap);
+}
+.check-actions .line {
+  gap: 16px;
+}
+.check-actions .line > .link {
+  flex: none;
+}
+#use-checks {
+  scroll-margin-top: 80px;
+}
+#use-checks:empty {
+  display: none;
+}
+.product-more > summary {
+  cursor: pointer;
+}
+.draft-guidance .link {
+  flex-shrink: 0;
+}
+
+.dialog.product-info-drawer {
+  inset: 0 0 0 auto;
+  width: min(540px, 90vw);
+  transform: none;
+  overflow: auto;
+  border-radius: 0;
+  padding: 24px;
+}
+.product-info-drawer > h2 {
+  font-size: 18px;
+  padding-right: 40px;
+}
+.product-info-drawer > p {
+  margin-block: 8px 22px;
+}
+.product-info-drawer > .tool {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+}
+.product-info-drawer .form-field input {
+  height: var(--control-height);
+  padding: 7px 11px;
+  border-color: var(--control-line);
+}
+.product-info-drawer .feedback p {
+  color: inherit;
+  white-space: pre-wrap;
+  max-height: 110px;
+  overflow: auto;
+}
+.product-info-scope {
+  white-space: pre-wrap;
+  max-height: 115px;
+  overflow: auto;
+}
+.headline .facts span {
+  overflow-wrap: anywhere;
+}
+.headline .actions.product-info-tools {
+  gap: 4px 18px;
+  margin-top: 4px;
+}
+.product-info-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--panel-gap);
+  min-width: 0;
+}
+.product-info-fields .form-field-wide {
+  grid-column: 1 / -1;
+}
+.product-start-guide {
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--panel-gap);
+}
+.product-start-guide p {
+  margin-top: 4px;
+}

@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm'
 import { Select } from '@/components/ui/select'
-import { Link } from '@tanstack/react-router'
 import { useRead } from '@/shared/api'
 import { State } from '@/shared/ui'
 import type { ImportStatus, CheckSnapshot } from '@/shared/wire'
@@ -10,7 +9,15 @@ import { useAction, useWork } from '@/work/Session'
 import type { PackageView } from './model'
 import { topics } from '@/product/model'
 
-export function BatchReview({ view, batchId }: { view: PackageView; batchId: string }) {
+export function BatchReview({
+  view,
+  batchId,
+  openCapabilities,
+}: {
+  view: PackageView
+  batchId: string
+  openCapabilities: () => void
+}) {
   const { a, w } = useWork()
   const { button, notice, run, busy } = useAction()
   const ask = useConfirm()
@@ -66,9 +73,9 @@ export function BatchReview({ view, batchId }: { view: PackageView; batchId: str
       ))}
       {batch.gaps.length > 0 && <p>缺项　{batch.gaps.map((g) => g.reason).join(' · ')}</p>}
       {!!candidateCount && (
-        <Link className="link" to="/products/$productId" params={{ productId: e.productId }}>
+        <button type="button" className="link" onClick={openCapabilities}>
           核对 {candidateCount} 项能力草稿 →
-        </Link>
+        </button>
       )}
       {r.conflicts?.map((item) => (
         <Conflict key={item.id} item={item} view={view} />
@@ -98,7 +105,9 @@ export function Conflict({
     <div key={item.id} className="review-source">
       <div className="line">
         <h3>{item.key}</h3>
-        <span className="chip warn">{item.resolution ? '已裁定' : item.deferred ? '已暂缓' : '存在分歧'}</span>
+        <span className="chip warn">
+          {item.resolution ? '已裁定' : item.deferred ? '已暂缓' : '存在分歧'}
+        </span>
       </div>
       {item.values.map((value) => (
         <p key={value}>

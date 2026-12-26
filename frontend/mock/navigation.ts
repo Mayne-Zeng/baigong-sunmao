@@ -1,4 +1,7 @@
 import { findings } from './operations.ts'
+import { taskView } from './projects.ts'
+import { readableAssets } from './assetHttp.ts'
+import { visibleProducts } from './productInfo.ts'
 import type { Workspace } from './work.ts'
 import type { Person } from '../src/work/types.ts'
 import type { Navigation } from '../src/shared/navigation.ts'
@@ -7,15 +10,16 @@ import type { Navigation } from '../src/shared/navigation.ts'
 export function navigation(db: Workspace, actor: Person): Navigation {
   if (!actor.writer) return { products: [], projects: [], tasks: [], contributions: [], drafts: [], returned: [] }
   const person = (id?: string) => db.people.find((p) => p.id === id && p.enabled)?.displayName
-  const receipts = db.projects.receipts.filter((r) => !r.withdrawn && (r.owner === actor.id || r.share))
+  const assets = readableAssets(db, actor)
+  const receipts = db.projects.list.flatMap((p) => taskView(db, p.id, actor).receipts.filter((r) => !r.withdrawn))
   const pending = findings(db, actor).filter(
     (item) => !db.ops.candidates.some((c) => c.sources.includes(item.id) && c.state === '已纳入'),
   )
   return {
-    contributions: db.assets.filter((x) => x.owner === actor.id).map((x) => x.id),
-    drafts: db.assets.filter((x) => x.owner === actor.id && x.draft !== undefined).map((x) => x.id),
+    contributions: assets.filter((x) => x.owner === actor.id).map((x) => x.id),
+    drafts: assets.filter((x) => x.owner === actor.id && x.draft !== undefined).map((x) => x.id),
     returned: [...new Set(receipts.flatMap((r) => (r.asset ? [r.asset] : [])))],
-    products: db.products.map((p) => {
+    products: visibleProducts(db, actor).map((p) => {
       const releases = p.releases.flatMap((row) => {
         const release = db.releases.find((r) => r.releaseId === row.id && r.productId === p.id)
         const e = db.editions.find(
@@ -29,6 +33,9 @@ export function navigation(db: Workspace, actor: Person): Navigation {
         return [
           {
             ...row,
+            info: db.releaseInfo[e.id] ?? {
+              ...db.summaries.find((s) => s.id === p.id), name: p.name, mode: p.mode, owner: person(p.ownerRef),
+            },
             publicAssets: db.publicByEdition[e.id] ?? [],
             capabilities: e.capabilities.map((c) => c.capabilityId),
             ready: e.capabilities.filter(
@@ -42,14 +49,17 @@ export function navigation(db: Workspace, actor: Person): Navigation {
           },
         ]
       })
-      const note = db.notes.find((n) => n.state === '已准入' && n.productId === p.id)
       const metadata = db.summaries.find((s) => s.id === p.id)
       return {
         id: p.id,
         name: p.name,
         mode: p.mode,
         owner: person(p.ownerRef),
-        department: note?.department ?? metadata?.department,
+        ownerRef: p.ownerRef,
+        seq: p.seq,
+        scope: metadata?.scope,
+        lead: metadata?.lead,
+        department: metadata?.department,
         team: metadata?.team,
         domains: [...new Set(db.definitions.filter((d) => p.capabilityIds.includes(d.id)).map((d) => d.domain))],
         releases,

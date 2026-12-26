@@ -10,13 +10,17 @@ import { currentVersion, useDestination, useNavigation } from '@/shared/navigati
 import { ProductIcon } from '@/shared/Workspace'
 import type { Inbox } from '@/operations/model'
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { useConfirm } from '@/components/ui/confirm'
+import { DraftEdits } from '@/product/DraftEdits'
+import { versionHint, versionPattern, type Edition } from '@/product/model'
+import { useNavigate } from '@tanstack/react-router'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Panel, State } from '@/shared/ui'
 import { fields, useAction, useWork } from './Session'
 import { canOwnProduct, type Fields, type Note } from './types'
-import type { Product, Row, Directory, Release } from '@/product/model'
+import type { Product, Directory, Release } from '@/product/model'
 import { useRead } from '@/shared/api'
 
 export function CommandForm({
@@ -30,7 +34,11 @@ export function CommandForm({
   checks,
   cancel,
   danger,
+  confirm: askBeforeSubmit,
+  secondary,
 }: {
+  confirm?: (submitted: Fields) => Promise<boolean>
+  secondary?: { label: string; data: Fields }
   cancel?: () => void
   danger?: boolean
   op: string
@@ -42,11 +50,17 @@ export function CommandForm({
   disabled?: boolean
   onSaved?: (submitted: Fields) => void
 }) {
+  const fieldId = useId()
+  const edit = useContext(DraftEdits)
+  const alternate = useRef(false)
+  useEffect(() => () => edit?.(fieldId, false), [fieldId, edit])
   const primary = [
+    'confirmCapability',
     'workspaceConfig',
     'saveAgent',
     'ask',
     'registerAsset',
+    'createProduct',
     'createEdition',
     'registerProject',
     'adopt',
@@ -60,15 +74,21 @@ export function CommandForm({
   return (
     <Form
       onEdit={clearIssue}
+      onChangeCapture={() => edit?.(fieldId, true)}
       checks={checks}
       data-operation={op}
       className={primary ? 'actions command command-primary' : 'actions command'}
       onSubmit={async (form) => {
         if (disabled || busy) return
         const submitted = fields(form)
-        await run(op, { ...data, ...submitted }, () => {
+        const values = { ...data, ...submitted, ...(alternate.current ? secondary?.data : {}) }
+        if (askBeforeSubmit && !(await askBeforeSubmit(values))) return
+        await run(op, values, () => {
+          if (form.isConnected && JSON.stringify(fields(form)) === JSON.stringify(submitted)) {
+            if (clear) form.reset()
+            edit?.(fieldId, false)
+          }
           onSaved?.(submitted)
-          if (clear && form.isConnected && JSON.stringify(fields(form)) === JSON.stringify(submitted)) form.reset()
         })
       }}
     >
@@ -78,13 +98,40 @@ export function CommandForm({
           <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
             取消
           </Button>
-          <Button {...button} disabled={busy || disabled} type="submit" variant={danger ? 'danger' : 'primary'}>
+          <Button
+            {...button}
+            disabled={busy || disabled}
+            type="submit"
+            variant={danger ? 'danger' : 'primary'}
+          >
             {label}
           </Button>
         </div>
       ) : (
-        <Button {...button} type="submit" disabled={busy || disabled} variant={primary ? 'primary' : 'outline'}>
+        <Button
+          {...button}
+          type="submit"
+          disabled={busy || disabled}
+          variant={primary ? 'primary' : 'outline'}
+        >
           {label}
+        </Button>
+      )}
+      {secondary && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy || disabled}
+          onClick={(event) => {
+            alternate.current = true
+            try {
+              event.currentTarget.form?.requestSubmit()
+            } finally {
+              alternate.current = false
+            }
+          }}
+        >
+          {secondary.label}
         </Button>
       )}
       {notice}
@@ -133,7 +180,14 @@ export function Input({
     <Field caption={label} optional={optional}>
       {(id) =>
         type === 'month' || type === 'date' ? (
-          <DateInput id={id} type={type} name={name} label={label} defaultValue={value} required={!optional} />
+          <DateInput
+            id={id}
+            type={type}
+            name={name}
+            label={label}
+            defaultValue={value}
+            required={!optional}
+          />
         ) : (
           <FormInput
             id={id}
@@ -159,83 +213,22 @@ export function Input({
     </Field>
   )
 }
-function NoteEditor({ n, products }: { n: Note; products: Row[] }) {
-  const { a } = useWork()
-  const data = { id: n.id }
+function NoteEditor({ n }: { n: Note }) {
   const [input, setInput] = useState<string>()
   const dirty = input !== undefined && n.statement !== input
-  const editable = ['个人稿', '已认领', '已退回'].includes(n.state)
-
   return (
-    <Panel title={n.name || '我的想法'} action={<span className="badge">{n.state}</span>}>
-      {editable ? (
-        <CommandForm op="editIntake" data={data} label="保存修改">
-          <FormArea
-            name="statement"
-            aria-label="原话"
-            required
-            value={input ?? n.statement}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        </CommandForm>
-      ) : dirty ? (
-        <FormArea aria-label="保留的输入" readOnly value={input} />
-      ) : null}
+    <Panel title="我的想法" action={<span className="badge">仅自己可见</span>}>
+      <CommandForm op="editIntake" data={{ id: n.id }} label="保存修改">
+        <FormArea
+          name="statement"
+          aria-label="原话"
+          required
+          value={input ?? n.statement}
+          onChange={(e) => setInput(e.target.value)}
+        />
+      </CommandForm>
       <p>已保存原话　{n.statement}</p>
-      <p>待核问题　适用哪些场景？达到上限时如何处理？</p>
-      {n.history.map((h, i) => (
-        <p key={i}>{h}</p>
-      ))}
       {dirty && <p role="note">原话有未保存输入，请先核对并保存。</p>}
-      {!dirty && a.writer && n.state === '个人稿' && (
-        <CommandForm op="actIntake" data={{ ...data, action: 'claim' }} label="部门认领">
-          <Input name="department" label="认领部门" />
-        </CommandForm>
-      )}
-      {!dirty && ['已认领', '已退回'].includes(n.state) && (
-        <>
-          <CommandForm op="actIntake" data={{ ...data, action: 'submit' }} label="提交准入">
-            <Input name="name" label="产品名称" value={n.name} />
-            <Select field name="mode" aria-label="产品分型" defaultValue={n.mode ?? 'whole'}>
-              <option value="whole">整套产品统一型</option>
-              <option value="core">核心能力统一型</option>
-              <option value="interface">业务与接口统一型</option>
-            </Select>
-            <Input name="basis" label="重叠核对依据" />
-          </CommandForm>
-          {products.length > 0 && (
-            <details>
-              <summary>转投已有产品</summary>
-              <CommandForm op="actIntake" data={{ ...data, action: 'redirect' }} label="确认转投">
-                <Select field name="productId" aria-label="转投产品">
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </Select>
-                <Input name="basis" label="转投依据" />
-              </CommandForm>
-            </details>
-          )}
-        </>
-      )}
-      {n.state === '待准入' && a.id === n.owner && <p>等待准入核定人处理。</p>}
-      {n.state === '待准入' && a.approver && a.id !== n.owner && (
-        <>
-          <CommandForm op="actIntake" data={{ ...data, action: 'admit' }} label="准入并建产品">
-            <Input name="basis" label="准入依据" />
-          </CommandForm>
-          <CommandForm op="actIntake" data={{ ...data, action: 'return' }} label="退回补正">
-            <Input name="basis" label="退回原因" />
-          </CommandForm>
-        </>
-      )}
-      {n.productId && (
-        <Link className="link" to="/products/$productId" params={{ productId: n.productId }}>
-          打开产品 →
-        </Link>
-      )}
     </Panel>
   )
 }
@@ -244,7 +237,8 @@ function InboxLinks() {
   const { data, error } = useRead<Inbox>('operations')
   if (!data || error) return <State error={error} />
   const assigned = data.items.filter(
-    (x) => x.assignee === a.id && !data.candidates.some((c) => c.sources.includes(x.id) && c.state === '已纳入'),
+    (x) =>
+      x.assignee === a.id && !data.candidates.some((c) => c.sources.includes(x.id) && c.state === '已纳入'),
   )
   return (
     <Panel
@@ -283,7 +277,6 @@ export function MyWork() {
   const { w, a } = useWork()
   const nav = useNavigation()
   const destination = useDestination()
-  const products = useRead<{ items: Row[] }>('products')
   return (
     <div className="stack work-page">
       <PageHeader
@@ -294,10 +287,19 @@ export function MyWork() {
           </>
         }
       >
-        <Button onClick={() => document.getElementById('idea')?.focus()}>
-          <FilePenLine />
-          起草产品
-        </Button>
+        {a.writer ? (
+          <Button asChild>
+            <Link to="/products/new">
+              <FilePenLine />
+              新建产品
+            </Link>
+          </Button>
+        ) : (
+          <Button onClick={() => document.getElementById('idea')?.focus()}>
+            <FilePenLine />
+            记录想法
+          </Button>
+        )}
       </PageHeader>
       <div className="work-summary">
         {a.writer && <InboxLinks />}
@@ -317,28 +319,30 @@ export function MyWork() {
           )}
         </Panel>
       </div>
-      {nav.data?.products.length ? (
+      {nav.data?.products.some((p) => p.ownerRef === a.id) ? (
         <>
           <h2>我的产品</h2>
           <div className="panel directory-list">
-            {nav.data.products.map((p, i) => (
-              <Link {...destination(p)} key={p.id} className="line">
-                <div className="identity">
-                  <ProductIcon index={i} />
-                  <div>
-                    <b>{p.name}</b>
-                    <small>
-                      {[p.department, currentVersion(p)?.label ?? '待发布'].filter(Boolean).join(' · ')}
-                    </small>
+            {nav.data.products
+              .filter((p) => p.ownerRef === a.id)
+              .map((p, i) => (
+                <Link {...destination(p)} key={p.id} className="line">
+                  <div className="identity">
+                    <ProductIcon index={i} />
+                    <div>
+                      <b>{p.name}</b>
+                      <small>
+                        {[p.department, currentVersion(p)?.label ?? '草稿'].filter(Boolean).join(' · ')}
+                      </small>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight size={15} />
-              </Link>
-            ))}
+                  <ChevronRight size={15} />
+                </Link>
+              ))}
           </div>
         </>
       ) : null}
-      <Panel title="从一句话开始">
+      <Panel title="个人想法">
         <CommandForm op="startIntake" label="保存个人稿" clear>
           <FormArea
             name="statement"
@@ -350,7 +354,7 @@ export function MyWork() {
         </CommandForm>
       </Panel>
       {w.notes.map((n) => (
-        <NoteEditor key={n.id} n={n} products={products.data?.items ?? []} />
+        <NoteEditor key={n.id} n={n} />
       ))}
       {w.transfers.map((t, i) => (
         <p key={i}>交接记录　{t}</p>
@@ -376,104 +380,204 @@ function Support({ id, productId }: { id: string; productId: string }) {
     </CommandForm>
   )
 }
-export function ProductEditor({ p, dir }: { p: Product; dir: Directory }) {
-  const { a, w, s } = useWork()
-  const [inputs, setInputs] = useState<Fields>({})
-  const [create, setCreate] = useState(false)
-  const data = { productId: p.id, seq: String(p.seq) }
-  const people = w.people.filter((x) => canOwnProduct(x, s.presetEnabled) && x.id !== a.id)
+export function VersionField({
+  label = '目标版本',
+  value,
+  change,
+}: {
+  label?: string
+  value?: string
+  change?: (v: string) => void
+}) {
   return (
-    <>
-      {p.drafts.map((d) => (
-        <Link key={d.id} className="pick" to="/editions/$draftId" params={{ draftId: d.id }}>
-          {d.label} · 版本工作稿 →
-        </Link>
-      ))}
-      {a.id === p.ownerRef && (
-        <>
-          <Panel
-            title="版本工作稿"
-            action={
-              <button className="link" onClick={() => setCreate(!create)}>
-                {create ? '收起' : '新建版本套餐'}
-              </button>
-            }
+    <Input
+      name="version"
+      label={label}
+      value={value}
+      onValueChange={change}
+      pattern={versionPattern.source}
+      formatHint={versionHint}
+    />
+  )
+}
+
+export function useOpenEdition(productId: string) {
+  const nav = useNavigation()
+  const navigate = useNavigate()
+  const [failed, setFailed] = useState('')
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
+  async function open(version: string) {
+    const result = await nav.refetch()
+    if (!live.current) return
+    const draft = result.data?.products
+      .find((x) => x.id === productId)
+      ?.drafts.find((d) => d.label === version)
+    if (!draft || result.error) return setFailed(version)
+    void navigate({ to: '/editions/$draftId', params: { draftId: draft.id } })
+  }
+  return {
+    open,
+    recovery: failed && (
+      <Feedback
+        actions={
+          <button type="button" onClick={() => void open(failed)}>
+            重新打开
+          </button>
+        }
+      >
+        已建立 {failed}，暂时无法打开。请重新读取工作稿。
+      </Feedback>
+    ),
+  }
+}
+
+export function FirstEdition({ p, dir }: { p: Product; dir: Directory }) {
+  const [create, setCreate] = useState(false)
+  const { open, recovery } = useOpenEdition(p.id)
+  return (
+    <div className="stack">
+      <Panel
+        title="准备首版"
+        action={
+          <button className="link" onClick={() => setCreate(!create)}>
+            {create ? '收起' : '新建版本套餐'}
+          </button>
+        }
+      >
+        <p>尚无版本。建立首版后，可在产品详情完善标准、资产和代码。</p>
+        {create && !recovery && (
+          <CommandForm
+            op="createEdition"
+            label="建立工作稿"
+            data={{ productId: p.id, seq: String(p.seq) }}
+            onSaved={(f) => void open(f.version!)}
           >
-            {create && (
-              <CommandForm op="createEdition" label="建立工作稿" data={data}>
-                {p.releases.length > 0 && (
-                  <Select field name="parent" aria-label="来源版">
-                    {p.releases.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-                <Input name="version" label="目标版本" value={!p.releases.length ? 'V1.0' : ''} />
+            <VersionField value="V1.0" />
+          </CommandForm>
+        )}
+        {recovery}
+      </Panel>
+      <CapabilityCatalog p={p} dir={dir} />
+    </div>
+  )
+}
+
+export function ProductManagement({ p }: { p: Product }) {
+  const { a, w, s } = useWork()
+  const ask = useConfirm()
+  const people = w.people.filter((x) => canOwnProduct(x, s.presetEnabled) && x.id !== a.id)
+  if (a.id !== p.ownerRef || (!people.length && !p.releases.length)) return null
+  return (
+    <details className="product-more">
+      <summary className="link">更多</summary>
+      <div className="panel manage-product stack">
+        {p.releases.length > 0 && (
+          <details>
+            <summary>发布支持范围</summary>
+            {p.releases.map((x) => (
+              <Support key={x.id} id={x.id} productId={p.id} />
+            ))}
+          </details>
+        )}
+        {people.length > 0 && (
+          <details>
+            <summary>移交维护责任</summary>
+            <CommandForm
+              op="handover"
+              label="确认移交"
+              data={{ productId: p.id, seq: String(p.seq) }}
+              confirm={(f) =>
+                ask({
+                  title:
+                    '移交「' + p.name + '」给' + people.find((x) => x.id === f.owner)?.displayName + '？',
+                  detail: '工作稿、在途回流和未完成的跟进事项将由接任人维护。原预览失效，你将失去维护权限。',
+                  action: '移交产品',
+                  cancel: '取消',
+                })
+              }
+            >
+              <Select field name="owner" aria-label="接任人" defaultValue="" required>
+                <option value="">请选择接任人</option>
+                {people.map((x) => (
+                  <option value={x.id} key={x.id}>
+                    {x.displayName}
+                  </option>
+                ))}
+              </Select>
+              <Input name="basis" label="交接依据" />
+            </CommandForm>
+          </details>
+        )}
+      </div>
+    </details>
+  )
+}
+
+export function CapabilityCatalog({ p, dir, edition }: { p: Product; dir: Directory; edition?: Edition }) {
+  const { w } = useWork()
+  const [inputs, setInputs] = useState<Fields>({})
+  const data = { productId: p.id, seq: String(p.seq) }
+  return (
+    <Panel title={edition ? '定义与纳入能力' : '产品能力目录'}>
+      {dir.definitions
+        .filter(
+          (d) =>
+            p.capabilityIds.includes(d.id) && !edition?.capabilities.some((c) => c.capabilityId === d.id),
+        )
+        .map((d) => (
+          <div className="line" key={d.id}>
+            {d.name}
+            <small>{d.statement}</small>
+            {edition && (
+              <>
+                <span className="chip">未纳入本版</span>
+                <Act op="editEdition" data={{ id: edition.id, seq: String(edition.seq), cap: d.id }}>
+                  纳入 {d.name}
+                </Act>
+              </>
+            )}
+          </div>
+        ))}
+      <CommandForm op="startCapability" label="起草能力" data={data} clear>
+        <Input name="statement" label="一句话描述能力" />
+      </CommandForm>
+      {w.proposals
+        .filter((c) => c.productId === p.id)
+        .map((c) => (
+          <div key={c.id}>
+            <CommandForm op="editCapability" label="更新定义" data={{ ...data, id: c.id }}>
+              <FormInput
+                required
+                name="statement"
+                aria-label="工作定义"
+                value={inputs[c.id] ?? c.statement}
+                onChange={(e) => setInputs({ ...inputs, [c.id]: e.target.value })}
+              />
+            </CommandForm>
+            {(inputs[c.id] ?? c.statement) !== c.statement ? (
+              <Feedback tone="warning">请先更新定义。已保存　{c.statement}</Feedback>
+            ) : (
+              <CommandForm
+                op="confirmCapability"
+                data={{
+                  ...data,
+                  id: c.id,
+                  ...(edition ? { edition: edition.id, editionSeq: String(edition.seq) } : {}),
+                }}
+                label={edition ? '确认并纳入本版' : '确认能力'}
+                secondary={edition ? { label: '仅存入产品目录', data: { edition: '' } } : undefined}
+              >
+                <Input name="name" label="能力名称" />
               </CommandForm>
             )}
-          </Panel>
-          {p.releases.length > 0 && (
-            <details>
-              <summary>发布支持范围</summary>
-              {p.releases.map((x) => (
-                <Support key={x.id} id={x.id} productId={p.id} />
-              ))}
-            </details>
-          )}
-          <Panel title="产品能力目录">
-            {dir.definitions
-              .filter((d) => p.capabilityIds.includes(d.id))
-              .map((d) => (
-                <div className="line" key={d.id}>
-                  {d.name}
-                  <small>{d.statement}</small>
-                </div>
-              ))}
-            <CommandForm op="startCapability" label="起草能力" data={data} clear>
-              <Input name="statement" label="一句话描述能力" />
-            </CommandForm>
-            {w.proposals
-              .filter((c) => c.productId === p.id)
-              .map((c) => (
-                <div key={c.id}>
-                  <CommandForm op="editCapability" label="更新定义" data={{ ...data, id: c.id }}>
-                    <FormInput
-                      required
-                      name="statement"
-                      aria-label="工作定义"
-                      value={inputs[c.id] ?? c.statement}
-                      onChange={(e) => setInputs({ ...inputs, [c.id]: e.target.value })}
-                    />
-                  </CommandForm>
-                  {(inputs[c.id] ?? c.statement) !== c.statement ? (
-                    <Feedback tone="warning">请先更新定义。已保存　{c.statement}</Feedback>
-                  ) : (
-                    <CommandForm op="confirmCapability" data={{ ...data, id: c.id }} label="确认能力">
-                      <Input name="name" label="能力名称" />
-                    </CommandForm>
-                  )}
-                </div>
-              ))}
-          </Panel>
-          {people.length > 0 && (
-            <details>
-              <summary>移交维护责任</summary>
-              <CommandForm op="handover" label="确认移交" data={data}>
-                <Select field name="owner" aria-label="接任人">
-                  {people.map((x) => (
-                    <option value={x.id} key={x.id}>
-                      {x.displayName}
-                    </option>
-                  ))}
-                </Select>
-                <Input name="basis" label="交接依据" />
-              </CommandForm>
-            </details>
-          )}
-        </>
-      )}
-    </>
+          </div>
+        ))}
+    </Panel>
   )
 }

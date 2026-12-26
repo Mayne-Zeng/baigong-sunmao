@@ -164,6 +164,7 @@ function perform(db: Workspace, a: Person, grantId: string, name: Name, input: u
         : JSON.parse(resolveReference(db, a, 'segment', grantId, f.segmentRef))
     if (segment.target !== undefined) check(segment.target === (f.kind === 'initial' ? p.id : pin.id))
     check(['product', 'maintainer'].includes(segment.audience) && typeof segment.condition === 'string')
+    check(segment.excerpt === undefined || (f.shareAllowed && typeof segment.excerpt === 'string'))
     if (
       segment.previous &&
       !db.projects.receipts.some(
@@ -193,6 +194,7 @@ function perform(db: Workspace, a: Person, grantId: string, name: Name, input: u
           segment.kind ?? 'other',
           segment.audience,
           segment.condition,
+          segment.excerpt?.trim() || null,
           pin.id,
           pin.revision,
           f.kind === 'package' ? f.pid : null,
@@ -224,6 +226,8 @@ function perform(db: Workspace, a: Person, grantId: string, name: Name, input: u
       event: f.eventId,
       asset: pin.id,
       share: f.shareAllowed ? 'on' : '',
+      audience: segment.audience,
+      excerpt: segment.excerpt ?? '',
     })
     const r = need(
       db.projects.receipts.find((r) => r.project === p.id && r.event === f.eventId && r.owner === a.id),

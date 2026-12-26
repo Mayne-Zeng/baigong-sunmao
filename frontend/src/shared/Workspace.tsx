@@ -42,14 +42,17 @@ export function ProductIcon({ index = 0 }: { index?: number }) {
   )
 }
 type Tool = 'search' | 'question' | 'help' | 'inbox'
-const Tools = createContext<{ open: (tool: Tool) => void; asking: boolean }>({ open: () => {}, asking: false })
+const Tools = createContext<{ open: (tool: Tool) => void; asking: boolean }>({
+  open: () => {},
+  asking: false,
+})
 export const useTools = () => useContext(Tools)
 const pages = [
   { name: '我的工作', to: '/work', icon: House },
-  { name: '产品', to: '/', icon: LayoutGrid },
-  { name: '资产', to: '/assets', icon: Box },
-  { name: '项目', to: '/projects', icon: FolderKanban },
-  { name: '运营', to: '/operations', icon: ChartNoAxesCombined },
+  { name: '产品管理', to: '/', icon: LayoutGrid },
+  { name: '资产中心', to: '/assets', icon: Box },
+  { name: '项目管理', to: '/projects', icon: FolderKanban },
+  { name: '运营分析', to: '/operations', icon: ChartNoAxesCombined },
 ] as const
 
 function ScrolledVersion({ version }: { version: string }) {
@@ -58,7 +61,12 @@ function ScrolledVersion({ version }: { version: string }) {
     const check = () => {
       const pill = document.querySelector('.product-head .select-trigger.pill')
       const bar = document.querySelector('.desk header')
-      set(!!pill && !!bar && pill.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom)
+      set(
+        window.scrollY > 0 &&
+          !!pill?.getClientRects().length &&
+          !!bar &&
+          pill.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom,
+      )
     }
     check()
     window.addEventListener('scroll', check, { passive: true })
@@ -201,8 +209,15 @@ function Finder({ nav, close }: { nav: Navigation; close: () => void }) {
     </>
   )
 }
-function Overlay({ tool, close, nav }: { tool: Exclude<Tool, 'question'>; close: () => void; nav: Navigation }) {
-  const { w } = useWork()
+function Overlay({
+  tool,
+  close,
+  nav,
+}: {
+  tool: Exclude<Tool, 'question'>
+  close: () => void
+  nav: Navigation
+}) {
   return (
     <Dialog.Root
       open
@@ -232,23 +247,16 @@ function Overlay({ tool, close, nav }: { tool: Exclude<Tool, 'question'>; close:
                   <small>{t.receipt}</small>
                 </Link>
               ))}
-              {w.notes
-                .filter((n) => !n.productId)
-                .map((n) => (
-                  <Link key={n.id} to="/work">
-                    <BookOpen />
-                    {n.name || n.statement}
-                    <small>{n.state}</small>
-                  </Link>
-                ))}
-              {!nav.tasks.length && !w.notes.some((n) => !n.productId) && <p>暂无待处理事项</p>}
+              {!nav.tasks.length && <p>暂无待处理事项</p>}
             </div>
           ) : (
             <div className="help-list">
               <h3>查看产品</h3>
               <p>从左侧工作区进入产品，选择版本套餐。点击资产构成的分类，可以查看这一版固定的原件。</p>
               <h3>创建和维护版本</h3>
-              <p>在「产品」打开维护入口，或从产品首页新建版本套餐。已发布版本只读，项目仍按原绑定取用。</p>
+              <p>
+                在「产品管理」新建产品，创建后在详情的各页签逐步完善。后续版本从产品首页新建。已发布版本只读，项目仍按原绑定取用。
+              </p>
               <h3>键盘操作</h3>
               <p>⌘ / Ctrl + K 搜索工作台，Alt + J 打开智能助手。切版时用方向键选择，回车确认，Esc 取消。</p>
               <Link to="/assistant" className="link">
@@ -261,7 +269,14 @@ function Overlay({ tool, close, nav }: { tool: Exclude<Tool, 'question'>; close:
     </Dialog.Root>
   )
 }
-const blank: Navigation = { projects: [], products: [], tasks: [], contributions: [], drafts: [], returned: [] }
+const blank: Navigation = {
+  projects: [],
+  products: [],
+  tasks: [],
+  contributions: [],
+  drafts: [],
+  returned: [],
+}
 export function Workspace({
   children,
   current,
@@ -274,12 +289,14 @@ export function Workspace({
   const { a, w, suspended } = useWork()
   const location = useLocation()
   const navigate = useNavigate()
-  const { productId, projectId } = useParams({ strict: false })
+  const { productId, projectId, draftId } = useParams({ strict: false })
   const section = location.pathname.split('/')[1] ?? ''
   const { data, error } = useNavigation()
   const nav = error || !data ? blank : data
   const project = nav.projects.find((p) => p.id === projectId)
-  const product = nav.products.find((p) => p.id === productId)
+  const product = nav.products.find((p) => p.id === productId || p.drafts.some((d) => d.id === draftId))
+  const draft = product?.drafts.find((d) => d.id === draftId)
+  const creating = location.pathname === '/products/new'
   const visibleVersion = !suspended && !bad && product?.releases.find((x) => x.id === current?.releaseId)
   const [tool, set] = useState<Tool>()
   const [collapsed, fold] = useState(false)
@@ -290,16 +307,20 @@ export function Workspace({
     settings: '系统设置',
     profile: '个人中心',
   }
-  const page = pages.find((p) => p.to === (section === 'products' ? '/' : '/' + section))
+  const page = pages.find(
+    (p) => p.to === (section === 'products' || section === 'editions' ? '/' : '/' + section),
+  )
   const home = a.writer ? ('/' as const) : a.admin ? ('/accounts' as const) : ('/work' as const)
-  const count = nav.tasks.length + w.notes.filter((n) => !n.productId).length
+  const count = nav.tasks.length
   const standalone = nav.projects.filter((x) => x.bindings.length === 0)
   function open(next: Tool) {
     if (suspended || (!a.writer && ['search', 'question'].includes(next))) return
     if (next === 'question' && (!current || bad)) {
       if (projectId) {
         document.getElementById('project-assistant')?.click()
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="question"]')?.focus())
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLInputElement>('input[name="question"]')?.focus(),
+        )
       } else void navigate({ to: '/assistant' })
       return
     }
@@ -366,10 +387,15 @@ export function Workspace({
           {a.writer && (
             <div className="legend">
               工作区
-              <button className="tool" title="搜索工作区" aria-label="搜索工作区" onClick={() => open('search')}>
+              <button
+                className="tool"
+                title="搜索工作区"
+                aria-label="搜索工作区"
+                onClick={() => open('search')}
+              >
                 <Search />
               </button>
-              <Link className="tool" title="起草产品" to="/work" hash="idea" aria-label="起草产品">
+              <Link className="tool" title="新建产品" to="/products/new" aria-label="新建产品">
                 <Plus />
               </Link>
             </div>
@@ -381,7 +407,7 @@ export function Workspace({
                 index={i}
                 product={p}
                 nav={nav}
-                selected={p.id === productId || !!project?.bindings.some((x) => x.productId === p.id)}
+                selected={p.id === product?.id || !!project?.bindings.some((x) => x.productId === p.id)}
               />
             ))}
             {standalone.length > 0 && (
@@ -419,10 +445,23 @@ export function Workspace({
             <Link to={home}>{w.config.name}</Link>
             <ChevronRight size={15} />
             {page ? <Link to={page.to}>{page.name}</Link> : labels[section]}
+            {creating && (
+              <>
+                <ChevronRight size={15} />
+                <b className="crumb">新建产品</b>
+              </>
+            )}
             {!bad && (product || project) && (
               <>
                 <ChevronRight size={15} />
-                <b className="crumb">{product?.name ?? project?.name}</b>
+                <b className="crumb">
+                  {(typeof visibleVersion === 'object' && visibleVersion.state !== 'current'
+                    ? visibleVersion.info?.name
+                    : undefined) ??
+                    product?.name ??
+                    project?.name}
+                </b>
+                {draft && <ScrolledVersion key={draft.id} version={draft.label + ' · 工作稿'} />}
                 {visibleVersion && <ScrolledVersion key={visibleVersion.id} version={visibleVersion.label} />}
               </>
             )}
@@ -434,7 +473,12 @@ export function Workspace({
               )}
               <span className="source">本机模拟</span>
               {a.writer && (
-                <button className="tool" title="搜索工作台" aria-label="打开搜索" onClick={() => open('search')}>
+                <button
+                  className="tool"
+                  title="搜索工作台"
+                  aria-label="打开搜索"
+                  onClick={() => open('search')}
+                >
                   <Search />
                 </button>
               )}

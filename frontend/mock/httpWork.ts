@@ -1,4 +1,7 @@
 import { roles } from '../src/work/types.ts'
+import { canReadEdition, visibleProduct, visibleProducts } from './productInfo.ts'
+import { replayAllowed } from './work.ts'
+import { canManageCandidate, findings } from './operations.ts'
 import { scopeRead, scopeWrite } from './scopeHttp.ts'
 import { improvementRead, improvementWrite } from './improvements.ts'
 import { reportRead, reportWrite } from './qualification.ts'
@@ -15,31 +18,31 @@ import type { Person, Note, Fields } from '../src/work/types.ts'
 import type * as Wire from '../src/shared/wire.ts'
 import { validateResponse, type Call } from './protocol.ts'
 import { resolveReference, registerReference } from './references.ts'
-import { packageView } from './edition.ts'
+import { currentPreview, packageView } from './edition.ts'
 
 function signed(db: Workspace): Wire.Session {
   const s = session(db)
   if (s.actor) return { state: 'authenticated', personId: s.actor.id, csrfToken: s.csrfToken }
-  if (s.state === 'change_only') return { state: s.state, entryEpoch: db.policyVersion, csrfToken: s.csrfToken }
+  if (s.state === 'change_only')
+    return { state: s.state, entryEpoch: db.policyVersion, csrfToken: s.csrfToken }
   return { state: 'anonymous', csrfToken: s.csrfToken, presetEnabled: s.presetEnabled }
 }
-const states: Record<Note['state'], Wire.Intake['state']> = {
-  个人稿: 'private',
-  已认领: 'claimed',
-  待准入: 'submitted',
-  已退回: 'returned',
-  已准入: 'admitted',
-  已转投: 'redirected',
-}
 function intake(n: Note): Wire.Intake {
-  const { id, seq, state, contentRef, decisionRefs, productId } = n
-  return { id, seq, state: states[state], contentRef, decisionRefs, productId }
+  const { id, seq, contentRef, decisionRefs } = n
+  return { id, seq, state: 'private', contentRef, decisionRefs }
 }
 function account(p: Person): Wire.Account {
   return { id: p.id, seq: p.seq, displayName: p.displayName, enabled: p.enabled, mustChange: p.mustChange }
 }
 function capability(p: Workspace['proposals'][number]): Wire.Capability {
-  return { id: p.id, productId: p.productId, seq: p.seq, statement: p.statement, state: 'editing', issues: [] }
+  return {
+    id: p.id,
+    productId: p.productId,
+    seq: p.seq,
+    statement: p.statement,
+    state: 'editing',
+    issues: [],
+  }
 }
 function policy(db: Workspace) {
   return { seq: db.policyVersion, presetEnabled: db.presetEnabled }
@@ -78,7 +81,8 @@ function canReplay(db: Workspace, a: Person, op: string, scope: string, result: 
       !!batch &&
       (packageView(db, batch.draft).owner === a.id ||
         review?.delegate === a.id ||
-        (op === 'resolveIssue' && review?.conflicts?.some((x) => x.id === scope && x.recipient === a.id) === true))
+        (op === 'resolveIssue' &&
+          review?.conflicts?.some((x) => x.id === scope && x.recipient === a.id) === true))
     )
   }
   if (op === 'stageFile')
@@ -93,6 +97,21 @@ function canReplay(db: Workspace, a: Person, op: string, scope: string, result: 
             (op === 'advise' ? (result as Wire.Job).requestId : scope)) &&
         taskView(db, x.project, a).connection.read,
     )
+  if (op === 'compare') return findings(db, a).some((i) => i.projectId + '~' + i.receipt === scope)
+  if (['confirmShare', 'claim', 'appendSource', 'adopt', 'returnCandidate', 'checkInclusion'].includes(op)) {
+    const c = db.ops.candidates.find((x) => x.id === scope)
+    return !!c && canManageCandidate(db, a, c) && !['需重比', '来源失效'].includes(c.state)
+  }
+  if (op === 'confirmCapability')
+    return db.products.some(
+      (p) => p.id === (result as { productId: string }).productId && p.ownerRef === a.id,
+    )
+  // Standard commands are scoped to standard-{index}-{edition}; replay follows the edition's current readers.
+  const standard = ['editStandard', 'confirmStandard'].includes(op) && /^standard-\d+-(.+)$/.exec(scope)?.[1]
+  if (standard) return canReadEdition(db, a, need(db.editions.find((e) => e.id === standard)))
+  if (op === 'listPublic' || op === 'support') return replayAllowed(db, a, op, scope)
+  const draft = db.editions.find((e) => e.id === scope)
+  if (draft) return canReadEdition(db, a, draft)
   if (op === 'editCapability')
     return (
       work(db, a).proposals.some((x) => x.id === scope) &&
@@ -152,6 +171,11 @@ export function handle(db: Workspace, call: Call) {
   }
   if (op === 'readIntake' && a.writer && db.origins.some((x) => x.id === params.intakeId)) {
     const row = need(db.origins.find((x) => x.id === params.intakeId))
+    check(
+      db.products.some((p) => p.id === row.productId && p.ownerRef === a.id),
+      '需要维护权限',
+      'ACCESS_DENIED',
+    )
     return { ...row, contentRef: row.id, state: 'admitted', decisionRefs: [] }
   }
   if (op === 'readIntake') return intake(need(work(db, a).notes.find((n) => n.id === params.intakeId)))
@@ -168,7 +192,7 @@ export function handle(db: Workspace, call: Call) {
     const rows: Wire.Row[] = !a.writer
       ? []
       : op === 'products'
-        ? db.products.map((p) => ({
+        ? visibleProducts(db, a).map((p) => ({
             id: p.id,
             label: p.name,
             state: p.releases.length ? 'published' : 'editing',
@@ -194,13 +218,14 @@ export function handle(db: Workspace, call: Call) {
   )
     check(
       a.writer ||
-        (a.admin && ['agent', 'defaultModel', 'usage', 'addModel', 'saveAgent', 'setDefaultModel'].includes(op)),
+        (a.admin &&
+          ['agent', 'defaultModel', 'usage', 'addModel', 'saveAgent', 'setDefaultModel'].includes(op)),
       '没有访问权限',
       'ACCESS_DENIED',
     )
   switch (op) {
     case 'product':
-      return need(db.products.find((x) => x.id === params.productId))
+      return need(visibleProduct(db, a, need(db.products.find((x) => x.id === params.productId))))
     case 'project': {
       const p = need(db.projects.list.find((x) => x.id === params.projectId))
       return projectInfo(db, p)
@@ -209,7 +234,27 @@ export function handle(db: Workspace, call: Call) {
       return capability(need(work(db, a).proposals.find((p) => p.id === params.draftId)))
     case 'edition':
       check(!params.contextRef)
-      return need(db.editions.find((e) => e.id === params.draftId))
+      const e = need(db.editions.find((x) => x.id === params.draftId))
+      if (canReadEdition(db, a, e)) return e
+      // A single-issue recipient or a sample helper gets identity fields only, never the package contents.
+      const r = db.reviews[e.id]
+      const batch = db.batches.find((b) => b.id === r?.batchId)
+      const issue = !batch?.revoked && r?.conflicts?.some((x) => x.recipient === a.id)
+      const sample = !batch && r?.delegate === a.id
+      check(e.state === 'editing' && a.writer && (issue || sample), '没有访问权限', 'ACCESS_DENIED')
+      return {
+        id: e.id,
+        productId: e.productId,
+        seq: e.seq,
+        manifestRef: e.manifestRef,
+        state: e.state,
+        version: e.version,
+        capabilities: [],
+        standards: [],
+        pins: [],
+        code: [],
+        edges: [],
+      }
     case 'release':
       return need(db.releases.find((r) => r.releaseId === params.releaseId))
     case 'manifest': {
@@ -225,8 +270,12 @@ export function handle(db: Workspace, call: Call) {
         ),
       )
     }
-    case 'readPreview':
-      return need(db.previews.find((p) => p.previewId === params.previewId))
+    case 'readPreview': {
+      const preview = need(db.previews.find((p) => p.previewId === params.previewId))
+      const e = need(db.editions.find((x) => x.id === preview.draftId && canReadEdition(db, a, x)))
+      check(currentPreview(db, e) === preview, '请重新预览', 'PREVIEW_STALE')
+      return preview
+    }
   }
   if (['conflictDetail', 'inspectImpact'].includes(op)) return scopeRead(db, a, call)
   if (
@@ -244,13 +293,19 @@ export function handle(db: Workspace, call: Call) {
     ].includes(op)
   )
     return improvementRead(db, a, call)
-  if (['qualification', 'assessment', 'maturity', 'metrics', 'trace'].includes(op)) return reportRead(db, a, call)
+  if (['qualification', 'assessment', 'maturity', 'metrics', 'trace'].includes(op))
+    return reportRead(db, a, call)
   if (['agent', 'defaultModel', 'usage', 'job', 'run', 'snapshot'].includes(op))
     return conversationRead(db, a, call)
-  if (['viewCode', 'syncStatus', 'previewDetail', 'standard'].includes(op)) return readComposition(db, a, call)
+  if (['viewCode', 'syncStatus', 'previewDetail', 'standard'].includes(op))
+    return readComposition(db, a, call)
   if (['resolveTask', 'listLinks', 'taskLink', 'loadStatus', 'advice', 'readScope'].includes(op))
     return linkRead(db, a, call)
-  if (['assets', 'searchAssets', 'asset', 'assetDraft', 'revision', 'readOriginal', 'lookupExternal'].includes(op))
+  if (
+    ['assets', 'searchAssets', 'asset', 'assetDraft', 'revision', 'readOriginal', 'lookupExternal'].includes(
+      op,
+    )
+  )
     return assetRead(db, a, call)
   if (['readFile', 'fileContent', 'importStatus', 'importResult', 'issue'].includes(op))
     return importRead(db, a, call)
@@ -291,48 +346,20 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
   switch (op) {
     case 'startIntake': {
       const form = body as Wire.IntakeStart
-      const statement = form.kind === 'note' ? form.statement : form.scope
+      check(form.kind === 'note', '请在产品管理中新建产品')
+      const statement = form.statement
       const contentRef = registerReference(db, a, { kind: 'content', subject: 'new', text: statement }).ref
       execute({ statement, contentRef })
       const n = need(db.notes[0])
-      if (form.kind === 'product') n.name = form.name
       return intake(n)
     }
-    case 'editIntake':
-    case 'actIntake': {
+    case 'actIntake':
+      throw Object.assign(new Error('请在产品管理中新建产品'), { code: 'INVALID_INPUT' })
+    case 'editIntake': {
       const n = need(work(db, a).notes.find((n) => n.id === params.intakeId))
       version(call, n.seq)
-      const id = n.id
-      if (op === 'editIntake') {
-        const { contentRef } = body as Wire.IntakeEdit
-        execute({ id, statement: ref('content', id, contentRef), contentRef })
-      } else {
-        const form = body as Wire.IntakeAction
-        const action = form.action
-        switch (form.action) {
-          case 'claim':
-            execute({ id, action, department: ref('department', id, form.departmentRef) })
-            break
-          case 'submit':
-            execute({
-              id,
-              action,
-              mode: form.mode,
-              name: ref('name', id, form.responsibilityRef),
-              basis: ref('basis', id, form.overlapReviewRef),
-            })
-            break
-          case 'return':
-            execute({ id, action, basis: form.reason })
-            break
-          case 'admit':
-            execute({ id, action, basis: ref('basis', id, form.approvalRef) })
-            break
-          case 'redirect':
-            execute({ id, action, basis: ref('basis', id, form.confirmationRef), productId: form.productId })
-            break
-        }
-      }
+      const { contentRef } = body as Wire.IntakeEdit
+      execute({ id: n.id, statement: ref('content', n.id, contentRef), contentRef })
       return intake(n)
     }
     case 'createAccount': {
@@ -406,7 +433,11 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
         return capability(need(db.proposals.at(-1)))
       }
       const input = body as Wire.EditionInput
-      execute({ productId, version: input.version, parent: input.kind === 'inherit' ? input.parentRelease : '' })
+      execute({
+        productId,
+        version: input.version,
+        parent: input.kind === 'inherit' ? input.parentRelease : '',
+      })
       return need(db.editions.at(-1))
     }
     case 'editCapability':
@@ -423,7 +454,8 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
     }
     case 'preview':
     case 'publish': {
-      const { edition: e, blockers } = packageView(db, need(params.draftId))
+      const { edition: e, blockers, owner } = packageView(db, need(params.draftId))
+      check(owner === a.id, '仅产品负责人可发布', 'ACCESS_DENIED')
       version(call, e.seq)
       const f = body as Wire.ReleaseInput
       check(e.manifestRef === f.manifestRef, '清单不符', 'BASIS_CHANGED')
@@ -443,13 +475,13 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
         return preview
       }
       const pre = db.previews.find((p) => p.previewId === f.previewId && p.draftId === e.id)
-      check(
-        pre && pre.seq === e.seq && pre.manifestRef === e.manifestRef && Date.parse(pre.expiresAt) > Date.now(),
-        '预览已过期',
-        'PREVIEW_STALE',
-      )
+      check(pre && currentPreview(db, e) === pre, '预览已过期', 'PREVIEW_STALE')
       check(pre.eligible && !blockers.length, '缺少发布依据', 'RELEASE_BLOCKED')
-      execute({ id: e.id, preview: String(db.seq), approval: ref('basis', e.id, f.approvalRef) })
+      execute({
+        id: e.id,
+        preview: String(db.reviews[e.id]?.preview),
+        approval: ref('basis', e.id, f.approvalRef),
+      })
       return need(db.releases.find((r) => r.draftId === e.id))
     }
     case 'support': {

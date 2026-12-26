@@ -1,4 +1,4 @@
-import { independent } from './work.ts'
+import { visibleAsset } from './operations.ts'
 import { detail } from './assetHttp.ts'
 import { randomUUID as uid } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -6,15 +6,34 @@ import type * as W from '../src/shared/wire.ts'
 import type { Fields, Person } from '../src/work/types.ts'
 import { topics } from '../src/product/model.ts'
 import { standardTopics, standardDraft } from '../src/product/topics.ts'
-import { check, need, type Workspace } from './work.ts'
-import { packageView, reviewEdition } from './edition.ts'
+import { canReadEdition, check, need, type Workspace } from './work.ts'
+import {
+  currentPreview,
+  checkConfirmation,
+  editableEdition,
+  packageView,
+  referenceable,
+  reviewEdition,
+} from './edition.ts'
 import { scope, useOf } from './catalog.ts'
 import type { Call } from './protocol.ts'
 import { resolveReference } from './references.ts'
 
 export type Sync = W.SyncStatus & { draft: string; repositoryRef: string; requestId: string }
+function evidenceFields(raw: string): Fields {
+  const fields = JSON.parse(raw)
+  check(
+    fields &&
+      typeof fields === 'object' &&
+      !Array.isArray(fields) &&
+      Object.values(fields).every((v) => typeof v === 'string'),
+    '请核对本次提交的依据',
+  )
+  return fields
+}
 function standardView(db: Workspace, a: Person, draft: string) {
   const e = need(db.editions.find((x) => topics.some((_, i) => standardDraft(x.id, i) === draft)))
+  check(canReadEdition(db, a, e), '需要资料授权', 'ACCESS_DENIED')
   const i = topics.findIndex((_, i) => standardDraft(e.id, i) === draft)
   const view = packageView(db, e.id)
   const r = view.review
@@ -51,7 +70,12 @@ export function readComposition(db: Workspace, a: Person, call: Call) {
   const { params, op } = call
   if (op === 'standard') return standardView(db, a, need(params.draftId)).row
   if (op === 'syncStatus') {
-    const { id, state, commitRef, checkedAt } = need(db.syncs.find((x) => x.id === params.syncId))
+    const { id, state, commitRef, checkedAt, draft } = need(db.syncs.find((x) => x.id === params.syncId))
+    check(
+      canReadEdition(db, a, need(db.editions.find((x) => x.id === draft))),
+      '需要版本授权',
+      'ACCESS_DENIED',
+    )
     return { id, state, commitRef, checkedAt }
   }
   if (op === 'viewCode') {
@@ -73,11 +97,9 @@ export function readComposition(db: Workspace, a: Person, call: Call) {
     }
   }
   const preview = need(db.previews.find((x) => x.previewId === params.previewId))
-  const e = need(
-    db.editions.find(
-      (x) => x.id === preview.draftId && x.seq === preview.seq && x.manifestRef === preview.manifestRef,
-    ),
-  )
+  const e = need(db.editions.find((x) => x.id === preview.draftId))
+  check(canReadEdition(db, a, e), '需要版本授权', 'ACCESS_DENIED')
+  check(currentPreview(db, e) === preview, '预览已过期，请重新预览', 'PREVIEW_STALE')
   return {
     preview,
     snapshot: e,
@@ -93,14 +115,17 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
   if (op === 'draftStandard') {
     const f = body as W.StandardInput
     const id = need(f.targetDraft)
+    editableEdition(db, a, id, op)
     const v = packageView(db, id)
     const p = need(
-      db.products.find((p) => p.id === params.productId && p.id === v.edition.productId && p.ownerRef === a.id),
+      db.products.find(
+        (p) => p.id === params.productId && p.id === v.edition.productId && p.ownerRef === a.id,
+      ),
     )
     version(p.seq)
     check(v.edition.seq === f.targetSeq, '有更新', 'VERSION_CHANGED')
     check(
-      v.edition.state === 'editing' &&
+      f.text.trim() &&
         !v.review.batchId &&
         !v.review.sources.length &&
         !v.review.clauses.length &&
@@ -123,9 +148,9 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
   if (op === 'editStandard' || op === 'confirmStandard') {
     const draftId = need(params.draftId)
     const { view, clause, i, row } = standardView(db, a, draftId)
-    const { review: r, edition: e, owner } = view
+    const { review: r, edition: e } = view
+    editableEdition(db, a, e.id, op)
     version(row.seq)
-    check(e.state === 'editing')
     if (op === 'editStandard') {
       const f = body as W.StandardInput
       check(
@@ -138,10 +163,12 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
       const external = source.sourceId !== draftId
       let basis: string
       if (external) {
-        const asset = need(db.assets.find((x) => x.id === source.sourceId))
+        const asset = referenceable(db, a, e, source.sourceId, source.revision)
         const original = need(asset.revisions.find((x) => x.revision === source.revision && !x.blocked))
         check(
-          !r.membership && f.text === original.body && source.locationRef === detail(asset, original).files[0]?.id,
+          !r.membership &&
+            f.text === original.body &&
+            source.locationRef === detail(asset, original).files[0]?.id,
           '固定原件不一致',
           'BASIS_CHANGED',
         )
@@ -151,8 +178,9 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
         basis = ref('standard-source', draftId, source.locationRef)
       }
       reviewEdition(db, a, op, { id: e.id, index: String(i), text: f.text, basis })
-      clause.reference = external ? source : undefined
-      clause.seq = row.seq + 1
+      const changed = need(db.reviews[e.id]?.clauses[i])
+      changed.reference = external ? source : undefined
+      changed.seq = row.seq + 1
       return standardView(db, a, draftId).row
     }
     const f = body as W.ConfirmStandard
@@ -163,30 +191,20 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
           : clause.reference?.sourceId === f.assetId &&
             clause.reference.revision === f.revision &&
             clause.reference.locationRef === f.locatorRef),
-      '核准内容已变化',
+      '确认内容已变化',
       'VERSION_CHANGED',
     )
-    for (const x of r.clauses)
-      if (x.reference) {
-        const asset = need(db.assets.find((item) => item.id === x.reference?.sourceId))
-        check(
-          independent(db, a.id, asset.owner) &&
-            asset.revisions.some((v) => v.revision === x.reference?.revision && !v.blocked && v.body === x.text),
-          '原件失效或不能自验',
-          'ACCESS_DENIED',
-        )
-      }
-    const decision = JSON.parse(ref('standard-approval', e.id, f.decisionRef)) as Fields
+    const decision = evidenceFields(ref('standard-approval', e.id, f.decisionRef))
+    checkConfirmation(db, e, r, decision)
+    const confirmed = r.clauses.filter((x) => x.approved).length
     check(
-      independent(db, a.id, owner, r.author, r.resolvedBy, ...(r.conflicts ?? []).map((k) => k.actor)) &&
-        r.decision &&
-        r.clauses.length === 6 &&
-        r.clauses.every((x) => x.text.trim() && !x.needsReview) &&
-        decision.basis &&
-        decision.typeBasis,
+      Number(decision.seq) + confirmed - Number(decision.confirmedCount) === e.seq,
+      '工作稿有变更',
+      'VERSION_CHANGED',
     )
     check(r.clauses.map((x) => x.revision).join('~') === decision.revisions, '修订有变更', 'VERSION_CHANGED')
-    if (r.clauses.every((x) => x === clause || x.approved)) reviewEdition(db, a, op, { ...decision, id: e.id })
+    if (r.clauses.every((x) => x === clause || x.approved))
+      reviewEdition(db, a, op, { ...decision, id: e.id })
     else {
       clause.approved = true
       e.seq++
@@ -194,13 +212,19 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
       db.reviews[e.id] = r
     }
     clause.seq = row.seq + 1
-    return { draftId, productId: e.productId, standardId: row.standardId, revision: row.revision, seq: clause.seq }
+    return {
+      draftId,
+      productId: e.productId,
+      standardId: row.standardId,
+      revision: row.revision,
+      seq: clause.seq,
+    }
   }
   if (op === 'syncCode') {
     const f = body as W.GitSync
     const { id, seq } = JSON.parse(ref('sync-scope', f.repositoryRef, f.scopeRef))
     const module = ref('repository', 'module', f.repositoryRef)
-    const { edition: e } = packageView(db, id)
+    const e = editableEdition(db, a, id, op)
     check(e.seq === seq, '有更新', 'VERSION_CHANGED')
     reviewEdition(db, a, op, { id, module, commit: f.commitRef })
     need(e.code.at(-1)).repositoryRef = f.repositoryRef
@@ -218,7 +242,7 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
     return { requestId, syncId, family: 'sync', state: 'accepted', traceId }
   }
   const id = need(params.draftId)
-  const { edition: e } = packageView(db, id)
+  const e = editableEdition(db, a, id, op)
   version(e.seq)
   if (op === 'editEdition') {
     const f = body as W.EditionChange
@@ -234,7 +258,7 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
     reviewEdition(db, a, op, { id, cap })
   } else if (op === 'pin') {
     const f = body as W.PinChange
-    const asset = need(db.assets.find((x) => x.id === f.assetId))
+    const asset = need(visibleAsset(db, a, need(db.assets.find((x) => x.id === f.assetId))))
     if (f.action === 'remove') {
       check(ref('remove', id, f.confirmationRef) === asset.id)
       reviewEdition(db, a, op, { id, asset: asset.id, revision: asset.revision })
@@ -262,9 +286,9 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
     check(op === 'submitAssertion')
     const f = body as W.AssertionInput
     const u = need(e.pins.flatMap((x) => x.uses).find((u) => u.useId === f.useId))
-    const actual = JSON.parse(ref('actual', id, f.actualProofRef))
+    const actual = evidenceFields(ref('actual', id, f.actualProofRef))
     const cap = ref('scenario', id, f.scenarioRef)
-    check(cap === u.capabilityId && typeof actual.observed === 'string' && typeof actual.reason === 'string')
+    check(cap === u.capabilityId && actual.observed && actual.result && typeof actual.reason === 'string')
     reviewEdition(db, a, op, {
       id,
       cap,

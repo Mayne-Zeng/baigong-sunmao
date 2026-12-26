@@ -63,7 +63,7 @@ test('个人账号按契约登录，失败时不合榫，管理员不隐式取�
   expect(ctx.actor).not.toHaveProperty('digest')
   expect(ctx).not.toHaveProperty('samples')
   expect((await page.request.get('/api/v1/products/p-1')).status()).toBe(403)
-  await expect(page.getByRole('link', { name: '产品', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '产品管理', exact: true })).toHaveCount(0)
 })
 for (const actor of ['product', 'project', 'member'] as const) {
   test(actor + ' 以个人账号登录并回读独立身份，减少动效时跳过合榫', async ({ page }) => {

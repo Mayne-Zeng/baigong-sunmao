@@ -1,3 +1,4 @@
+import { versionHint, versionPattern } from '../src/product/model.ts'
 import { initialRegistry, settingsOps, configure } from './settings.ts'
 import { canOwnProduct, roles } from '../src/work/types.ts'
 import { advance } from './conversation.ts'
@@ -11,7 +12,9 @@ import { editAsset, assistant, chat } from './studio.ts'
 import type { Job } from '../src/studio/model.ts'
 import { createHash, randomUUID as uid, scryptSync } from 'node:crypto'
 import type { Fields, Log, Note, Person, Role, Session, Work, Outcome } from '../src/work/types.ts'
-import { catalog, createProduct, emptyEdition, scope } from './catalog.ts'
+export { canReadEdition } from './productInfo.ts'
+import { saveProduct, transferProduct } from './productInfo.ts'
+import { catalog, emptyEdition, scope } from './catalog.ts'
 
 export function check(ok: unknown, message = '当前状态不允许此操作', code = 'INVALID_INPUT'): asserts ok {
   if (!ok) throw Object.assign(new Error(message), { code })
@@ -214,15 +217,10 @@ export function work(db: Workspace, a: Person): Work {
       .filter((p) => !p.deleted && (a.admin || p.id === a.id || (a.writer && p.writer && p.enabled)))
       .map(profile),
     transfers: a.writer ? db.transfers : [],
-    notes: db.notes.filter(
-      (n) =>
-        n.owner === a.id || (a.approver && a.writer && n.state === '待准入' && independent(db, a.id, n.owner)),
-    ),
+    notes: db.notes.filter((n) => n.owner === a.id),
     log: db.log.filter((l) => l.actor === a.id || a.admin),
     proposals: a.writer
-      ? db.proposals.filter(
-          (x) => !x.source || db.products.some((p) => p.id === x.productId && p.ownerRef === a.id),
-        )
+      ? db.proposals.filter((x) => db.products.some((p) => p.id === x.productId && p.ownerRef === a.id))
       : [],
   }
 }
@@ -304,63 +302,13 @@ function intake(db: Workspace, a: Person, op: string, f: Fields) {
     })
     return '已保存个人稿'
   }
-  const decision = op === 'actIntake' && ['return', 'admit'].includes(f.action ?? '')
-  const n = need(
-    db.notes.find(
-      (x) => x.id === f.id && (decision ? a.approver && independent(db, a.id, x.owner) : x.owner === a.id),
-    ),
-  )
+  check(op === 'editIntake', '个人稿仅用于记录想法，请在产品管理中新建产品')
+  const n = need(db.notes.find((x) => x.id === f.id && x.owner === a.id))
+  check(n.state === '个人稿' && f.statement?.trim(), '请填写想法')
   n.seq++
-  if (op === 'editIntake') {
-    n.contentRef = f.contentRef ?? uid()
-    check(['个人稿', '已认领', '已退回'].includes(n.state) && f.statement)
-    n.statement = f.statement
-    return '已更新原话'
-  }
-  check(a.writer && op === 'actIntake', '没有认领权限', 'ACCESS_DENIED')
-  switch (f.action) {
-    case 'claim':
-      check(n.state === '个人稿' && f.department)
-      n.department = f.department
-      n.state = '已认领'
-      break
-    case 'submit':
-      check(['已认领', '已退回'].includes(n.state) && f.name && f.basis, '请填写产品名和重叠核对依据')
-      check(!db.products.some((p) => p.name === f.name), '已有同名产品，请核实后转投', 'OVERLAP')
-      check(f.mode === 'whole' || f.mode === 'core' || f.mode === 'interface', '请指定分型')
-      n.mode = f.mode
-      n.name = f.name
-      n.state = '待准入'
-      break
-    case 'return':
-      check(n.state === '待准入' && f.basis)
-      n.state = '已退回'
-      break
-    case 'redirect':
-      check(['已认领', '已退回'].includes(n.state) && f.basis && db.products.some((p) => p.id === f.productId))
-      n.productId = f.productId
-      n.state = '已转投'
-      break
-    case 'admit': {
-      check(n.state === '待准入' && f.basis && !db.products.some((p) => p.name === n.name))
-      check(
-        db.people.some((x) => x.id === n.owner && !x.deleted && canOwnProduct(x, db.presetEnabled)),
-        '拟任负责人暂时无法维护产品，请核实账号及协作权限或退回申请。',
-      )
-      const p = createProduct(uid(), n.name, n.owner)
-      p.mode = need(n.mode)
-      db.products.push(p)
-      db.summaries.push({ id: p.id, scope: n.statement })
-      n.productId = p.id
-      n.state = '已准入'
-      break
-    }
-    default:
-      check(false)
-  }
-  n.decisionRefs.push(uid())
-  n.history.push([n.state, n.department, f.basis].filter(Boolean).join(' · '))
-  return n.state
+  n.contentRef = f.contentRef ?? uid()
+  n.statement = need(f.statement)
+  return '已更新原话'
 }
 export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
   const p = need(db.products.find((p) => p.id === f.productId && p.ownerRef === a.id))
@@ -373,7 +321,8 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
         f.basis &&
           !e.pins.some((pin) =>
             db.assets.some(
-              (x) => x.id === pin.assetId && x.revisions.some((v) => v.revision === pin.revision && v.blocked),
+              (x) =>
+                x.id === pin.assetId && x.revisions.some((v) => v.revision === pin.revision && v.blocked),
             ),
           ),
         '需维护依据，停供修订不可恢复',
@@ -390,7 +339,7 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
       )
       check(f.basis, '请填写交接依据')
       db.transfers.unshift([p.name, a.id + ' → ' + owner.id, f.basis].join(' · '))
-      p.ownerRef = owner.id
+      transferProduct(db, p, owner.id)
       return '已移交维护责任'
     }
     case 'startCapability':
@@ -416,6 +365,7 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
       return '已确认能力'
     }
     case 'createEdition': {
+      check(versionPattern.test(f.version ?? ''), versionHint)
       check(
         f.version && !db.editions.some((e) => e.productId === p.id && e.version === f.version),
         '版本已存在',
@@ -432,6 +382,7 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
           capabilities: base.capabilities,
           pins: base.pins,
           code: base.code,
+          edges: base.edges,
           standards: base.standards,
           parentRelease: parent.releaseId,
         })
@@ -450,6 +401,7 @@ export function apply(db: Workspace, a: Person, op: string, f: Fields): string {
   if (op === 'saveAgent') return chat(db, a, op, f)
   if (['startIntake', 'editIntake', 'actIntake'].includes(op)) return intake(db, a, op, f)
   check(a.writer, '没有访问权限', 'ACCESS_DENIED')
+  if (op === 'createProduct' || op === 'editProduct') return saveProduct(db, a, f, op === 'createProduct')
   if (
     [
       'registerAsset',
@@ -538,6 +490,16 @@ export function apply(db: Workspace, a: Person, op: string, f: Fields): string {
 export function audit(db: Workspace, op: string, key: string, result: string, target?: string) {
   db.log.unshift({ target, key, actor: db.actorId, op, result, when: new Date().toISOString() })
 }
+// A replayed local command must still be allowed for its target after a handover.
+export function replayAllowed(db: Workspace, a: Person, op: string, target: string) {
+  if (['createProduct', 'editProduct', 'listPublic'].includes(op))
+    return db.products.some((p) => p.id === target && p.ownerRef === a.id)
+  if (op === 'support')
+    return db.releases.some(
+      (r) => r.releaseId === target && db.products.some((p) => p.id === r.productId && p.ownerRef === a.id),
+    )
+  return true
+}
 export function execute(db: Workspace, a: Person, op: string, f: Fields, key: string, seq: number) {
   check((key || sensitive(op)) && op && Object.values(f).every((v) => typeof v === 'string'))
   const target = resource(op, f)
@@ -557,6 +519,7 @@ export function execute(db: Workspace, a: Person, op: string, f: Fields, key: st
       '访问已受限',
       'ACCESS_DENIED',
     )
+    check(replayAllowed(db, a, op, target), '产品已移交', 'ACCESS_DENIED')
     check(prev.fingerprint === fingerprint, '命令键与原文不符', 'KEY_CONFLICT')
     return prev.outcome
   }

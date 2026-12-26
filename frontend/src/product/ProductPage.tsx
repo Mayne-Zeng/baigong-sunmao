@@ -2,21 +2,28 @@ import { Select } from '@/components/ui/select'
 import { useWork } from '@/work/Session'
 import { useView, useVersions } from '@/shared/HistoryView'
 import { ProductActions } from './Actions'
+import { EditProduct } from './ProductInfo'
+import { canOwnProduct } from '@/work/types'
 import { lazy, Suspense } from 'react'
 import { useTools } from '@/shared/Workspace'
 const QuestionPanel = lazy(() => import('./QuestionPanel'))
 import { ProductIcon } from '@/shared/Workspace'
-import { modeNames, useNavigation } from '@/shared/navigation'
-import { ProductEditor } from '@/work/Forms'
-import { useState, useEffect } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { destination, modeNames, useNavigation } from '@/shared/navigation'
+import { FirstEdition, ProductManagement } from '@/work/Forms'
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useManifest } from './useManifest'
-import { Link2 } from 'lucide-react'
+import { ClipboardCheck, Link2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useRead } from '@/shared/api'
 import { State } from '@/shared/ui'
+import { draftSnapshot } from './views'
 import { type Directory, type Product } from './model'
 import { Overview, tabs, type Tab } from './Overview'
+import type { Props } from './views'
+import { DelegatedIssues } from './Draft'
+import { EditionPanels } from './DraftEdits'
+import type { PackageView } from '@/studio/model'
 
 function CopyLink() {
   const [status, set] = useState('')
@@ -60,35 +67,81 @@ function Versions({ p, id }: { p: Product; id: string }) {
     }
   }
   return (
-    <>
-      <Select className="pill" aria-label="选择版本" value={id} onValueChange={(next) => choose(next)}>
-        <optgroup label="已发布">
-          {p.releases.map((r) => (
-            <option key={r.id} value={r.id} data-detail={r.state === 'current' ? '当前发布' : '历史发布'}>
-              {r.label}
+    <Select className="pill" aria-label="选择版本" value={id} onValueChange={(next) => choose(next)}>
+      <optgroup label="已发布">
+        {p.releases.map((r) => (
+          <option key={r.id} value={r.id} data-detail={r.state === 'current' ? '当前发布' : '历史发布'}>
+            {r.label}
+          </option>
+        ))}
+      </optgroup>
+      {!!p.drafts.length && (
+        <optgroup label="工作稿">
+          {p.drafts.map((d) => (
+            <option key={d.id} value={'draft:' + d.id}>
+              {d.label} · 工作稿
             </option>
           ))}
         </optgroup>
-        {!!p.drafts.length && (
-          <optgroup label="工作稿">
-            {p.drafts.map((d) => (
-              <option key={d.id} value={'draft:' + d.id}>
-                {d.label} · 草稿
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </Select>
-    </>
+      )}
+    </Select>
   )
 }
-export function ProductPage({ productId, releaseId }: { productId: string; releaseId?: string }) {
+// A working draft is the same product page in draft state: same header, version picker and tabs.
+export function DraftPage({ id }: { id: string }) {
+  const query = useRead<PackageView>('packages/' + id)
+  const nav = useNavigate()
+  const view = query.data
+  const published = view?.published
+  useEffect(() => {
+    // Once published, the fixed release replaces the draft as the canonical address.
+    if (published)
+      void nav({
+        to: '/products/$productId/releases/$releaseId',
+        params: { productId: view.edition.productId, releaseId: published },
+        replace: true,
+      })
+  }, [published, nav, view])
+  if (query.isError || !view || view.edition.id !== id)
+    return <State error={query.error} retry={() => void query.refetch()} />
+  if (published) return <State>已发布，正在打开固定清单…</State>
+  // Issue recipients and sample-path helpers see only what was referred to them; the product stays hidden.
+  if (view.delegatedIssues) return <DelegatedIssues view={view} />
+  return <ProductPage key={id} productId={view.edition.productId} draft={view} />
+}
+// Keep a legacy product URL usable without creating an edition just by visiting.
+function OpenCurrent({ product }: { product: import('@/shared/navigation').ProductSummary }) {
+  const navigate = useNavigate()
+  const started = useRef(false)
+  useEffect(() => {
+    const target = destination(product)
+    if (started.current || target.to === '/products/$productId') return
+    started.current = true
+    void navigate({ ...target, replace: true })
+  }, [navigate, product])
+  return <State>正在打开产品详情…</State>
+}
+export function ProductPage({
+  productId,
+  releaseId,
+  draft,
+}: {
+  productId: string
+  releaseId?: string
+  draft?: PackageView
+}) {
   const { asking } = useTools()
   const { remember } = useVersions()
   const product = useRead<Product>('products/' + productId)
   const dir = useRead<Directory>('directory')
-  const { suspended } = useWork()
-  const [tab, go] = useView<Tab>('tab', '产品首页')
+  const { suspended, a, s } = useWork()
+  const [tab, setTab] = useView<Tab>('tab', '产品首页')
+  const editButton = useRef<HTMLButtonElement>(null)
+  const navBar = useRef<HTMLDivElement>(null)
+  function go(t: Tab) {
+    setTab(t)
+    if ((navBar.current?.getBoundingClientRect().top ?? 0) < 60) window.scrollTo({ top: 0 })
+  }
   const [table, setTable] = useView<import('./views').Props['table']>('asset-table', {
     page: 0,
     all: false,
@@ -101,18 +154,29 @@ export function ProductPage({ productId, releaseId }: { productId: string; relea
   const [kind, setKind] = useView('kind', '')
   const [cap, selectCap] = useView('cap', '')
   const p = product.data
-  const selected = !!p && p.id === productId && p.releases.some((r) => r.id === releaseId)
+  const selected = !draft && !!p && p.id === productId && p.releases.some((r) => r.id === releaseId)
   const edition = useManifest(selected ? p : undefined, releaseId)
   useEffect(() => {
     if (releaseId && selected && edition.data && !edition.error && !dir.error && !product.error && !suspended)
       remember(productId, releaseId)
-  }, [releaseId, productId, selected, edition.data, edition.error, dir.error, product.error, suspended, remember])
+  }, [
+    releaseId,
+    productId,
+    selected,
+    edition.data,
+    edition.error,
+    dir.error,
+    product.error,
+    suspended,
+    remember,
+  ])
   if (
     product.isError ||
     dir.isError ||
     (p?.id !== productId && p) ||
     (releaseId && p && !selected) ||
-    edition.isError
+    edition.isError ||
+    (!!draft && draft.edition.productId !== productId)
   )
     return (
       <>
@@ -121,11 +185,14 @@ export function ProductPage({ productId, releaseId }: { productId: string; relea
           <dt>产品标识</dt>
           <dd>{productId}</dd>
           <dt>发布标识</dt>
-          <dd>{releaseId ?? '—'}</dd>
+          <dd>{releaseId ?? (draft ? draft.edition.version + ' 工作稿' : '—')}</dd>
         </dl>
         <State
           error={
-            product.error ?? dir.error ?? edition.error ?? new Error('无法访问指定内容，请核对地址或访问权限。')
+            product.error ??
+            dir.error ??
+            edition.error ??
+            new Error('无法访问指定内容，请核对地址或访问权限。')
           }
           retry={() => {
             if (product.isError || !selected) void product.refetch()
@@ -136,6 +203,50 @@ export function ProductPage({ productId, releaseId }: { productId: string; relea
       </>
     )
   if (!p || !dir.data) return <State />
+  const current = draft ? draftSnapshot(draft) : edition.data
+  const redirect =
+    !draft &&
+    !releaseId &&
+    p?.id === productId &&
+    (p.releases.some((r) => r.state === 'current') || !!p.drafts.length)
+  const historical = !!releaseId && p.releases.find((r) => r.id === releaseId)?.state !== 'current'
+  const release = nav.error ? undefined : summary?.releases.find((r) => r.id === releaseId)
+  const info = historical ? release?.info : nav.error ? undefined : summary
+  const identity = historical ? { ...p, name: info?.name ?? '历史发布', mode: info?.mode ?? p.mode } : p
+  const owner = p.ownerRef === a.id && canOwnProduct(a, s.presetEnabled)
+  const stale = !!nav.error || !summary || summary.seq !== p.seq
+  const reload = () => {
+    void nav.refetch()
+    void product.refetch()
+  }
+  const view: Props | null = current
+    ? {
+        draft,
+        canEdit: owner && !suspended,
+        editInfo: () => editButton.current?.click(),
+        publicAssets: draft ? draft.publicAssets : release?.publicAssets,
+        product: identity,
+        edition: current,
+        dir: dir.data,
+        tab,
+        go,
+        filter,
+        setFilter,
+        cap,
+        selectCap,
+        kind,
+        setKind,
+        scope,
+        setScope,
+        table,
+        setTable,
+      }
+    : null
+  if (redirect) {
+    if (nav.isError) return <State error={nav.error} retry={reload} />
+    if (!summary) return <State />
+    return <OpenCurrent product={summary} />
+  }
   return (
     <>
       <div className={'product-head ' + (tab === '产品首页' ? '' : 'short')}>
@@ -143,35 +254,76 @@ export function ProductPage({ productId, releaseId }: { productId: string; relea
         <div className="headline">
           <div className="actions">
             <h1>
-              <Link title="维护产品" to="/products/$productId" params={{ productId }}>
-                {p.name}
-              </Link>
+              {releaseId || draft ? (
+                <button
+                  type="button"
+                  className="product-title"
+                  title="返回本版首页"
+                  onClick={() => go('产品首页')}
+                >
+                  {identity.name}
+                </button>
+              ) : (
+                p.name
+              )}
             </h1>
-            <span className="chip">{modeNames[p.mode]}</span>
-            {releaseId && <Versions p={p} id={releaseId} />}
+            {(!historical || info) && <span className="chip">{modeNames[identity.mode]}</span>}
+            {(releaseId || draft) && <Versions p={p} id={draft ? 'draft:' + draft.edition.id : releaseId!} />}
+            {historical && <small>历史发布 · 只读</small>}
           </div>
-          {tab === '产品首页' && <p>{dir.data.summaries.find((x) => x.id === p.id)?.scope}</p>}
+          {tab === '产品首页' && info?.scope && <p className="product-info-scope">{info.scope}</p>}
           <div className="facts">
-            {summary?.department && <span>归属部门　{summary.department}</span>}
-            <span>{summary?.owner ?? p.ownerRef ?? '负责人待核'}</span>
-            {summary?.team && <span>维护团队　{summary.team}</span>}
+            {info && <span>产品负责人　{info.owner || '待核实'}</span>}
+            {info?.department && <span>归属部门　{info.department}</span>}
+            {info?.team && <span>维护团队　{info.team}</span>}
+            {info?.lead && <span>产品牵头人　{info.lead}</span>}
           </div>
-        </div>
-        <div className="actions product-actions">
-          {!suspended && releaseId && edition.data && (
-            <>
-              <ProductActions key={releaseId} p={p} releaseId={releaseId} edition={edition.data} />
-              <CopyLink key={'copy' + releaseId} />
-            </>
+          {owner && !historical && (
+            <div className="actions product-info-tools">
+              {summary && summary.ownerRef === a.id && (
+                <EditProduct
+                  trigger={editButton}
+                  key={p.id}
+                  p={p}
+                  info={summary}
+                  stale={stale}
+                  retry={reload}
+                />
+              )}
+              <ProductManagement p={p} />
+            </div>
           )}
         </div>
+        <div className="actions product-actions">
+          {!suspended && current && draft ? (
+            <>
+              {owner && (
+                <Button variant="outline" onClick={() => go('整版清单')}>
+                  <ClipboardCheck size={16} />
+                  发布检查{draft.blockers.length ? ` ${draft.blockers.length}` : ''}
+                </Button>
+              )}
+              <CopyLink key={'copy' + draft.edition.id} />
+            </>
+          ) : !suspended && releaseId && current ? (
+            <>
+              <ProductActions key={releaseId} p={identity} releaseId={releaseId} edition={current} />
+              <CopyLink key={'copy' + releaseId} />
+            </>
+          ) : null}
+        </div>
       </div>
-      {asking && edition.data && (
+      {!nav.isFetching && !product.isFetching && (stale || !info) && (
+        <State error={nav.error} retry={reload}>
+          暂时无法核对产品基本信息。
+        </State>
+      )}
+      {asking && current && !draft && (
         <Suspense fallback={null}>
           <QuestionPanel
             key={releaseId}
-            p={p}
-            e={edition.data}
+            p={identity}
+            e={current}
             dir={dir.data}
             choose={(id) => {
               selectCap(id)
@@ -180,52 +332,39 @@ export function ProductPage({ productId, releaseId }: { productId: string; relea
           />
         </Suspense>
       )}
-      {!releaseId ? (
-        <div className="stack">
-          {p.releases.length ? (
-            p.releases.map((r) => (
-              <Link
-                className="pick"
-                key={r.id}
-                to="/products/$productId/releases/$releaseId"
-                params={{ productId, releaseId: r.id }}
-              >
-                {r.label}　{r.state === 'current' ? '当前发布' : '历史发布'} →
-              </Link>
-            ))
-          ) : (
-            <State>暂无发布版本</State>
-          )}
-          <ProductEditor p={p} dir={dir.data} />
-        </div>
+      {!releaseId && !draft ? (
+        owner ? (
+          <FirstEdition p={p} dir={dir.data} />
+        ) : (
+          <State>尚无可查看的版本。</State>
+        )
       ) : (
         <>
-          <div className="tabs product-tabs">
+          <div className="tabs product-tabs" ref={navBar}>
             {tabs.map((t) => (
               <button key={t} aria-pressed={t === tab} onClick={() => go(t)}>
                 {t}
                 {t === '项目实例' &&
-                  edition.data &&
                   nav.data &&
                   ' ' +
-                    nav.data.projects.filter((proj) =>
-                      proj.bindings.some((b) => b.productId === p.id && b.releaseId === releaseId),
-                    ).length}
+                    (draft
+                      ? 0
+                      : nav.data.projects.filter((proj) =>
+                          proj.bindings.some((b) => b.productId === p.id && b.releaseId === releaseId),
+                        ).length)}
               </button>
             ))}
           </div>
-          {edition.data ? (
-            <Overview
-              publicAssets={
-                nav.error ? undefined : summary?.releases.find((r) => r.id === releaseId)?.publicAssets
-              }
-              product={p}
-              edition={edition.data}
-              dir={dir.data}
-              {...{ tab, go, filter, setFilter, cap, selectCap, kind, setKind, scope, setScope, table, setTable }}
+          {!view ? (
+            <State>正在核对版本清单…</State>
+          ) : draft ? (
+            <EditionPanels
+              key={draft.edition.id + ':' + draft.owner + ':' + a.id}
+              active={tab}
+              render={(currentTab) => <Overview {...view} tab={currentTab} />}
             />
           ) : (
-            <State>正在核对版本清单…</State>
+            <Overview {...view} />
           )}
         </>
       )}

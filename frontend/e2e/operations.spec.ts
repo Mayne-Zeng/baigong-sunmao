@@ -103,7 +103,7 @@ test('逐条通知、送达和复测保留其他项目独立状态', async ({ pa
   await expect(p.getByLabel('共享稿').filter({ visible: true })).toHaveValue(/查单为空/)
   await fill(p, '共享稿', '批次退回保留流水')
   await click(p, '确认脱敏候选')
-  await click(p, '认领评审')
+  await click(p, '开始处理')
   await fill(p, '采纳理由', '测试接续')
   await fill(p, '新稿版本', 'V2.3')
   await click(p, '采纳到新稿')

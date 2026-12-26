@@ -1,4 +1,15 @@
 import type { Directory, Edition } from './model'
+import type { Review } from '../studio/model'
+
+export function standardsFor(e: Edition, review: Review): Edition['standards'] {
+  return review.clauses.map((s, i) => ({
+    standardId: 'standard-' + i,
+    revision: s.revision,
+    conditionRef: 'general',
+    scenarioRef: 'all',
+    capabilityIds: e.capabilities.map((c) => c.capabilityId),
+  }))
+}
 
 type Entry = { id: string; name: string; revision?: string; fields: Record<string, string> }
 function diff(label: string, before: Entry[], after: Entry[]) {
@@ -21,7 +32,7 @@ function diff(label: string, before: Entry[], after: Entry[]) {
 
 // Compare business references, ignoring array order and per-release evidence IDs.
 const stable = (rows: unknown[]) => JSON.stringify(rows.map((x) => JSON.stringify(x)).sort())
-function entries(e: Edition, dir: Directory) {
+function entries(e: Edition, dir: Pick<Directory, 'definitions' | 'titles' | 'assets'>) {
   const capabilities = e.capabilities.map((c) => ({
     id: c.capabilityId,
     name: dir.definitions.find((d) => d.id === c.definitionRef)?.name ?? c.capabilityId,
@@ -50,7 +61,9 @@ function entries(e: Edition, dir: Directory) {
     id: p.assetId,
     name: dir.assets.find((d) => d.id === p.assetId)?.name ?? p.assetId,
     revision: p.revision,
-    fields: { 引用范围: stable(p.uses.map((x) => [x.capabilityId, x.purpose, x.locatorRef, x.conditionRef])) },
+    fields: {
+      引用范围: stable(p.uses.map((x) => [x.capabilityId, x.purpose, x.locatorRef, x.conditionRef])),
+    },
   }))
   const repositories = [...new Set(e.code.map((c) => c.repositoryRef))].map((id) => {
     const rows = e.code.filter((c) => c.repositoryRef === id)
@@ -65,7 +78,11 @@ function entries(e: Edition, dir: Directory) {
   })
   return { capabilities, standards, assets, repositories }
 }
-export function changes(current: Edition, parent: Edition, dir: Directory) {
+export function changes(
+  current: Edition,
+  parent: Edition,
+  dir: Pick<Directory, 'definitions' | 'titles' | 'assets'>,
+) {
   const a = entries(parent, dir),
     b = entries(current, dir)
   return [

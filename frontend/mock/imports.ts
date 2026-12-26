@@ -70,7 +70,7 @@ function find(db: Workspace, a: Person, id: string, issueId?: string) {
 export function importRead(db: Workspace, a: Person, c: Call) {
   if (c.op === 'readFile' || c.op === 'fileContent') {
     check(!c.params.contextRef)
-    const file = sealedFile(db, need(c.params.fileRef)) ?? readFile(db, a, need(c.params.fileRef))
+    const file = sealedFile(db, a, need(c.params.fileRef)) ?? readFile(db, a, need(c.params.fileRef))
     if (c.op === 'readFile')
       return { contentRef: file.id, digest: file.digest, mediaType: 'application/octet-stream' }
     try {
@@ -174,6 +174,10 @@ function collect(review: Review) {
         : undefined
   delete review.preview
   delete review.standardBasis
+  for (const c of review.clauses) {
+    if (c.approved) c.seq = (c.seq ?? 1) + 1
+    c.approved = false
+  }
 }
 function incoming(db: Workspace, a: Person, draft: string, x: W.Source): Material {
   const file = readFile(db, a, x.sourceId)
@@ -260,6 +264,7 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
     check(!batch.revoked && view.edition.state === 'editing' && view.owner === a.id)
     version(c.version, batch.seq)
     batch.revoked = true
+    delete view.review.delegate
     batch.seq++
     for (const x of db.receipts)
       if (x.operationId === 'resolveIssue' && view.review.conflicts?.some((k) => k.id === x.scope)) x.result = null
@@ -355,8 +360,5 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
   return { batchId: batch.id, requestId: batch.requestId, state: 'accepted', traceId }
 }
 export function originOf(db: Workspace, productId: string) {
-  return (
-    db.notes.find((x) => x.state === '已准入' && x.productId === productId) ??
-    db.origins.find((x) => x.productId === productId)
-  )
+  return db.origins.find((x) => x.productId === productId)
 }

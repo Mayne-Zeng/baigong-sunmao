@@ -1,4 +1,5 @@
 import { randomUUID as uid } from 'node:crypto'
+import { visibleProducts } from './productInfo.ts'
 import { categories, type Kind } from '../src/product/model.ts'
 import type { Assistant, Original } from '../src/studio/model.ts'
 import type { Fields, Person } from '../src/work/types.ts'
@@ -192,15 +193,15 @@ export function chat(db: Workspace, a: Person, op: string, f: Fields) {
     if (j.state === '已受理') j.state = '运行中'
     else if (j.state === '运行中') j.state = '等待补写'
     else if (j.state === '等待补写') {
-      const scope = db.products.find((p) => p.id === j.productId)
+      const permitted = visibleProducts(db, a).filter((p) => !j.productId || p.id === j.productId)
+      const capabilities = new Set(permitted.flatMap((p) => p.capabilityIds))
       const hit = db.definitions
-        .filter((d) => !j.productId || scope?.capabilityIds.includes(d.id))
+        .filter((d) => capabilities.has(d.id))
         .filter((d) => j.question.includes(d.name) || j.question.includes(d.domain.slice(0, 2)))
       j.answer = hit.length
         ? hit.map((d) => d.name + ' · ' + d.statement).join('\n')
         : '当前产品定义没有匹配依据，请核对原件或转交责任人。'
-      const latest = db.products
-        .filter((p) => !j.productId || p.id === j.productId)
+      const latest = permitted
         .flatMap((p) => p.releases.filter((x) => x.state === 'current').map((r) => r.id))
       const active = db.releases.filter((r) => latest.includes(r.releaseId))
       j.citations = db.editions

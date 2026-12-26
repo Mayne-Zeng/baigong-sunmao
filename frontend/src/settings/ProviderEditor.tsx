@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { useBlocker } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { Select } from '@/components/ui/select'
-import { useConfirm } from '@/components/ui/confirm'
+import { useDiscard } from '@/components/ui/use-discard'
 import { useAction } from '@/work/Session'
 import { credentialIssue, endpointIssue, type Provider, type Registry } from './model'
 import { presets, protocol, providerCodeIssue, referenceFor, type ProviderKind } from './modelOptions'
@@ -22,19 +21,11 @@ const presetValues = (item: (typeof presets)[number]) => ({
 })
 export function ProviderEditor({ provider, data, close, saved }: Props) {
   const action = useAction()
-  const ask = useConfirm()
   const [info, set] = useState<typeof empty>(() => provider ?? empty)
   const [rows, update] = useState<Draft[]>([])
   const [dirty, mark] = useState(false)
   const custom = info.kind === 'custom'
-  const discard = () =>
-    ask({
-      title: '放弃未保存的配置？',
-      detail: '连接信息与尚未保存的模型改动将丢失。',
-      action: '放弃修改',
-      cancel: '继续编辑',
-    })
-  useBlocker({ shouldBlockFn: async () => dirty && !(await discard()), enableBeforeUnload: dirty })
+  const discard = useDiscard(dirty, '放弃未保存的配置？', '连接信息与尚未保存的模型改动将丢失。')
   function change(values: Partial<typeof empty>) {
     mark(true)
     action.clear?.()
@@ -58,7 +49,9 @@ export function ProviderEditor({ provider, data, close, saved }: Props) {
   const checks = {
     providerCode: (code: string) =>
       providerCodeIssue(code) ??
-      (data.providers.some((p) => p.id !== original && p.code === code) ? 'Provider ID 已被使用。' : undefined),
+      (data.providers.some((p) => p.id !== original && p.code === code)
+        ? 'Provider ID 已被使用。'
+        : undefined),
     name: (name: string) =>
       data.providers.some((p) => p.id !== original && p.name === name) ? '供应商名称已存在。' : undefined,
     endpoint: endpointIssue,
@@ -136,7 +129,9 @@ export function ProviderEditor({ provider, data, close, saved }: Props) {
             change={(code) =>
               change({
                 code,
-                ...(info.credentialRef === referenceFor(info.code) ? { credentialRef: referenceFor(code) } : {}),
+                ...(info.credentialRef === referenceFor(info.code)
+                  ? { credentialRef: referenceFor(code) }
+                  : {}),
               })
             }
             example="acme-gateway"
@@ -176,7 +171,9 @@ export function ProviderEditor({ provider, data, close, saved }: Props) {
               count={rows.length}
               kind={info.kind}
               unavailable={
-                !info.name.trim() || !!providerCodeIssue(info.code.trim()) || !!endpointIssue(info.endpoint.trim())
+                !info.name.trim() ||
+                !!providerCodeIssue(info.code.trim()) ||
+                !!endpointIssue(info.endpoint.trim())
               }
               existing={rows.map((row) => row.modelKey.trim())}
               add={(item) => modify([...rows, draftOf(item)])}

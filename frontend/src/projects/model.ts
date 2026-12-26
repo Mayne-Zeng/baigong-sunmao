@@ -74,6 +74,9 @@ export type Connection = {
   citation?: string
 }
 export type Receipt = {
+  sharedExcerpt?: string
+  sourceRev?: string
+  comparedBy?: string
   hold?: 'mismatch' | 'late' | 'unbound' | 'load_pending' | 'order_pending'
   duplicateOf?: string
   snapshotId?: string

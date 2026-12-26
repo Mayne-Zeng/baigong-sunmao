@@ -33,10 +33,10 @@ it('预置改密轮换会话，旧登录凭据不能恢复', () => {
 it('移交后原维护人不能写，拒绝跨产品继承及重复首稿', () => {
   const db = workspace(),
     a = db.people[0]!
-  const f = { productId: 'p-2', version: 'V1' }
+  const f = { productId: 'p-2', version: 'V1.0' }
   expect(() => execute(db, a, 'createEdition', { ...f, parent: 'r1' }, 'c', 1)).toThrow()
   execute(db, a, 'createEdition', f, 'a', 1)
-  expect(() => execute(db, a, 'createEdition', { ...f, version: 'V2' }, 'b', 2)).toThrow()
+  expect(() => execute(db, a, 'createEdition', { ...f, version: 'V2.0' }, 'b', 2)).toThrow()
   execute(db, a, 'handover', { ...f, basis: '同意', owner: 'project' }, 'd', 2)
   expect(() => execute(db, a, 'startCapability', { ...f, statement: 'new' }, 'e', 3)).toThrow()
 })

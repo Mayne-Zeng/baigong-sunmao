@@ -1,18 +1,10 @@
+import { Search } from '@/shared/ui'
+import { Affected, PinEditor } from './Draft'
 import { Pagination, paginate } from '@/components/ui/pagination'
 import { Select } from '@/components/ui/select'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import {
-  ArrowRight,
-  BookOpen,
-  Box,
-  CheckCircle2,
-  ChevronRight,
-  Grid2x2,
-  Layers,
-  Network,
-  Search,
-} from 'lucide-react'
+import { ArrowRight, BookOpen, Box, CheckCircle2, ChevronRight, Grid2x2, Layers, Network } from 'lucide-react'
 import { State } from '@/shared/ui'
 import { categories, kinds } from './model'
 import { domainIcons, glyphs, kindNames, scopes, projectEdition, type Pinned, type Props } from './views'
@@ -105,6 +97,11 @@ function Matrix({ view }: { view: Props }) {
 }
 export function AssetTable({ view }: { view: Props }) {
   const { filter, setFilter, kind, setKind, scope, setScope, edition: e } = view
+  const [editing, edit] = useState('')
+  const currentPin = view.draft && view.canEdit && view.edition.pins.find((x) => x.assetId === editing)
+  useLayoutEffect(() => {
+    if (editing) document.querySelector('.use-editor')?.scrollIntoView({ block: 'center' })
+  }, [editing])
   const { caps, pins } = projectEdition(view)
   const { matrix } = view.table
   const toggle = (matrix: boolean) => view.setTable({ ...view.table, matrix })
@@ -168,6 +165,25 @@ export function AssetTable({ view }: { view: Props }) {
           </Link>
         </div>
       </div>
+      {currentPin && view.draft && (
+        <div className="panel use-editor">
+          <div className="line">
+            <b>{view.dir.assets.find((a) => a.id === editing)?.name} · 调整本版用途</b>
+            <button className="link" onClick={() => edit('')}>
+              收起
+            </button>
+          </div>
+          <PinEditor key={editing} id={editing} view={view.draft} />
+        </div>
+      )}
+      {view.draft && view.draft.impact.length > 0 && (
+        <details>
+          <summary>查看引用与依赖路径</summary>
+          {view.draft.impact.map((path, i) => (
+            <p key={i}>{path}</p>
+          ))}
+        </details>
+      )}
       {matrix ? (
         <Matrix view={view} />
       ) : (
@@ -205,19 +221,17 @@ export function AssetTable({ view }: { view: Props }) {
                   </option>
                 ))}
               </Select>
-              <label className="field-search">
-                <Search />
-                <input
-                  type="search"
-                  aria-label="搜索资产"
-                  placeholder="搜索资产、能力或来源"
-                  value={filter}
-                  onChange={(ev) => {
-                    turn(0)
-                    setFilter(ev.target.value)
-                  }}
-                />
-              </label>
+              <Search
+                icon
+
+                label="搜索资产"
+                placeholder="搜索资产、能力或来源"
+                value={filter}
+                onChange={(text) => {
+                  turn(0)
+                  setFilter(text)
+                }}
+              />
             </div>
           </div>
           <div className="panel data-table">
@@ -273,6 +287,14 @@ export function AssetTable({ view }: { view: Props }) {
                       >
                         查看详情
                       </Link>
+                      {view.draft && pinned.has(pin.assetId) && (
+                        <Affected id={e.id} assetId={pin.assetId} revision={pin.revision} />
+                      )}
+                      {view.draft && view.canEdit && e.capabilities.length > 0 && (
+                        <button type="button" className="link" onClick={() => edit(pin.assetId)}>
+                          调整用途
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -282,18 +304,26 @@ export function AssetTable({ view }: { view: Props }) {
               <Pagination info={info} change={(next) => view.setTable({ ...view.table, ...next })} />
             ) : (
               <State>
-                没有匹配的资产。
-                <button
-                  className="link"
-                  onClick={() => {
-                    setKind('')
-                    setScope('')
-                    view.setTable({ page: 0, all: false, matrix: false, inclusion: 'all' })
-                    setFilter('')
-                  }}
-                >
-                  清除筛选
-                </button>
+                {!pins.length && view.draft && !filter && !scope && !kind ? (
+                  <button className="link" onClick={() => view.go('能力与资产')}>
+                    本版尚无资产，前往能力与资产选择原件
+                  </button>
+                ) : (
+                  <>
+                    没有匹配的资产。
+                    <button
+                      className="link"
+                      onClick={() => {
+                        setKind('')
+                        setScope('')
+                        view.setTable({ page: 0, all: false, matrix: false, inclusion: 'all' })
+                        setFilter('')
+                      }}
+                    >
+                      清除筛选
+                    </button>
+                  </>
+                )}
               </State>
             )}
           </div>
@@ -340,16 +370,14 @@ export function Capabilities({ view }: { view: Props }) {
             全部资产
           </button>
         </div>
-        <label className="field-search">
-          <Search />
-          <input
-            type="search"
-            value={query}
-            aria-label="查找本版能力"
-            placeholder="查找本版能力"
-            onChange={(ev) => set(ev.target.value)}
-          />
-        </label>
+        <Search
+          icon
+
+          value={query}
+          label="查找本版能力"
+          placeholder="查找本版能力"
+          onChange={(text) => set(text)}
+        />
         {domains.map((domain, i) => {
           const members = caps.filter((c) => c.domain === domain && c.name?.includes(query.trim()))
           const Icon = domainIcons[i % 3] ?? Box
@@ -414,7 +442,11 @@ export function Capabilities({ view }: { view: Props }) {
             {current.checks.map((c) => (
               <p key={c.category}>
                 {kinds[c.category]} ·{' '}
-                {c.kind === 'required' && c.evidenceRefs.length ? '有依据' : c.kind === 'na' ? '不适用' : '待核'}
+                {c.kind === 'required' && c.evidenceRefs.length
+                  ? '有依据'
+                  : c.kind === 'na'
+                    ? '不适用'
+                    : '待核'}
               </p>
             ))}
           </details>
@@ -460,7 +492,9 @@ function Connectors() {
           const x2 = (before ? center.left : center.right) - area.left
           const y2 = center.top + center.height / 2 - area.top
           const middle = (x1 + x2) / 2
-          return 'M' + x1 + ' ' + y1 + ' C' + middle + ' ' + y1 + ' ' + middle + ' ' + y2 + ' ' + x2 + ' ' + y2
+          return (
+            'M' + x1 + ' ' + y1 + ' C' + middle + ' ' + y1 + ' ' + middle + ' ' + y2 + ' ' + x2 + ' ' + y2
+          )
         }),
       )
     }
@@ -491,7 +525,9 @@ export function Impact({ view }: { view: Props }) {
   const related = pins.filter(
     (p) => p !== current && members.some((c) => p.uses.some((u) => u.capabilityId === c.capabilityId)),
   )
-  const shown = related.filter((p) => p.asset && ['spec', 'rule', 'test'].includes(p.asset.category)).slice(0, 4)
+  const shown = related
+    .filter((p) => p.asset && ['spec', 'rule', 'test'].includes(p.asset.category))
+    .slice(0, 4)
   return (
     <div className="stack">
       <div className="line">
@@ -522,7 +558,10 @@ export function Impact({ view }: { view: Props }) {
         </div>
         <div>
           <h3>当前原件</h3>
-          <Link to="/assets/$assetId/$revision" params={{ assetId: current.assetId, revision: current.revision }}>
+          <Link
+            to="/assets/$assetId/$revision"
+            params={{ assetId: current.assetId, revision: current.revision }}
+          >
             <BookOpen />
             {current.asset?.name}
             <span>修订 {current.revision}</span>

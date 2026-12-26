@@ -1,11 +1,25 @@
-import { independent } from './work.ts'
+import { changes, standardsFor } from '../src/product/changes.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { canOwnProduct } from '../src/work/types.ts'
+import { validId } from '../src/location.ts'
+import { detail } from './assetHttp.ts'
+import { visibleAsset } from './operations.ts'
+import { captureProductInfo } from './productInfo.ts'
 import { dependencies } from './dependencies.ts'
 import { randomUUID as uid } from 'node:crypto'
-import { categories, kinds, topics, releaseRequirements, type Edition } from '../src/product/model.ts'
-import type { Review, PackageView, Clause } from '../src/studio/model.ts'
+import {
+  categories,
+  kinds,
+  topics,
+  releaseRequirements,
+  type Edition,
+  type Pin,
+  type Use,
+} from '../src/product/model.ts'
+import type { Review, PackageView, Clause, CheckArea } from '../src/studio/model.ts'
 import type { Fields, Person } from '../src/work/types.ts'
 import { scope, useOf } from './catalog.ts'
-import { need, check, type Workspace } from './work.ts'
+import { canReadEdition, need, check, type Workspace } from './work.ts'
 
 export function initialReview(author: string): Review {
   return { author, history: [], checks: {}, clauses: [], sources: [], mandatory: [] }
@@ -15,6 +29,7 @@ function inherited(db: Workspace, e: Edition) {
   const r = initialReview(need(p.ownerRef))
   if (e.state === 'published') {
     r.typeBasis = e.manifestRef
+    r.standardBasis = e.manifestRef
     r.decision = e.manifestRef
     r.clauses = topics.map((name, i) => ({
       name,
@@ -57,48 +72,211 @@ function inherited(db: Workspace, e: Edition) {
   }
   return r
 }
-export function blockers(db: Workspace, e: Edition, r: Review) {
-  const graph = dependencies(db.assets, e.pins)
-  const issues = graph.issues
-  const mode = need(db.products.find((p) => p.id === e.productId)).mode
-  for (const clause of r.clauses)
+function standardIssues(db: Workspace, e: Edition, r: Review) {
+  const issues: string[] = []
+  if (!r.decision?.trim() || r.conflicts?.some((x) => !x.resolution)) issues.push('请核对标准出处与争议裁定')
+  if (r.batchId && !db.batches.some((b) => b.id === r.batchId && b.draft === e.id && !b.revoked))
+    issues.push('原批次已撤回，请重新导入资料')
+  if (r.clauses.length !== topics.length) issues.push('请补齐六项标准')
+  for (const [i, clause] of r.clauses.entries()) {
     if (
-      clause.reference &&
-      !db.assets.some(
-        (x) =>
-          x.id === clause.reference?.sourceId &&
-          x.revisions.some(
-            (v) => v.revision === clause.reference?.revision && !v.blocked && v.body === clause.text,
-          ),
-      )
+      clause.name !== topics[i] ||
+      !clause.text.trim() ||
+      !clause.source.trim() ||
+      !clause.revision.trim() ||
+      clause.needsReview
     )
-      issues.push(clause.name + ' 的固定依据已失效')
-  if (!r.typeBasis) issues.push('分型需核实 · ' + releaseRequirements[mode])
+      issues.push('请核对标准原文与出处 · ' + clause.name)
+    const ref = clause.reference
+    if (!ref) continue
+    const asset = db.assets.find((x) => x.id === ref.sourceId)
+    const revision = asset?.revisions.find((x) => x.revision === ref.revision && !x.blocked)
+    if (
+      !asset ||
+      !revision ||
+      revision.body !== clause.text ||
+      detail(asset, revision).files[0]?.id !== ref.locationRef
+    )
+      issues.push(clause.name + ' 的固定依据已失效，请重新引用')
+  }
+  return issues
+}
+export function checkConfirmation(db: Workspace, e: Edition, r: Review, f: Fields) {
+  const [issue] = standardIssues(db, e, r)
+  check(!issue, issue)
+  check(f.basis?.trim(), '请填写标准确认依据')
+  check(f.typeBasis?.trim(), '请填写分型交付依据')
+  const { mode } = need(db.products.find((x) => x.id === e.productId))
+  const items = need(releaseRequirements[mode])
+  items.forEach((name, i) => check(f['confirmed' + i] === 'on', '请逐项核对分型交付件 · ' + name))
+  return items.join('、') + ' · ' + f.typeBasis
+}
+function confirmedStandards(r: Review) {
+  return r.typeBasis?.trim() && r.standardBasis?.trim() && r.clauses.every((x) => x.approved)
+}
+function fixedCode(e: Edition) {
+  return (
+    e.code.length &&
+    new Set(e.code.map((x) => x.module)).size === e.code.length &&
+    e.code.every(
+      (x) =>
+        x.module.trim() &&
+        x.repositoryRef.trim() &&
+        x.adaptationRef.trim() &&
+        /^[a-f0-9]{7,40}$/.test(x.commitRef),
+    )
+  )
+}
+function passed(r: Review, pin: Pin, u: Use, parent?: Edition) {
+  if (!u.assertionIds.length || !u.assertionIds.every(validId)) return false
+  const last = r.history.findLast((h) => h.use === u.useId && h.revision === pin.revision)
+  if (last)
+    return (
+      last.result === 'pass' &&
+      last.actor.trim() &&
+      last.observed.trim() &&
+      last.expected.trim() &&
+      u.assertionIds.length === 1 &&
+      u.assertionIds[0] === last.proof
+    )
+  // Seeded releases predate per-use histories. Only the same fixed use can retain that evidence.
+  return parent?.pins.some(
+    (p) =>
+      p.assetId === pin.assetId &&
+      p.revision === pin.revision &&
+      p.uses.some((prev) => isDeepStrictEqual(prev, u)),
+  )
+}
+
+function publicScope(db: Workspace, e: Edition) {
+  const source = db.releases.find((x) => x.releaseId === e.parentRelease && x.productId === e.productId)
+  const inherited = source ? db.publicByEdition[source.draftId] : []
+  if (!inherited) return undefined
+  return e.pins
+    .filter(
+      (pin) =>
+        inherited.includes(pin.assetId) ||
+        db.assets.some(
+          (item) => item.id === pin.assetId && (item.listedIn?.includes(e.productId) ?? item.shared),
+        ),
+    )
+    .map((pin) => pin.assetId)
+}
+function dependencyChanged(db: Workspace, e: Edition, r: Review) {
+  const parent = db.releases.find((x) => x.releaseId === e.parentRelease && x.productId === e.productId)
+  return (
+    !!parent &&
+    !isDeepStrictEqual([...r.mandatory].sort(), [...(db.reviews[parent.draftId]?.mandatory ?? [])].sort())
+  )
+}
+export function currentPreview(db: Workspace, e: Edition) {
+  const latest = db.previews.findLast((p) => p.draftId === e.id)
+  return latest &&
+    e.state === 'editing' &&
+    db.reviews[e.id]?.preview &&
+    latest.seq === e.seq &&
+    latest.manifestRef === e.manifestRef &&
+    Date.parse(latest.expiresAt) > Date.now()
+    ? latest
+    : undefined
+}
+
+export function blockers(db: Workspace, e: Edition, r: Review, areas: CheckArea[] = []) {
+  const graph = dependencies(db.assets, e.pins)
+  const issues = [...graph.issues]
+  const mark = (area: CheckArea) => {
+    while (areas.length < issues.length) areas.push(area)
+  }
+  mark('assets')
+  const product = need(db.products.find((p) => p.id === e.productId))
+  const info = db.summaries.find((s) => s.id === product.id)
+  const owner = db.people.find((x) => x.id === product.ownerRef && !x.deleted)
+  const missing = [
+    !product.name.trim() && '产品名称',
+    !info?.scope.trim() && '业务范围',
+    !info?.department?.trim() && '归属部门',
+    !info?.team?.trim() && '维护团队',
+    !Object.hasOwn(releaseRequirements, product.mode) && '产品分型',
+    (!owner || !canOwnProduct(owner, db.presetEnabled)) && '有效负责人',
+  ].filter(Boolean)
+  if (missing.length) issues.push('请补齐产品基本信息 · ' + missing.join('、'))
+  mark('info')
+  const standards = standardIssues(db, e, r)
+  issues.push(...standards)
+  if (!standards.length && !confirmedStandards(r)) issues.push('请确认六项标准与分型交付件')
+  mark('standards')
   for (const [id, dep] of graph.paths)
     if (!e.pins.some((p) => p.assetId === id && p.revision === dep.revision))
       issues.push('缺运行依赖　' + dep.path)
+  mark('assets')
   if (db.ops.candidates.some((c) => c.draft === e.id && ['需重比', '来源失效'].includes(c.state)))
     issues.push('采纳来源已失效，须重新评审')
-  if (
-    e.pins.some(
-      (pin) =>
-        db.assets.find((x) => x.id === pin.assetId)?.revisions.find((x) => x.revision === pin.revision)?.blocked,
-    )
-  )
-    issues.push('固定修订已停止供给')
+  mark('review')
+  if (!fixedCode(e)) issues.push('请同步有效的固定代码提交')
+  mark('code')
   if (!e.capabilities.length) issues.push('尚未纳入能力')
-  if (r.batchId && r.clauses.some((c) => !c.text.trim() || c.needsReview)) issues.push('条款缺失或待重新核对')
-  if (!r.decision || r.clauses.length !== topics.length || r.clauses.some((x) => !x.approved))
-    issues.push('核准六项标准和有效出处')
-  if (!e.code.length) issues.push('缺固定代码提交')
+  mark('capabilities')
+  const capIds = new Set(e.capabilities.map((c) => c.capabilityId))
+  const parent = db.releases.find((x) => x.releaseId === e.parentRelease && x.productId === product.id)
+  const inherited =
+    e.state === 'published' ? e : db.editions.find((x) => x.id === parent?.draftId && x.state === 'published')
+  if (inherited && e.state === 'editing' && !dependencyChanged(db, e, r)) {
+    const current = { ...e, standards: standardsFor(e, r) }
+    const diff = changes(current, inherited, { definitions: db.definitions, assets: db.assets, titles: [] })
+    if (!diff.some((d) => d.added.length || d.removed.length || d.updated.length))
+      issues.push('与来源版没有业务变化，请先调整标准、能力、资产、依赖或代码。')
+  }
+  if (inherited && e.state === 'editing' && !publicScope(db, e)) issues.push('请核对来源版本的公共资产范围')
+  if (e.parentRelease && !inherited) issues.push('请核对来源版本')
+  mark('compare')
+  if (
+    capIds.size !== e.capabilities.length ||
+    e.edges.some((edge) => !capIds.has(edge.fromCap) || !capIds.has(edge.toCap))
+  )
+    issues.push('请核对重复能力或失效的能力关联')
+  mark('capabilities')
+  const seen = new Set<string>()
+  for (const pin of e.pins) {
+    const asset = db.assets.find((x) => x.id === pin.assetId)
+    if (!asset || !asset.revisions.some((x) => x.revision === pin.revision && !x.blocked))
+      issues.push('固定修订已停止供给，请重新选择原件')
+    if (
+      !asset ||
+      seen.has(pin.assetId) ||
+      !pin.uses.length ||
+      new Set(pin.uses.map((u) => u.useId)).size !== pin.uses.length ||
+      pin.uses.some(
+        (u) =>
+          !capIds.has(u.capabilityId) ||
+          !isDeepStrictEqual({ ...u, assertionIds: [] }, useOf(u.capabilityId, asset.category, pin.assetId)),
+      )
+    )
+      issues.push('请核对资产用途与能力的引用关系')
+    seen.add(pin.assetId)
+  }
+  mark('assets')
   for (const c of e.capabilities) {
-    const label = need(db.definitions.find((d) => d.id === c.definitionRef)).name
+    const def = db.definitions.find((d) => d.id === c.definitionRef && d.id === c.capabilityId)
+    if (
+      !def?.name.trim() ||
+      !def.statement.trim() ||
+      !product.capabilityIds.includes(c.capabilityId) ||
+      !c.conditionRef.trim() ||
+      c.checks.length !== categories.length ||
+      !categories.every((k) => c.checks.some((x) => x.category === k))
+    ) {
+      issues.push('请核对能力定义、归属与八类检查项')
+      mark('capabilities')
+      continue
+    }
+    const label = def.name
     for (const k of categories) {
       const pins = e.pins.filter(
         (p) =>
           p.uses.some((u) => u.capabilityId === c.capabilityId) &&
           db.assets.some(
-            (x) => x.id === p.assetId && x.category === k && x.revisions.some((v) => v.revision === p.revision),
+            (x) =>
+              x.id === p.assetId && x.category === k && x.revisions.some((v) => v.revision === p.revision),
           ),
       )
       if (!pins.length) {
@@ -106,11 +284,19 @@ export function blockers(db: Workspace, e: Edition, r: Review) {
           !['agent', 'tool'].includes(k) ||
           r.mandatory.includes(k) ||
           r.mandatory.includes(c.capabilityId + '.' + k)
-        )
+        ) {
           issues.push(label + ' 缺' + kinds[k])
-        else if (!r.checks[c.capabilityId]?.reason) issues.push(label + ' · ' + kinds[k] + ' 待核实不适用依据')
-      } else if (pins.some((p) => p.uses.some((u) => u.capabilityId === c.capabilityId && !u.assertionIds.length)))
+          mark('capabilities')
+        } else {
+          const record = r.checks[c.capabilityId]
+          if (!record?.reason.trim() || record.outcome !== 'pass' || !record.actor || !record.proof)
+            issues.push(label + ' · ' + kinds[k] + ' 待核实不适用依据')
+        }
+      } else if (
+        pins.some((p) => p.uses.some((u) => u.capabilityId === c.capabilityId && !passed(r, p, u, inherited)))
+      )
         issues.push(label + ' · ' + kinds[k] + ' 待复测')
+      mark('tests')
     }
   }
   return issues
@@ -119,17 +305,21 @@ export function packageView(db: Workspace, id: string): PackageView {
   const edition = need(db.editions.find((e) => e.id === id))
   const p = need(db.products.find((x) => x.id === edition.productId))
   const review = db.reviews[edition.id] ?? inherited(db, edition)
+  const checkAreas: CheckArea[] = []
   return {
+    checkAreas,
     edition,
+    publicAssets: edition.state === 'published' ? db.publicByEdition[id] : publicScope(db, edition),
+    dependencyChanged: dependencyChanged(db, edition, review),
     review,
     owner: need(p.ownerRef),
     mode: p.mode,
     definitions: db.definitions.filter((d) => p.capabilityIds.includes(d.id)),
-    blockers: blockers(db, edition, review),
+    blockers: blockers(db, edition, review, checkAreas),
     impact: edition.pins.flatMap((pin) =>
       pin.uses.flatMap((u) =>
         [...dependencies(db.assets, [pin]).paths.values()].map(
-          (d) => need(db.definitions.find((x) => x.id === u.capabilityId)).name + ' → ' + d.path,
+          (d) => (db.definitions.find((x) => x.id === u.capabilityId)?.name ?? '待核对能力') + ' → ' + d.path,
         ),
       ),
     ),
@@ -185,53 +375,66 @@ function revoke(r: Review, e: Edition) {
   e.standards = []
   invalidateUses(e)
 }
-function assertIndependent(db: Workspace, a: Person, r: Review, owner: string) {
+export function editableEdition(db: Workspace, a: Person, id: string, op: string) {
+  const e = need(db.editions.find((x) => x.id === id))
+  const owner = db.products.find((p) => p.id === e.productId)?.ownerRef
+  const review = db.reviews[id]
+  const assist = ['submitAssertion', 'confirmStandard'].includes(op) && canReadEdition(db, a, e)
+  const dispute = op === 'resolveIssue' && review?.sample && review.delegate === a.id
   check(
-    a.writer && independent(db, a.id, owner, r.author, r.resolvedBy),
-    '请由非编制人员独立核验',
-    'EVIDENCE_INSUFFICIENT',
+    a.enabled && a.writer && (a.id === owner || assist || dispute),
+    '需要产品负责人或指定的复核权限',
+    'ACCESS_DENIED',
   )
+  check(e.state === 'editing', '已发布清单不可变')
+  return e
+}
+export function referenceable(db: Workspace, a: Person, e: Edition, id: string, revision: string) {
+  const item = need(visibleAsset(db, a, need(db.assets.find((x) => x.id === id))))
+  check(
+    item.revisions.some((v) => v.revision === revision && !v.blocked),
+    '固定修订不可用',
+    'ACCESS_DENIED',
+  )
+  // A pending adoption belongs only to its target, even if one owner maintains both products.
+  check(
+    !db.ops.candidates.some(
+      (c) =>
+        c.asset === id &&
+        c.revision === revision &&
+        c.draft &&
+        c.draft !== e.id &&
+        !db.releases.some((r) => r.draftId === c.draft),
+    ),
+    '在途回流修订仅用于目标工作稿',
+    'ACCESS_DENIED',
+  )
+  return item
 }
 export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
-  const { edition: e, owner, review: r } = packageView(db, need(f.id))
-  check(e.state === 'editing', '已发布清单不可变')
+  const e = editableEdition(db, a, need(f.id), op)
+  const { owner, review: r } = packageView(db, e.id)
   db.reviews[e.id] = r
-  if (['submitAssertion', 'confirmStandard'].includes(op)) assertIndependent(db, a, r, owner)
-  else check(a.id === owner || (op === 'resolveIssue' && a.id === r.delegate), '需要维护权限', 'ACCESS_DENIED')
   if (op === 'preview') {
     r.preview = db.seq + 1
     return '已按当前稿生成预览'
   }
   if (op === 'publish') {
     check(
-      f.approval && r.preview === db.seq && f.preview === String(r.preview),
+      f.approval?.trim() && r.preview !== undefined && f.preview === String(r.preview),
       '预览已过期，请重新预览',
       'PREVIEW_STALE',
     )
     check(!blockers(db, e, r).length, '尚有未完成的发布检查', 'RELEASE_BLOCKED')
     const p = need(db.products.find((x) => x.id === e.productId))
     const releaseId = uid()
-    r.approval = a.id + ' · ' + f.approval
-    const parent = db.releases.find((x) => x.releaseId === e.parentRelease)
-    const inheritedScope = parent ? (db.publicByEdition[parent.draftId] ?? []) : []
-    db.publicByEdition[e.id] = e.pins
-      .filter(
-        (pin) =>
-          inheritedScope.includes(pin.assetId) ||
-          db.assets.some(
-            (item) => item.id === pin.assetId && (item.listedIn?.includes(e.productId) ?? item.shared),
-          ),
-      )
-      .map((pin) => pin.assetId)
+    r.approval = a.id + ' · 负责人确认发布'
+    captureProductInfo(db, p, e)
+    p.seq++
+    db.publicByEdition[e.id] = need(publicScope(db, e))
     e.state = 'published'
     e.manifestRef = uid()
-    e.standards = r.clauses.map((s, i) => ({
-      standardId: 'standard-' + i,
-      revision: s.revision,
-      conditionRef: 'general',
-      scenarioRef: 'all',
-      capabilityIds: e.capabilities.map((c) => c.capabilityId),
-    }))
+    e.standards = standardsFor(e, r)
     for (const c of e.capabilities)
       c.checks = categories.map((category) => {
         const evidenceRefs = e.pins.flatMap((p) =>
@@ -267,9 +470,17 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
   delete r.preview
   switch (op) {
     case 'assignReview':
-      check(r.batchId && r.sources.some((x) => !x.withdrawn) && f.delegate !== owner)
+      check(
+        r.batchId &&
+          db.batches.some((x) => x.id === r.batchId && !x.revoked && x.draft === e.id) &&
+          f.delegate !== owner,
+      )
+      if (!f.delegate) {
+        delete r.delegate
+        return '已取消协助复核'
+      }
       r.delegate = need(db.people.find((x) => x.enabled && x.writer && x.id === f.delegate)).id
-      return '已授权核准人查看本批资料'
+      return '已授权协助复核本批资料和用途'
     case 'importMaterials':
       check(!e.parentRelease && !r.clauses.length && !r.sources.length, '已导入或不是首稿', 'DUPLICATE')
       r.sources = [
@@ -309,6 +520,7 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
     case 'resolveIssue':
       check(r.sample)
       if (f.delegate) {
+        check(a.id === owner, '仅产品负责人有转交权限', 'ACCESS_DENIED')
         r.delegate = need(db.people.find((p) => p.id === f.delegate && p.writer && p.enabled)).id
         return '已转交原争议'
       }
@@ -334,7 +546,7 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       return '已裁定，查询和变更需分别复核'
     case 'editStandard': {
       const c: Clause = need(r.clauses[Number(f.index)])
-      check(f.text && f.basis, '需填写依据')
+      check(f.text && f.text.trim() && f.basis && f.basis.trim(), '需填写条款和依据')
       if (r.membership && [1, 2, 4].includes(Number(f.index)))
         check(f.text === c.text, '与结构化人数口径冲突，请返回来源裁定')
       c.needsReview = false
@@ -347,25 +559,10 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       return '已更新标准，相关用途待复测'
     }
     case 'confirmStandard':
-      check(!r.conflicts?.some((item) => item.actor === a.id), '请由非裁定人审核')
-      check(
-        r.clauses.every((x) => x.text.trim() && !x.needsReview),
-        '请补齐条款并复核来源',
-      )
-      check(r.decision && r.clauses.length === 6 && f.basis, '需核对有效出处与裁定')
-      check(f.typeBasis, '请填写分型交付依据')
-      r.typeBasis =
-        releaseRequirements[need(db.products.find((x) => x.id === e.productId)).mode]
-          .map((name, i) => {
-            check(f['confirmed' + i] === 'on', '请逐项核对分型交付件 · ' + name)
-            return name
-          })
-          .join('、') +
-        ' · ' +
-        f.typeBasis
+      r.typeBasis = checkConfirmation(db, e, r, f)
       r.standardBasis = a.id + ' · ' + f.basis
       for (const c of r.clauses) c.approved = true
-      return '已核准六项标准'
+      return '已确认六项标准'
     case 'editEdition':
       check(
         f.cap &&
@@ -375,11 +572,7 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       e.capabilities.push(scope(f.cap))
       return '已纳入能力'
     case 'pin': {
-      const item = need(
-        db.assets.find(
-          (x) => x.id === f.asset && x.revisions.some((y) => !y.blocked && y.revision === f.revision),
-        ),
-      )
+      const item = referenceable(db, a, e, need(f.asset), need(f.revision))
       const previous = e.pins.find((x) => x.assetId === item.id)
       const caps = e.capabilities.filter((c) => f[c.capabilityId] === 'on')
       check(caps.length || previous, '请选择引用能力')
@@ -420,8 +613,12 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       return '已模拟同步固定代码，需重新复测'
     case 'submitAssertion': {
       check(
-        f.evidence && e.code.length && r.clauses.length === 6 && r.clauses.every((c) => c.approved),
-        '先核准标准、固定代码并填写独立用例依据',
+        f.evidence &&
+          validId(f.evidence) &&
+          fixedCode(e) &&
+          confirmedStandards(r) &&
+          !standardIssues(db, e, r).length,
+        '请先确认六项标准、固定代码并填写有效用例编号',
       )
       const c = need(e.capabilities.find((x) => x.capabilityId === f.cap))
       const uses = e.pins.flatMap((p) => p.uses.filter((u) => u.capabilityId === c.capabilityId))
@@ -436,13 +633,18 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       const selected = uses.filter((u) => f[u.useId] === 'on')
       check(selected.length, '请选择已核验的具体用途')
       const proof = need(f.evidence)
-      check(f.expected && f.observed, '需填写预期和实际结果')
+      check(f.expected && f.expected.trim() && f.observed && f.observed.trim(), '需填写预期和实际结果')
       for (const u of selected) {
         const pin = need(e.pins.find((p) => p.uses.includes(u)))
         check(
-          independent(db, a.id, need(db.assets.find((x) => x.id === pin.assetId)).owner),
-          '原件作者不能核验本用途',
-          'EVIDENCE_INSUFFICIENT',
+          db.assets.some(
+            (x) =>
+              x.id === pin.assetId &&
+              x.category === u.purpose &&
+              x.revisions.some((v) => v.revision === pin.revision && !v.blocked),
+          ),
+          '固定修订已失效，请重新选择原件',
+          'BASIS_CHANGED',
         )
         r.history.push({
           actor: a.id,

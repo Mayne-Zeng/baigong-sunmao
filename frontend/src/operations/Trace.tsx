@@ -8,7 +8,7 @@ import type { Inbox } from './model'
 export function FindingTrace({ item }: { item: Inbox['items'][number] }) {
   const [show, set] = useState(false)
   const listing = useWire<W.Page>(
-    show ? 'projects/' + item.projectId + '/receipts/' + item.receipt + '/findings' : undefined,
+    show ? 'projects/' + item.projectId + '/receipts/' + encodeURIComponent(item.receipt) + '/findings' : undefined,
   )
   const work = useWire<W.CheckSnapshot>(show ? 'work-items/' + item.id : undefined)
   const row = useWire<W.Finding>(show ? 'findings/' + item.id : undefined)

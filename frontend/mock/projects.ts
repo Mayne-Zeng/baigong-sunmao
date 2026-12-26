@@ -148,6 +148,9 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
     !source ||
     (source.locationRef === p.loadId &&
       items.some((x) => x.id === source.sourceId && x.revision === source.revision))
+  const maintainer = p.mode === '整版' && p.refs.length === 1 && db.products.some(
+    (product) => product.ownerRef === a.id && product.releases.some((release) => release.id === p.refs[0]),
+  )
   return {
     project: p,
     pendingReviews: available
@@ -191,12 +194,16 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
           (x.owner === a.id ||
             (x.share &&
               (x.audience !== 'maintainer' ||
+                maintainer ||
                 (available && (a.approver || p.owner === a.id || x.auditor === a.id))))),
       )
       .map((x) => {
         const detail = available && (x.owner === a.id || x.auditor === a.id || p.owner === a.id)
         return {
           ...x,
+          sharedExcerpt: undefined,
+          comparisons: undefined,
+          comparedBy: undefined,
           fingerprint: undefined,
           snapshotId: undefined,
           scopeDigest: undefined,
@@ -379,13 +386,16 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
       const next = need(siblings[0])
       delete next.duplicateOf
       next.share = receipt.share
-      next.state = '已收件，待独立核证'
+      next.state = '已收件'
       for (const x of siblings.slice(1)) x.duplicateOf = next.id
     }
     invalidateSource(db, receipt.id)
     removeSnapshot(db, receipt)
     receipt.withdrawn = true
     receipt.body = ''
+    delete receipt.sharedExcerpt
+    delete receipt.comparisons
+    delete receipt.comparedBy
     delete receipt.confirmedExample
     delete receipt.inclusionId
     receipt.state = '已撤回'
@@ -435,12 +445,17 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
     case 'submit_confirmed_result': {
       check(c.write && !c.paused, '未授权回传或已暂停', 'ACCESS_DENIED')
       check(f.confirm === 'on' && f.body && f.event && f.target === p.target, '请核对版本、事件与回传范围')
+      const excerpt = f.excerpt?.trim() || undefined
+      check(!excerpt || f.share === 'on', '请先确认片段共享许可')
+      check(!f.audience || ['maintainer', 'product'].includes(f.audience))
       const prior = state.receipts.find((x) => x.project === p.id && x.event === f.event)
       if (prior) {
         check(
           prior.owner === a.id &&
             !prior.withdrawn &&
             prior.asset === f.asset &&
+            prior.sharedExcerpt === excerpt &&
+            prior.audience === (f.audience ?? 'product') &&
             prior.body === f.body &&
             prior.share === (f.share === 'on'),
           '同号来源不一致',
@@ -448,10 +463,15 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
         )
         return '已收件，沿用原回执'
       }
-      check(!f.asset || taskView(db, p.id, a).items.some((x) => x.id === f.asset), '引用不在执行版')
+      const origin = taskView(db, p.id, a).items.find((x) => x.id === f.asset)
+      check(!f.asset || origin, '引用不在执行版')
       state.receipts.unshift({
         id: uid(),
         asset: f.asset,
+        sourceRev: origin?.revision,
+        loadRef: p.loadId,
+        sharedExcerpt: excerpt,
+        audience: f.audience === 'maintainer' ? 'maintainer' : 'product',
         project: p.id,
         owner: a.id,
         task: p.task,
@@ -466,7 +486,7 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
         corrections: [],
       })
       clear(c)
-      return '已收件，等待独立核证'
+      return '已收件，未核证项目执行'
     }
     case 'verifyExternal':
     case 'checkRecovery':

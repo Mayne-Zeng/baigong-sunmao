@@ -18,6 +18,9 @@ export type Path = {
   choice?: string
 }
 export type Candidate = {
+  sourceAsset?: string
+  canManage?: boolean
+  previous?: { draft: string; asset: string; revision: string; paths: Path[]; decisionId?: string }[]
   audience?: 'product' | 'maintainer'
   condition?: string
   submitter?: string
@@ -93,6 +96,10 @@ export type Scope = {
 export type Inbox = Ops & {
   scopes: Scope[]
   items: {
+    assetId: string
+    canPrepare: boolean
+    verified: boolean
+    excerpt?: string
     match?: 'existing' | 'review' | 'proposed' | 'pending'
     suggestion?: string
     audience?: 'product' | 'maintainer'

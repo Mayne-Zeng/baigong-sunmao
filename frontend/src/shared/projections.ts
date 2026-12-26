@@ -1,4 +1,4 @@
-import { sample, request, unavailable } from './api'
+import { Failure, sample, request, unavailable } from './api'
 import type * as W from './wire'
 import type { Inbox } from '@/operations/model'
 import type { Directory } from '@/product/model'
@@ -23,7 +23,8 @@ export async function directory(signal: AbortSignal) {
   const [raw, list] = await Promise.all([sample<Directory>('directory', { signal }), page('assets', signal)])
   const assets = list.items.map((row) => {
     const details = raw.assets.find(
-      (x) => x.id === row.id && x.name === row.label && x.category === row.state && x.revision === row.revision,
+      (x) =>
+        x.id === row.id && x.name === row.label && x.category === row.state && x.revision === row.revision,
     )
     return details ?? unavailable()
   })
@@ -57,10 +58,15 @@ export async function packageInfo(path: string, signal: AbortSignal) {
   )
     unavailable()
   if (view.previewId && view.review.preview && e.state === 'editing') {
-    const [preview, detail] = await Promise.all([
+    const result = await Promise.all([
       request<W.Preview>('previews/' + view.previewId, { signal }),
       request<W.PreviewDetail>('previews/' + view.previewId + '/manifest', { signal }),
-    ])
+    ]).catch((error) => {
+      if (error instanceof Failure && error.code === 'PREVIEW_STALE') return null
+      throw error
+    })
+    if (!result) return { ...view, edition: e, previewId: undefined, previewExpiresAt: undefined }
+    const [preview, detail] = result
     if (
       preview.previewId !== view.previewId ||
       preview.manifestRef !== e.manifestRef ||

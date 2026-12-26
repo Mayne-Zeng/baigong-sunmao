@@ -85,7 +85,7 @@ export function ProductSummary({ d, visit }: { d: Inbox; visit: (productId: stri
                   </div>
                 </Link>
                 <Link className="link" {...destination(p)}>
-                  {active?.label ?? '待发布'}
+                  {active?.label ?? '草稿'}
                   <ChevronRight size={14} />
                 </Link>
                 <Progress

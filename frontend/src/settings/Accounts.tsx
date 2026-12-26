@@ -1,10 +1,10 @@
+import { Search } from '@/shared/ui'
 import { useState } from 'react'
 import * as Popover from '@radix-ui/react-popover'
 import {
   Building2,
   Ellipsis,
   KeyRound,
-  Search,
   Trash2,
   UserRoundCheck,
   UserRoundPlus,
@@ -67,19 +67,17 @@ export default function Accounts() {
         </div>
       </div>
       <div className="filters account-filters">
-        <label className="field-search">
-          <Search />
-          <input
-            type="search"
-            aria-label="搜索账号"
-            value={text}
-            onChange={(e) => {
-              search(e.target.value)
-              turn(firstPage)
-            }}
-            placeholder="搜索姓名或登录名"
-          />
-        </label>
+        <Search
+          icon
+
+          label="搜索账号"
+          value={text}
+          onChange={(text) => {
+            search(text)
+            turn(firstPage)
+          }}
+          placeholder="搜索姓名或登录名"
+        />
         <Select
           aria-label="账号类型筛选"
           value={source}

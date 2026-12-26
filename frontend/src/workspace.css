@@ -7,6 +7,7 @@
   --jade: #0a644e;
   --quiet: #394e49;
   --faint: #e9efed;
+  --item-gap: 3px;
   --tint: #f3f8f6;
   --amber: #994907;
   --amber-soft: #fff0dd;
@@ -85,7 +86,7 @@ kbd {
   gap: 13px;
   padding: 8px 12px;
   height: 36px;
-  margin-bottom: 3px;
+
   border-radius: 8px;
 }
 .nav svg {
@@ -96,13 +97,19 @@ kbd {
 }
 .nav.selected,
 .nav.active,
-.nav:hover,
 .tree-caption.selected,
 .tree-caption:hover,
 .leafs a:hover,
 .leafs a.active {
   background: var(--hover);
   color: var(--jade);
+}
+.nav:hover:not(.selected):not(.active) {
+  background: color-mix(in srgb, var(--hover) 55%, transparent);
+}
+.nav.selected,
+.nav.active {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jade) 32%, transparent);
 }
 .nav.selected,
 .nav.active,
@@ -132,7 +139,7 @@ kbd {
 .legend {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--item-gap);
   padding: 11px 0 8px 10px;
   border-top: 1px solid var(--color-line);
   font-size: 13px;
@@ -165,6 +172,27 @@ kbd {
 .legend svg {
   width: 15px;
 }
+aside > nav,
+.tree,
+.tree-branch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--item-gap);
+}
+.tree > *,
+.tree-branch > * {
+  flex-shrink: 0;
+}
+.draft-leaf:hover {
+  background: var(--row-hover);
+}
+.draft-leaf.active,
+.leafs a.active,
+.tree-caption.selected {
+  color: var(--jade);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px #92bcb0;
+}
 .tree {
   overflow: auto;
   min-height: 72px;
@@ -182,7 +210,6 @@ kbd {
 .tree-caption {
   height: 36px;
   border-radius: 8px;
-  margin-block: 2px;
   color: var(--quiet);
 }
 .tree-caption button,
@@ -221,6 +248,9 @@ kbd {
   width: 14px;
 }
 .leafs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--item-gap);
   border-left: 1px solid #d4e3de;
   margin-left: 15px;
   padding-left: 6px;
@@ -858,6 +888,9 @@ main a.bg-primary:hover {
   align-items: start;
 }
 .kind-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--item-gap);
   background: #f5f9f7;
   padding: 10px;
   border: 1px solid var(--color-line);
@@ -1377,7 +1410,16 @@ main a.bg-primary:hover {
 .reader-reference > .line:hover {
   background: var(--row-hover);
 }
-:is(.table-list, .task-list, .directory-list, .trace-list, .asset-face, .work-summary, .flow-list, .standard-list)
+:is(
+    .table-list,
+    .task-list,
+    .directory-list,
+    .trace-list,
+    .asset-face,
+    .work-summary,
+    .flow-list,
+    .standard-list
+  )
   :is(a.line, summary, .project-row):focus-visible {
   outline-offset: -3px;
 }

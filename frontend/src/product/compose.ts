@@ -95,8 +95,9 @@ export async function compose(
         standardTopics.map((_, i) => request<W.Standard>('standard-drafts/' + standardDraft(id, i))),
       )
       if (rows.map((x) => x.contentRef).join('~') !== f.revisions)
-        throw new Failure('VERSION_CHANGED', '标准已变化，请载入最新条款后核准。')
-      const decisionRef = await ref('standard-approval', JSON.stringify(f))
+        throw new Failure('VERSION_CHANGED', '标准已变化，请载入最新条款后确认。')
+      const confirmedCount = String(rows.filter((c) => c.state === 'confirmed').length)
+      const decisionRef = await ref('standard-approval', JSON.stringify({ ...f, confirmedCount }))
       const refs = JSON.parse(f.references ?? '[]') as (W.Source | null)[]
       function confirm(c: W.Standard): W.ConfirmStandard {
         const x = refs[standardTopics.indexOf(c.topic)]
@@ -107,7 +108,7 @@ export async function compose(
       return batch(
         rows
           .filter((c) => c.state !== 'confirmed')
-          .map((c) => write('standard-drafts/' + c.id + '/confirm', confirm(c), '已核准六项标准', c.id, c.seq)),
+          .map((c) => write('standard-drafts/' + c.id + '/confirm', confirm(c), '已确认六项标准', c.id, c.seq)),
       )
     }
     case 'editEdition': {

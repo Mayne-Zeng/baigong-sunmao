@@ -1,3 +1,4 @@
+import { Search } from '@/shared/ui'
 import { Pagination, paginate, firstPage } from '@/components/ui/pagination'
 import { PageHeader } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
@@ -8,7 +9,7 @@ import { Author } from './Author'
 import { useView } from '@/shared/HistoryView'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { FilePlus2, Layers, List, Search } from 'lucide-react'
+import { FilePlus2, Layers, List } from 'lucide-react'
 import { request, useRead } from '@/shared/api'
 import { Panel, State } from '@/shared/ui'
 import { categories, kinds, type Kind, type Directory } from '@/product/model'
@@ -94,7 +95,7 @@ export function Assets(): React.JSX.Element {
   const selected = list.find((x) => x.id === selection) ?? list[0]
   return (
     <>
-      <PageHeader title="资产" subtitle="默认查看最新封存修订，历史内容和每次变更都可追溯。">
+      <PageHeader title="资产中心" subtitle="默认查看最新封存修订，历史内容和每次变更都可追溯。">
         <Button variant="outline" onClick={() => set(!open)}>
           <FilePlus2 />
           {open ? '收起登记' : '登记资产'}
@@ -182,21 +183,19 @@ export function Assets(): React.JSX.Element {
         ))}
       </div>
       <div className="filters catalog-filters">
-        <label className="field-search">
-          <Search />
-          <input
-            type="search"
-            value={q}
-            aria-label="搜索原件"
-            placeholder="跨八类搜索资产名称或类别"
-            onChange={(ev) => {
-              search(ev.target.value)
-              filter('')
-              turn(firstPage)
-              listAll(true)
-            }}
-          />
-        </label>
+        <Search
+          icon
+
+          value={q}
+          label="搜索原件"
+          placeholder="跨八类搜索资产名称或类别"
+          onChange={(text) => {
+            search(text)
+            filter('')
+            turn(firstPage)
+            listAll(true)
+          }}
+        />
         <Select
           value={product}
           aria-label="按产品筛选"
@@ -274,7 +273,9 @@ export function Assets(): React.JSX.Element {
                 <h2>
                   {type ? kindNames[type] : '全部资产'}{' '}
                   {type && (
-                    <span className="chip green">{type === 'agent' || type === 'tool' ? '按需' : '必交'}</span>
+                    <span className="chip green">
+                      {type === 'agent' || type === 'tool' ? '按需' : '必交'}
+                    </span>
                   )}
                 </h2>
                 <p>{type ? prompts[type] : '按当前筛选范围查阅封存原件。'}</p>

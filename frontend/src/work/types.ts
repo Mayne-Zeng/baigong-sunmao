@@ -43,7 +43,7 @@ export type Note = {
   name: string
   department: string
   mode?: 'whole' | 'core' | 'interface'
-  state: '个人稿' | '已认领' | '待准入' | '已退回' | '已准入' | '已转投'
+  state: '个人稿'
   history: string[]
   productId?: string
 }

@@ -1,6 +1,8 @@
 import { it, expect } from 'vitest'
 import { execute, workspace } from '../../mock/work'
 import { inbox } from '../../mock/operations'
+import { receiptOf } from '../../mock/receipt'
+import { taskView } from '../../mock/projects'
 import { projectList } from '../../mock/projects'
 import { packageView } from '../../mock/edition'
 import type { Fields } from '@/work/types'
@@ -11,6 +13,89 @@ function setup() {
   const share = { id: 'case-1', proposed: '合成改进', target: 'r2' }
   return { db, act, share }
 }
+const post = {
+  id: 'west', target: 'V1.0', asset: 'order-retry-test', confirm: 'on', share: 'on',
+  event: 'result-A', body: '仅供本人核对：客户编号 991',
+}
+const grant = { id: 'west', consent: 'on', write: 'on' }
+it('负责人本人确认的两份成果可直接合并和采纳，不冒充项目独立核证，不改变历史版与绑定', () => {
+  const { db, act, share } = setup()
+  act('grantMcp', grant)
+  act('submit_confirmed_result', post)
+  const first = db.projects.receipts[0]!.id
+  act('submit_confirmed_result', { ...post, event: 'result-B', body: '追加核实状态' })
+  const second = db.projects.receipts[0]!.id
+  const original = structuredClone(db.editions)
+  const projects = structuredClone(db.projects.list)
+  act('confirmShare', { ...share, id: first })
+  const id = db.ops.candidates[0]!.id
+  act('appendSource', { id, source: second, confirm: 'on', proposed: '追加核实状态' })
+  act('claim', { id })
+  act('adopt', { id, version: 'V2.3', reason: '补齐查单异常' })
+  const c = db.ops.candidates[0]!
+  expect(c.sources).toEqual([first, second])
+  expect(c.parts.map((part) => part.text)).toEqual(['合成改进', '追加核实状态'])
+  expect(db.assets.find((x) => x.id === c.asset)?.revisions.at(-1)?.body).toContain('合成改进\n追加核实状态')
+  expect(packageView(db, c.draft!).blockers.some((issue) => issue.includes('复测'))).toBe(true)
+  for (const row of db.projects.receipts.slice(0, 2)) {
+    expect(row.auditor).toBeUndefined()
+    expect(row.comparisons?.map((x) => x.state)).toEqual(['execution', 'target'])
+    expect(receiptOf(db, row)).toMatchObject({ progress: [{ state: 'adopted' }] })
+  }
+  expect(db.ops.qualifications).toEqual([])
+  expect(db.editions.slice(0, original.length)).toEqual(original)
+  expect(db.projects.list).toEqual(projects)
+})
+it('跨人只读明确授权的片段，产品侧另存新资产，不改个人原件或项目执行证据', () => {
+  const { db, act, share } = setup()
+  const source = db.assets.find((x) => x.id === post.asset)!
+  source.owner = 'project'
+  source.draft = '他人私有工作稿'
+  const fixed = structuredClone(source)
+  act('grantMcp', grant, 1)
+  act('submit_confirmed_result', { ...post, audience: 'maintainer', excerpt: '可共享：核对流水' }, 1)
+  const receipt = db.projects.receipts[0]!.id
+  const view = inbox(db, db.people[0]!)
+  expect(view.items.find((i) => i.id === receipt)?.excerpt).toBe('可共享：核对流水')
+  expect(JSON.stringify(view)).not.toContain(post.body)
+  expect(JSON.stringify(taskView(db, 'west', db.people[0]!))).not.toContain(post.body)
+  expect(JSON.stringify(inbox(db, db.people[2]!))).not.toContain(receipt)
+  expect(() => act('confirmShare', { ...share, id: receipt }, 1)).toThrow()
+  act('confirmShare', { ...share, id: receipt })
+  const id = db.ops.candidates[0]!.id
+  expect(() => act('claim', { id }, 1)).toThrow()
+  act('claim', { id })
+  act('adopt', { id, version: 'V2.4', reason: '完善流水核对' })
+  const c = db.ops.candidates[0]!
+  expect(c.asset).not.toBe(fixed.id)
+  expect(db.assets.find((x) => x.id === fixed.id)).toEqual(fixed)
+  const adopted = db.assets.find((x) => x.id === c.asset)!
+  expect(adopted.owner).toBe('product')
+  expect(JSON.stringify(adopted)).not.toContain('他人私有工作稿')
+  expect(adopted.revisions.at(-1)?.body).toContain(share.proposed)
+  expect(db.editions.at(-1)?.pins.some((x) => x.assetId === adopted.id)).toBe(true)
+  expect(db.projects.receipts[0]!.auditor).toBeUndefined()
+  expect(JSON.stringify(inbox(db, db.people[1]!))).not.toContain(c.draft)
+  act('withdraw', { id: 'west', receipt }, 1)
+  expect(db.assets.find((x) => x.id === fixed.id)).toEqual(fixed)
+  expect(JSON.stringify(db.assets)).not.toContain(share.proposed)
+  expect(db.projects.receipts[0]!.sharedExcerpt).toBeUndefined()
+})
+it('无共享许可、无获准片段、未匹配原件或失去原任务授权均不能处理', () => {
+  const { db, act, share } = setup()
+  act('grantMcp', grant, 1)
+  for (const row of [{ ...post, share: '' }, { ...post, event: 'no-excerpt' }]) {
+    act('submit_confirmed_result', row, 1)
+    expect(() => act('confirmShare', { ...share, id: db.projects.receipts[0]!.id })).toThrow()
+  }
+  act('grantMcp', grant)
+  act('submit_confirmed_result', { ...post, event: 'missing', asset: '' })
+  expect(() => act('confirmShare', { ...share, id: db.projects.receipts[0]!.id })).toThrow()
+  act('submit_confirmed_result', { ...post, event: 'paused' })
+  const id = db.projects.receipts[0]!.id
+  act('pause', { id: 'west' })
+  expect(() => act('confirmShare', { ...share, id })).toThrow()
+})
 it('撤回来源后，原文、衍生稿、引用与派单都停止', () => {
   const { db, act, share } = setup()
   expect(JSON.stringify(inbox(db, db.people[1]!))).not.toContain(db.projects.receipts[0]!.body)
@@ -148,4 +233,17 @@ it('两期不重叠后仍需两种独立任务批准记录，未送达不得跳�
   act('recordChoice', { id, path, choice: '暂缓', basis: '外部批准' })
   expect(db.ops.candidates[0]!.paths[1]!.stage).toBe('待通知')
   expect(db.projects.list[0]!.target).toBe('V1.0')
+})
+
+it('撤回主回执后，接替的兄弟回执仍可进入负责人的回流列表', () => {
+  const { db, act } = setup()
+  act('grantMcp', grant)
+  act('submit_confirmed_result', post)
+  const first = db.projects.receipts[0]!
+  db.projects.receipts.unshift({ ...first, id: 'sibling', body: '同号另一份来源', duplicateOf: first.id })
+  act('withdraw', { id: 'west', receipt: first.id })
+  const promoted = db.projects.receipts.find((x) => x.id === 'sibling')!
+  expect(promoted.duplicateOf).toBeUndefined()
+  expect(promoted.state).toBe('已收件')
+  expect(inbox(db, db.people[0]!).items.some((x) => x.id === 'sibling')).toBe(true)
 })

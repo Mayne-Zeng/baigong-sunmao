@@ -11,12 +11,24 @@ import { parse, match, reject, respond, type Binding } from './protocol.ts'
 import { handle } from './httpWork.ts'
 import { registerReference } from './references.ts'
 import { navigation } from './navigation.ts'
+import { readableAssets } from './assetHttp.ts'
+import { canReadEdition, visibleProducts } from './productInfo.ts'
 import { inbox } from './operations.ts'
 import { taskView, projectList } from './projects.ts'
-import { packageView } from './edition.ts'
+import { currentPreview, packageView } from './edition.ts'
 import { topics } from '../src/product/model.ts'
 import type { Plugin, Connect } from 'vite'
-import { workspace, session, work, execute, audit, check, need, type Workspace } from './work.ts'
+import {
+  workspace,
+  session,
+  work,
+  execute,
+  audit,
+  check,
+  need,
+  replayAllowed,
+  type Workspace,
+} from './work.ts'
 import type { Fields, Person } from '../src/work/types.ts'
 
 function read(data: Workspace, a: Person, group: string, id?: string) {
@@ -37,7 +49,7 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
   if (group === 'assistant' && (a.writer || a.admin)) return chatView(data, a)
   check(a.writer, '已限制访问', 'ACCESS_DENIED')
   if (group === 'code') {
-    const e = need(data.editions.find((x) => x.id === id))
+    const e = need(data.editions.find((x) => x.id === id && canReadEdition(data, a, x)))
     return {
       id: e.id,
       entries: e.code.map((pin) => ({
@@ -49,7 +61,7 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
     }
   }
   if (group === 'assets') {
-    const source = need(data.assets.find((x) => x.id === id))
+    const source = need(readableAssets(data, a).find((x) => x.id === id))
     const item = { ...source, revisions: source.revisions.filter((x) => !x.blocked) }
     return item.owner === a.id
       ? item
@@ -66,7 +78,61 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
   if (group === 'packages') {
     const pkg = packageView(data, need(id))
     const origin = originOf(data, pkg.edition.productId)
+    const example = {
+      name: '群组样本',
+      title: '查询与变更共用一处争议。四人上限是否包含主号？',
+      question: '人数口径',
+      options: ['一主三副', '一主四副'],
+      label: '导入群组样本',
+    }
     const batch = data.batches.find((b) => b.id === pkg.review.batchId)
+    const allowed = canReadEdition(data, a, pkg.edition)
+    if (!allowed) {
+      const delegatedIssues = !batch?.revoked && pkg.review.conflicts?.filter((x) => x.recipient === a.id)
+      const sample = !batch && pkg.review.delegate === a.id
+      check(
+        pkg.edition.state === 'editing' && (sample || (delegatedIssues && delegatedIssues.length)),
+        '需要产品授权',
+        'ACCESS_DENIED',
+      )
+      const { id: draftId, productId, seq, state, version } = pkg.edition
+      return {
+        owner: pkg.owner,
+        mode: pkg.mode,
+        example: sample ? example : undefined,
+        delegatedIssues: delegatedIssues || [],
+        edition: {
+          id: draftId,
+          productId,
+          seq,
+          state,
+          version,
+          manifestRef: pkg.edition.manifestRef,
+          pins: [],
+          capabilities: [],
+          code: [],
+          standards: [],
+          edges: [],
+        },
+        review: {
+          author: pkg.review.author,
+          delegate: sample ? a.id : undefined,
+          sources: sample ? pkg.review.sources : [],
+          clauses: [],
+          checks: {},
+          history: [],
+          mandatory: [],
+        },
+        definitions: [],
+        blockers: [],
+        impact: [],
+      }
+    }
+    if (a.id !== pkg.owner && pkg.edition.state === 'published') {
+      pkg.definitions = pkg.definitions.filter((d) =>
+        pkg.edition.capabilities.some((c) => c.capabilityId === d.id),
+      )
+    }
     if (batch && a.id !== pkg.owner && pkg.review.delegate !== a.id) {
       return {
         ...pkg,
@@ -76,36 +142,51 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
           sources: [],
           clauses: pkg.review.clauses
             .filter((x) => x.approved)
-            .map(({ name, text, approved, revision }) => ({ name, text, approved, revision, source: '已核准' })),
+            .map(({ name, text, approved, revision }) => ({
+              name,
+              text,
+              approved,
+              revision,
+              source: '已确认',
+            })),
           checks: pkg.review.checks,
           mandatory: pkg.review.mandatory,
           history: pkg.review.history,
         },
       }
     }
+    const preview = currentPreview(data, pkg.edition)
     return {
       ...pkg,
       intake: origin ? { id: origin.id, seq: origin.seq } : undefined,
       review: { ...pkg.review, batchSeq: batch?.seq },
-      previewId: data.previews.findLast((x) => x.draftId === id)?.previewId,
+      example:
+        pkg.review.sample || (a.id === pkg.owner && !pkg.edition.parentRelease && !pkg.published)
+          ? example
+          : undefined,
+      previewId: preview?.previewId,
+      previewExpiresAt: preview?.expiresAt,
     }
   }
   if (group === 'projects') return id ? taskView(data, id, a) : projectList(data)
   if (group === 'operations') return inbox(data, a)
-  if (group === 'directory')
+  if (group === 'directory') {
+    const products = visibleProducts(data, a)
+    const allowed = new Set(products.flatMap((p) => p.capabilityIds))
     return {
       titles: topics.map((name, i) => ({ id: 'standard-' + i, name })),
-      definitions: data.definitions,
-      summaries: data.summaries,
-      assets: data.assets.map(({ id, name, category, revision, shared, listedIn }) => ({
+      definitions: data.definitions.filter((d) => allowed.has(d.id)),
+      summaries: data.summaries.filter((s) => products.some((p) => p.id === s.id)),
+      assets: readableAssets(data, a).map(({ id, name, category, revision, shared, listedIn }) => ({
         id,
         name,
         category,
         revision,
         shared,
-        listedIn: listedIn?.filter((productId) => data.products.some((p) => p.id === productId)),
+        listedIn: listedIn?.filter((productId) => products.some((p) => p.id === productId)),
       })),
     }
+  }
 }
 
 export function createHandler(): Connect.NextHandleFunction {
@@ -240,13 +321,19 @@ export function createHandler(): Connect.NextHandleFunction {
           (x) => x.actor === actor.id && x.key === f.key && x.op === f.op && x.target === f.target,
         )
         check(settingsOps.includes(f.op ?? '') ? actor.admin : actor.writer, '没有访问权限', 'ACCESS_DENIED')
+        if (old && ['createProduct', 'editProduct'].includes(old.op))
+          check(replayAllowed(db, actor, old.op, old.target), '产品已移交', 'ACCESS_DENIED')
         res.end(JSON.stringify(old?.outcome ?? { state: 'unknown' }))
         return
       }
       const operation = Object.entries(auxiliary).find(([, path]) => path === id)?.[0]
       check(operation, '操作不存在', 'NOT_FOUND')
       const version = req.headers['if-match']
-      check(typeof version === 'string' && /^"[1-9][0-9]*"$/.test(version), '缺少版本条件', 'IF_MATCH_REQUIRED')
+      check(
+        typeof version === 'string' && /^"[1-9][0-9]*"$/.test(version),
+        '缺少版本条件',
+        'IF_MATCH_REQUIRED',
+      )
       res.end(
         JSON.stringify(
           execute(

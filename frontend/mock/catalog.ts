@@ -170,7 +170,14 @@ export function catalog() {
         scope: '面向营业人员，统一客户服务、订单处理和群组管理的业务标准。',
       },
       { id: 'p-2', department: '业务支撑产品部', team: '规则产品组', scope: '集中维护业务规则与适用条件。' },
-    ] as { id: string; scope: string; department?: string; team?: string }[],
+    ] as {
+      id: string
+      scope: string
+      department?: string
+      team?: string
+      lead?: string
+    }[],
+    releaseInfo: {} as Record<string, import('../src/shared/navigation.ts').ProductIdentity>,
     assets,
     definitions,
     editions,

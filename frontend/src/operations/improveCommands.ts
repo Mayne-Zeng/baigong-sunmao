@@ -18,6 +18,16 @@ export async function improveCommands(
     operationId = op,
   ) => ({ path, body, message, scope, version, operationId })
   const candidate = 'candidates/' + id
+  async function comparisonSteps(project: string, event: string, releaseId: string) {
+    const path = 'projects/' + project + '/receipts/' + encodeURIComponent(event) + '/compare'
+    const scope = project + '~' + event
+    const draft = await request<W.Edition>('releases/' + releaseId + '/manifest')
+    return [
+      write(path, { mode: 'execution' } satisfies W.Compare, '已核对原执行版', scope, undefined, 'compare'),
+      write(path, { mode: 'target', draftId: draft.id, draftSeq: draft.seq } satisfies W.Compare,
+        '已核对目标修订', scope, undefined, 'compare'),
+    ]
+  }
   switch (op) {
     case 'verifyExternal':
     case 'correctEvidence': {
@@ -60,31 +70,13 @@ export async function improveCommands(
       )
     case 'compare':
       return write(
-        'projects/' + project + '/receipts/' + event + '/compare',
+        'projects/' + project + '/receipts/' + encodeURIComponent(event) + '/compare',
         { mode: 'execution' } satisfies W.Compare,
         '已核对原执行版',
         project + '~' + event,
       )
     case 'confirmShare': {
       const proposalRef = await ref('proposal', f.proposed)
-      const first = write(
-        'projects/' + project + '/receipts/' + event + '/compare',
-        { mode: 'execution' } satisfies W.Compare,
-        '已核对原执行版',
-        project + '~' + event,
-        undefined,
-        'compare',
-      )
-      const release = await request<W.Release>('releases/' + f.target)
-      const draft = await request<W.Edition>('editions/' + release.draftId)
-      const second = write(
-        first.path,
-        { mode: 'target', draftId: draft.id, draftSeq: draft.seq } satisfies W.Compare,
-        '已核对目标修订',
-        first.scope,
-        undefined,
-        'compare',
-      )
       return {
         ...write(
           candidate + '/share-confirmations',
@@ -93,36 +85,44 @@ export async function improveCommands(
           id,
           seq,
         ),
-        before: [first, second],
+        before: await comparisonSteps(project, event, f.target!),
       }
     }
     case 'appendSource': {
       if (f.confirm !== 'on') throw new Failure('INVALID_INPUT', '请先核实共享范围和用途。')
       const source = f.source!
       const proof = (kind: string) => ref(kind, source, id)
-      return write(
-        candidate + '/contributions',
-        {
-          comparisonId: source,
-          sharingRef: await proof('sharing-source'),
-          extractRef: await proof('extract-source'),
-          redactionRef: await proof('redaction-source'),
-          projectConfirmation: await proof('project-confirmation'),
-          mergeConfirmation: await ref('merge', JSON.stringify({ source, confirm: f.confirm })),
-        } satisfies W.AddSource,
-        '已合并独立来源',
-        id,
-        seq,
-      )
+      return {
+        ...write(
+          candidate + '/contributions',
+          {
+            comparisonId: source,
+            sharingRef: await proof('sharing-source'),
+            extractRef: await proof('extract-source'),
+            redactionRef: await proof('redaction-source'),
+            projectConfirmation: await proof('project-confirmation'),
+            mergeConfirmation: await ref('merge', JSON.stringify({ source, sourceSeq: f.sourceSeq, confirm: f.confirm, proposed: f.proposed })),
+          } satisfies W.AddSource,
+          '已合并来源',
+          id,
+          seq,
+        ),
+        before: await comparisonSteps(project, event, f.target!),
+      }
     }
-    case 'claim':
-      return write(
-        candidate + '/review',
-        { proposalRef, confirmationRef: await ref('claim', f.proposed || '认领评审') } satisfies W.Review,
-        '已更新候选评审',
-        id,
-        seq,
-      )
+    case 'claim': {
+      const sources: { project: string; event: string }[] = JSON.parse(f.recompare ?? '[]')
+      return {
+        ...write(
+          candidate + '/review',
+          { proposalRef, confirmationRef: await ref('claim', f.proposed || '开始处理') } satisfies W.Review,
+          f.proposed ? '已重新核对来源和共享范围' : '可填写采纳理由和新稿版本',
+          id,
+          seq,
+        ),
+        before: (await Promise.all(sources.map((x) => comparisonSteps(x.project, x.event, f.target!)))).flat(),
+      }
+    }
     case 'returnCandidate':
       return write(
         candidate + '/return',
@@ -146,7 +146,7 @@ export async function improveCommands(
           findingIds: target.contributions.map((x) => x.id),
           confirmationRef: await ref('adopt', JSON.stringify(f)),
         } satisfies W.AdoptInput,
-        '已采纳，等待独立复测',
+        '已采纳到新稿，请按用途复测。',
         id,
         seq,
       )

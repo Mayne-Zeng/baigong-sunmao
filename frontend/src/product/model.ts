@@ -1,6 +1,8 @@
 import { validId } from '../location.ts'
 import type { ReleaseLocation } from '@/location'
 
+export const versionPattern = /^V\d+\.\d+$/
+export const versionHint = '请按 V主版本.次版本 填写，例如 V1.0'
 export const kinds = {
   knowledge: '知识',
   model: '模型',

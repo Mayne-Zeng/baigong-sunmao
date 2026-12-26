@@ -1,4 +1,5 @@
-import { FormArea } from '@/components/ui/form'
+import { VersionField } from '@/work/Forms'
+import { FormArea, FormInput } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/shared/ui'
 import { DateInput } from '@/components/ui/date-input'
@@ -40,6 +41,9 @@ function Upgrade({ data }: { data: Record<string, string> }) {
     </CommandForm>
   )
 }
+function candidateLabel(state: string) {
+  return state === '待认领' ? '待核对' : state === '评审中' ? '处理中' : state
+}
 function Improvements({
   d,
   product,
@@ -58,7 +62,9 @@ function Improvements({
   const nav = useNavigation()
   const [execution, selectExecution] = useState('')
   const stateOf = (id: string) => d.candidates.find((c) => c.sources.includes(id))?.state ?? '待处理'
-  const portfolio = d.items.filter((i) => (receiptId ? i.id === receiptId : !product || i.productId === product))
+  const portfolio = d.items.filter((i) =>
+    receiptId ? i.id === receiptId : !product || i.productId === product,
+  )
   const versions = [...new Set(portfolio.map((i) => i.actual))].filter(Boolean)
   const selected = !receiptId && versions.includes(execution) ? execution : ''
   const items = portfolio.filter((i) => !selected || i.actual === selected)
@@ -94,7 +100,8 @@ function Improvements({
             <div className="range">
               {['全部', '待处理', '待认领', '评审中', '待复测', '已纳入'].map((s) => (
                 <button key={s} aria-pressed={s === phase} onClick={() => change(s)}>
-                  {s} {s === '全部' ? items.length : items.filter((x) => matches(x.id, s)).length}
+                  {candidateLabel(s)}{' '}
+                  {s === '全部' ? items.length : items.filter((x) => matches(x.id, s)).length}
                 </button>
               ))}
             </div>
@@ -109,7 +116,7 @@ function Improvements({
                     <div>
                       <div className="flow-title">
                         <span className={'chip ' + (existing ? 'green' : 'warn')}>
-                          {existing?.state ?? '待处理'}
+                          {candidateLabel(existing?.state ?? '待处理')}
                         </span>
                         <b>{item.asset}</b>
                       </div>
@@ -148,14 +155,25 @@ function Improvements({
                       </div>
                     </div>
                     <pre>{item.body}</pre>
+                    <p>{item.verified ? '项目执行已独立核证' : '提交人已确认共享，项目执行未独立核证'}</p>
+                    {item.excerpt && (
+                      <>
+                        <h3>获准共享的片段</h3>
+                        <pre>{item.excerpt}</pre>
+                      </>
+                    )}
                     <p>核实责任人　{item.assignee}</p>
                     <p>
                       共享稿受众　{item.audience === 'maintainer' ? '仅产品维护人' : '本产品协作者'}　·　
                       {item.condition || '通用条件'}
                     </p>
                     <FindingTrace item={item} />
-                    {(a.id === item.submittedBy || a.id === item.assignee) && (
-                      <CommandForm op="editItem" data={{ id: item.id, seq: String(item.seq) }} label="转交核实">
+                    {(item.canPrepare || a.id === item.assignee) && (
+                      <CommandForm
+                        op="editItem"
+                        data={{ id: item.id, seq: String(item.seq) }}
+                        label="转交核实"
+                      >
                         <Select field name="person" aria-label="转交给">
                           {w.people
                             .filter((x) => x.writer && x.enabled)
@@ -167,7 +185,7 @@ function Improvements({
                         </Select>
                       </CommandForm>
                     )}
-                    {a.id === item.submittedBy && !existing && (
+                    {item.canPrepare && !existing && (
                       <Act op="compare" data={{ id: item.id, event: item.receipt, project: item.projectId }}>
                         只核对原执行版
                       </Act>
@@ -176,10 +194,10 @@ function Improvements({
                       <p role="note">尚无匹配的目标修订。保留原执行差异，待目标确定后再共享。</p>
                     )}
                     {!existing && item.match === 'existing' && (
-                      <p>目标原件已包含相同内容，保留核证关联，无需重建候选。</p>
+                      <p>目标原件已包含相同内容，保留来源关联，无需重建候选。</p>
                     )}
                     {!existing && item.match === 'review' && <p>适用条件或规则有变化，需要人工核实差异。</p>}
-                    {a.id === item.submittedBy &&
+                    {item.canPrepare &&
                       !existing &&
                       item.match !== 'existing' &&
                       item.targetRev !== '待定' && (
@@ -200,7 +218,7 @@ function Improvements({
                             )}
                             <FormArea
                               key={item.destination + '-' + item.seq}
-                              defaultValue={item.suggestion ?? ''}
+                              defaultValue={item.excerpt ?? item.suggestion ?? ''}
                               aria-label="共享稿"
                               name="proposed"
                               required
@@ -211,6 +229,8 @@ function Improvements({
                             .filter(
                               (c) =>
                                 c.state === '待认领' &&
+                                c.canManage &&
+                                c.asset === item.assetId &&
                                 c.target === item.destination &&
                                 c.execution === item.actual &&
                                 (c.audience ?? 'product') === (item.audience ?? 'product') &&
@@ -220,11 +240,26 @@ function Improvements({
                               <CommandForm
                                 key={c.id}
                                 op="appendSource"
-                                data={{ id: c.id, seq: String(c.seq ?? 1), source: item.id }}
+                                data={{
+                                  id: c.id,
+                                  seq: String(c.seq ?? 1),
+                                  source: item.id,
+                                  sourceSeq: String(item.seq),
+                                  project: item.projectId,
+                                  event: item.receipt,
+                                  target: item.destination,
+                                }}
                                 label="合并来源"
                               >
+                                <FormArea
+                                  name="proposed"
+                                  aria-label="补充共享内容"
+                                  defaultValue={item.excerpt ?? item.suggestion ?? ''}
+                                  placeholder="填写脱敏补充内容。留空只关联来源。"
+                                />
                                 <label>
-                                  <input type="checkbox" name="confirm" /> 确认适用同一候选　{c.proposed}
+                                  <FormInput type="checkbox" name="confirm" required /> 确认适用同一候选　
+                                  {c.proposed}
                                 </label>
                               </CommandForm>
                             ))}
@@ -245,6 +280,7 @@ function Improvements({
               (phase === '全部' || (phase === '待处理' && c.state !== '已纳入') || phase === c.state),
         )
         .map((c) => {
+          const sources = d.items.filter((i) => c.sources.includes(i.id) && i.canPrepare)
           const data = {
             id: c.id,
             seq: String(c.seq ?? 1),
@@ -253,14 +289,29 @@ function Improvements({
             draft: c.draft ?? '',
             parts: JSON.stringify(c.parts.map((x) => x.text)),
           }
+          const target = sources[0]
+          const shifted =
+            target &&
+            !c.draft &&
+            ['待认领', '评审中', '已退回', '需重比'].includes(c.state) &&
+            target.destination !== c.target
+          const retry = {
+            ...data,
+            target: shifted ? target.destination : c.target,
+            recompare: JSON.stringify(sources.map((i) => ({ project: i.projectId, event: i.receipt }))),
+          }
           return (
             <Panel
               key={c.id}
-              title={'候选 · ' + c.execution + ' · ' + c.sources.length + ' 份来源'}
-              action={<span className="badge">{c.state}</span>}
+              title={
+                c.canManage
+                  ? '候选 · ' + c.execution + ' · ' + c.sources.length + ' 份来源'
+                  : '项目影响 · ' + c.execution
+              }
+              action={c.canManage && <span className="badge">{candidateLabel(c.state)}</span>}
             >
-              <pre>{c.proposed}</pre>
-              <p>{c.reason}</p>
+              {c.proposed && <pre>{c.proposed}</pre>}
+              {c.reason && <p>{c.reason}</p>}
               {c.parts.map(
                 (part, i) =>
                   part.included !== undefined && (
@@ -270,23 +321,43 @@ function Improvements({
                     </div>
                   ),
               )}
-              {c.state === '需重比' && (
-                <CommandForm op="claim" label="重新确认剩余贡献" data={data}>
+              {c.canManage &&
+                shifted &&
+                (sources.length === c.sources.length &&
+                target.destination &&
+                sources.every(
+                  (x) =>
+                    x.destination === target.destination && x.targetRev !== '待定' && x.match !== 'existing',
+                ) ? (
+                  <CommandForm key={target.destination} op="claim" label="重新比对并确认候选" data={retry}>
+                    <p>目标已变更至 {target.target}。请核对原执行版和新目标的差异，重新确认共享范围。</p>
+                    <FormArea
+                      name="proposed"
+                      defaultValue={c.state === '需重比' ? '' : c.proposed}
+                      required
+                      aria-label="重核共享稿"
+                    />
+                  </CommandForm>
+                ) : (
+                  <p>目标或共享来源已变化，请核实授权及目标修订。已包含的内容无需重复采纳。</p>
+                ))}
+              {c.canManage && !shifted && c.state === '需重比' && (
+                <CommandForm op="claim" label="重新确认剩余贡献" data={retry}>
+                  <p>部分来源已撤回。请只根据剩余片段重新填写共享稿，提交时会重新比对两个版本。</p>
                   <Input name="proposed" label="重核共享稿" />
                 </CommandForm>
               )}
-              {c.state === '已退回' &&
-                c.sources.every((id) => items.some((x) => x.id === id && x.submittedBy === a.id)) && (
-                  <CommandForm op="claim" label="补正并重新提交" data={data}>
-                    <FormArea name="proposed" defaultValue={c.proposed} required aria-label="补正共享稿" />
-                  </CommandForm>
-                )}
-              {c.state === '待认领' && (
+              {c.canManage && !shifted && c.state === '已退回' && (
+                <CommandForm op="claim" label="补正并重新提交" data={retry}>
+                  <FormArea name="proposed" defaultValue={c.proposed} required aria-label="补正共享稿" />
+                </CommandForm>
+              )}
+              {c.canManage && !shifted && c.state === '待认领' && (
                 <Act op="claim" data={data}>
-                  认领评审
+                  开始处理
                 </Act>
               )}
-              {c.assignee === a.id && c.state === '评审中' && (
+              {c.canManage && !shifted && c.assignee === a.id && c.state === '评审中' && (
                 <>
                   <CommandForm op="adopt" data={data} label="采纳到新稿">
                     {c.parts.length > 1 &&
@@ -296,14 +367,14 @@ function Improvements({
                         </label>
                       ))}
                     <Input name="reason" label="采纳理由" />
-                    <Input name="version" label="新稿版本" />
+                    <VersionField label="新稿版本" />
                   </CommandForm>
                   <CommandForm op="returnCandidate" data={data} label="退回候选">
                     <Input name="reason" label="退回理由" />
                   </CommandForm>
                 </>
               )}
-              {c.draft && (
+              {c.draft && !['来源失效', '需重比'].includes(c.state) && (
                 <div className="line">
                   <Link className="link" to="/editions/$draftId" params={{ draftId: c.draft }}>
                     打开采纳稿 · 修订 {c.revision} →
@@ -356,7 +427,11 @@ function Improvements({
                       {p.stage === '已结案' && p.owner === a.id && (
                         <details>
                           <summary>条件变化，重新核实本路径</summary>
-                          <CommandForm op="disposition" label="重新核实" data={{ ...path, decision: 'pending' }}>
+                          <CommandForm
+                            op="disposition"
+                            label="重新核实"
+                            data={{ ...path, decision: 'pending' }}
+                          >
                             <Input name="basis" label="变化依据" />
                           </CommandForm>
                         </details>
@@ -380,7 +455,8 @@ function Improvements({
                         <p>影响已排除</p>
                       ) : p.decision === 'pending' ? (
                         <p>影响待核实</p>
-                      ) : p.stage === '已结案' && (!p.project || !p.baseline) ? null : p.stage === '已结案' ? (
+                      ) : p.stage === '已结案' && (!p.project || !p.baseline) ? null : p.stage ===
+                        '已结案' ? (
                         <Upgrade data={path} />
                       ) : (
                         <CommandForm
@@ -494,7 +570,14 @@ function Costs({ d }: { d: Inbox }) {
           <Input name="source" label="原始工时编号" />
           <Input name="period" label="归属期间" />
           <Input name="saved" type="number" step="any" label="开发节约人时" />
-          <Input name="maintenance" type="number" step="any" min={0} optional label="维护增加人时，未知留空" />
+          <Input
+            name="maintenance"
+            type="number"
+            step="any"
+            min={0}
+            optional
+            label="维护增加人时，未知留空"
+          />
           <Input name="share" type="number" step="any" max={100} label="分摊百分比" />
         </CommandForm>
         {d.costs.map((c) => (
@@ -591,7 +674,7 @@ export default function Operations() {
   if (!data || error) return <State error={error} retry={() => void refetch()} />
   return (
     <div className="stack operations">
-      <PageHeader title="运营" subtitle="查看产品标准、资产复用和各版本的回流成果。">
+      <PageHeader title="运营分析" subtitle="查看产品标准、资产复用和各版本的回流成果。">
         {receiptId ? (
           <Link className="link" to="/operations">
             返回运营概览

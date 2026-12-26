@@ -77,9 +77,14 @@ test('版本稿按产品作用域创建和回读，缺证预览不得发布', as
   const auth = await login(request)
   const product = await request.get(base + 'products/p-2')
   const headers = { ...auth, 'Idempotency-Key': 'new-edition', 'If-Match': product.headers().etag! }
+  const invalid = await request.post(base + 'products/p-2/editions', {
+    headers: { ...headers, 'Idempotency-Key': 'invalid-version' },
+    data: { kind: 'initial', version: 'Test-11' },
+  })
+  expect(invalid.status()).toBe(400)
   const edition = await request.post(base + 'products/p-2/editions', {
     headers,
-    data: { kind: 'initial', version: 'Test-11' },
+    data: { kind: 'initial', version: 'V11.0' },
   })
   expect(edition.status()).toBe(200)
   const e = await edition.json()
@@ -167,7 +172,10 @@ test('拒绝与上传文件不一致的摘录', async ({ request }) => {
   const text = (n: number) =>
     JSON.stringify({ fileRef, name: '人数.txt', rows: [{ position: '第 1 行', text: '人数:' + n }] })
   const verify = (n: number) =>
-    request.post('/api/sample/references', { headers, data: { kind: 'excerpt', subject: 'draft', text: text(n) } })
+    request.post('/api/sample/references', {
+      headers,
+      data: { kind: 'excerpt', subject: 'draft', text: text(n) },
+    })
   expect((await verify(4)).status()).toBe(400)
   expect((await verify(2)).ok()).toBeTruthy()
 })
@@ -181,7 +189,8 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
   const p = (await (await request.get('/api/sample/projects/west')).json()).project
   const inst = 'instances/' + p.instanceId
   const ref = async (kind: string, text: string, subject: string) =>
-    (await (await request.post('/api/sample/references', { headers, data: { kind, subject, text } })).json()).ref
+    (await (await request.post('/api/sample/references', { headers, data: { kind, subject, text } })).json())
+      .ref
   const grant = await request.post(base + 'connections/grants', {
     headers,
     data: {
@@ -269,7 +278,10 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
   expect(await call('submit_confirmed_result', args)).toEqual(receipt)
   expect(
     (
-      await send('tools/call', { name: 'submit_confirmed_result', arguments: { ...args, content: '另一份原文' } })
+      await send('tools/call', {
+        name: 'submit_confirmed_result',
+        arguments: { ...args, content: '另一份原文' },
+      })
     ).status(),
   ).not.toBe(200)
   expect(await call('get_result_receipt', { eventId: data.eventId })).toEqual(receipt)
@@ -296,7 +308,13 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
   }
   const segmentRef = await ref(
     'segment',
-    JSON.stringify({ target: id, kind: 'test', audience: 'product', condition: '', previous: 'unknown-prior' }),
+    JSON.stringify({
+      target: id,
+      kind: 'test',
+      audience: 'product',
+      condition: '',
+      previous: 'unknown-prior',
+    }),
     grantId,
   )
   const sequenced = { ...data, eventId: 'before-prior', segmentRef }
@@ -331,9 +349,9 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
   headers = await login(request)
 
   expect((await (await send('tools/list')).json()).result.tools).toHaveLength(0)
-  expect((await send('tools/call', { name: 'read_project_item', arguments: { contextRef, id } })).status()).toBe(
-    403,
-  )
+  expect(
+    (await send('tools/call', { name: 'read_project_item', arguments: { contextRef, id } })).status(),
+  ).toBe(403)
   expect(await call('get_result_receipt', { eventId: data.eventId })).toEqual(revoke)
   expect(
     (
@@ -343,9 +361,9 @@ test('工具只读目录、本人上下文及回传独立授权，跨实例和�
       })
     ).ok(),
   ).toBeTruthy()
-  expect((await send('tools/call', { name: 'read_project_item', arguments: { contextRef, id } })).status()).toBe(
-    403,
-  )
+  expect(
+    (await send('tools/call', { name: 'read_project_item', arguments: { contextRef, id } })).status(),
+  ).toBe(403)
 })
 test('账号限制、策略、本人审计、能力续写和交接按当前授权回读', async ({ request }) => {
   let headers = await login(request, 'admin')
@@ -394,7 +412,12 @@ test('账号限制、策略、本人审计、能力续写和交接按当前授�
   headers = await login(request)
   const product = await get('products/p-2')
   const input = await post('products/p-2/capability-drafts', { statement: '对账申请' }, 'cap', product.seq)
-  const saved = await post('capability-drafts/' + input.id, { statement: '对账后申请退款' }, 'edit', input.seq)
+  const saved = await post(
+    'capability-drafts/' + input.id,
+    { statement: '对账后申请退款' },
+    'edit',
+    input.seq,
+  )
   expect(await get('capability-drafts/' + input.id)).toEqual(saved)
   expect(
     (
@@ -426,9 +449,9 @@ test('检索、分页、执行依据、回流项与影响按实际引用回读',
   }
   const list = await get('assets?limit=1')
   expect((await get('assets?limit=1&cursor=' + list.next)).items[0].id).not.toBe(list.items[0].id)
-  expect((await query('assets/search', { term: '订单续办', scopeRef: 'workspace' })).items.length).toBeGreaterThan(
-    0,
-  )
+  expect(
+    (await query('assets/search', { term: '订单续办', scopeRef: 'workspace' })).items.length,
+  ).toBeGreaterThan(0)
   const inputs = await get('projects/west/receipts/return-01/findings')
   const finding = await get('findings/' + inputs.items[0].id)
   expect((await get('work-items/' + finding.receiptId)).items[0].id).toBe('product')

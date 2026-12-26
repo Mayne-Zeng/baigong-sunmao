@@ -20,10 +20,10 @@ test('产品筛选共用菜单，键盘退出、清空条件和悬停均不改�
   await expect(field).toBeFocused()
   await expect(field).toHaveText('全部分型')
   await pick(field, 'interface')
-  await expect(p.locator('.product-row')).toHaveCount(1)
+  await expect(p.locator('.catalog-row')).toHaveCount(1)
   await button(p, '清除筛选').click()
   await expect(field).toHaveText('全部分型')
-  await expect(p.locator('.product-row')).toHaveCount(2)
+  await expect(p.locator('.catalog-row')).toHaveCount(2)
   await expect(p.locator('main select:visible')).toHaveCount(0)
 })
 test('回流行底色贴合容器，展开、收起均保持整行可点', async ({ page: p }) => {
@@ -123,7 +123,7 @@ test('必填偏好为空时聚焦菜单，选择后提交契约值', async ({ pa
 test('已选发布版只跟随同一产品的当前会话，返回名录后保留，刷新重置', async ({ page: p }) => {
   await pick(combo(p, '选择版本'), 'r1')
   await expect(p.getByRole('main').locator('.domain').first()).toBeVisible()
-  await p.getByRole('complementary').getByRole('link', { name: '产品', exact: true }).click()
+  await p.getByRole('complementary').getByRole('link', { name: '产品管理', exact: true }).click()
   const title = p.getByRole('heading', { name: '统一工作台' })
   await title.click()
   await expect(p).toHaveURL(/releases\/r1$/)
@@ -173,4 +173,84 @@ test('运营从进度条进入版本证据，资产按修订去重且切版重�
   await expect(combo(p, '选择页码')).toHaveAttribute('data-value', '0')
   await expect(evidence.getByRole('button', { name: '全部 24' })).toBeVisible()
   await expect(evidence.getByRole('button', { name: '已验证复用 0' })).toBeVisible()
+})
+
+// Design language (frontend/DESIGN.md): self-highlighting items never touch each other.
+test('相邻可高亮条目之间保留间距', async ({ page }) => {
+  const scan = () => {
+    const out: string[] = []
+    const skip = (el: Element) =>
+      !!el.closest(
+        '[role=listbox],[role=menu],table,.segmented,.tabs,.product-tabs,.settings-tabs,[role=tablist],.calendar-menu,.select-menu',
+      )
+    const groups = new Map<Element, Element[]>()
+    for (const el of document.querySelectorAll(
+      'a,button,summary,[role=button],[aria-pressed],.line,.identity',
+    )) {
+      if (skip(el)) continue
+      const r = el.getBoundingClientRect()
+      if (r.width < 24 || r.height < 20 || r.height > 140) continue
+      const cs = getComputedStyle(el)
+      if (parseFloat(cs.borderTopLeftRadius) < 4 || cs.visibility === 'hidden') continue
+      const key = el.parentElement
+      if (!key) continue
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(el)
+    }
+    for (const [parent, els] of groups) {
+      for (let i = 1; i < els.length; i++) {
+        const prev = els[i - 1]!
+        const cur = els[i]!
+        const a = prev.getBoundingClientRect()
+        const c = cur.getBoundingClientRect()
+        const sameRow = Math.abs(a.top - c.top) < 4
+        const gap = sameRow ? c.left - a.right : c.top - a.bottom
+        const sizeOk = sameRow ? Math.abs(a.height - c.height) < 6 : Math.abs(a.width - c.width) < 80
+        if (gap < 3 && sizeOk && (sameRow ? c.left >= a.left : c.top >= a.top))
+          out.push(
+            parent.tagName.toLowerCase() +
+              '.' +
+              [...parent.classList].join('.') +
+              ' «' +
+              prev.textContent?.trim().slice(0, 14) +
+              '» | «' +
+              cur.textContent?.trim().slice(0, 14) +
+              '»',
+          )
+      }
+    }
+    return out
+  }
+  const pages: [string, string[]][] = [
+    ['/', []],
+    ['/products/new', []],
+    [
+      '/products/p-1/releases/r2',
+      ['产品标准', '能力与资产', '产品资产', '代码与仓库', '变更影响', '项目实例', '整版清单', '版本记录'],
+    ],
+    ['/assets', []],
+    ['/projects', []],
+    ['/projects/west', []],
+    ['/operations', []],
+    ['/work', []],
+    ['/profile', []],
+    ['/settings/workspace', []],
+  ]
+  const findings: string[] = []
+  for (const [url, tabs] of pages) {
+    await page.goto(url)
+    await expect(page.locator('main h1, main h2').first()).toBeVisible()
+    await expect(page.locator('aside nav .nav')).toHaveCount(5)
+    if (tabs.length) await expect(page.locator('.product-tabs > button')).toHaveCount(9)
+    findings.push(...(await page.evaluate(scan)).map((f) => url + ' ' + f))
+    for (const tab of tabs) {
+      await page
+        .locator('.product-tabs')
+        .getByRole('button', { name: new RegExp('^' + tab) })
+        .click()
+      findings.push(...(await page.evaluate(scan)).map((f) => url + '#' + tab + ' ' + f))
+    }
+    findings.push(...(await page.evaluate(scan)).map((f) => url + ' ' + f))
+  }
+  expect(findings).toEqual([])
 })

@@ -66,6 +66,8 @@ export function VersionChanges({ view }: { view: Props }) {
   const base = p.releases.find((r) => r.id === e.parentRelease)
   const original = useManifest(p, base?.id, 'comparison')
   const delta = original.data && !original.error ? changes(e, original.data, dir) : []
+  if (view.draft?.dependencyChanged)
+    delta.push({ label: '运行依赖', added: [], removed: [], updated: ['按需项要求'] })
   return (
     <Section
       title="版本变化"
@@ -88,7 +90,8 @@ export function VersionChanges({ view }: { view: Props }) {
       ) : (
         <div className="change-lines">
           <p>
-            <b>{e.version}</b>　
+            <b>{e.version}</b>
+            {' · '}
             {base
               ? delta
                   .flatMap((d) =>
@@ -99,7 +102,9 @@ export function VersionChanges({ view }: { view: Props }) {
                   .join('，') || '能力、标准、资产引用和仓库与来源版一致。'
               : e.parentRelease
                 ? '来源版待核'
-                : '首次发布，暂无来源版。'}
+                : view.draft
+                  ? '首版准备中，暂无来源版。'
+                  : '首次发布，暂无来源版。'}
           </p>
           {delta.map((d) => (
             <details key={d.label}>
@@ -167,7 +172,14 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
       tab: '能力与资产',
       prior: parent?.capabilities.length,
     },
-    { name: '产品资产', icon: Layers, n: pins.length, unit: '份', tab: '产品资产', prior: parent?.pins.length },
+    {
+      name: '产品资产',
+      icon: Layers,
+      n: pins.length,
+      unit: '份',
+      tab: '产品资产',
+      prior: parent?.pins.length,
+    },
     {
       name: '代码仓库',
       icon: CodeXml,
@@ -217,6 +229,16 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
             </Link>
           )}
         </div>
+        {view.draft && (
+          <div className="draft-guidance">
+            <span>
+              {view.draft.blockers.length ? view.draft.blockers[0] : '已通过检查，可预览整版并确认发布。'}
+            </span>
+            <button type="button" className="link" onClick={() => go('整版清单')}>
+              查看整版清单 <ChevronRight size={15} />
+            </button>
+          </div>
+        )}
         <div className="metrics">
           {metrics.map(({ name, icon: Icon, n, unit, tab, prior }) => (
             <button key={name} onClick={() => (tab === '产品资产' ? assets() : go(tab))}>
@@ -233,7 +255,9 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
                     较 {parent.label} {n === prior ? '持平' : (n > prior ? '+' : '') + (n - prior)}
                   </small>
                 )}
-                {tab === '项目实例' && pending !== undefined && <small>{pending} 项回流待处理</small>}
+                {tab === '项目实例' && !view.draft && pending !== undefined && (
+                  <small>{pending} 项回流待处理</small>
+                )}
               </div>
             </button>
           ))}
@@ -242,7 +266,11 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
       <button className="standards-jump" onClick={() => go('产品标准')}>
         <BookOpen size={18} />
         <b>六项公共标准</b>
-        <small>{caps.length} 项能力 · 按本版固定修订查看</small>
+        <small>
+          {view.draft
+            ? view.draft.review.clauses.filter((c) => c.approved).length + ' / 6 已确认'
+            : caps.length + ' 项能力 · 标准随版本固定'}
+        </small>
         <span className="ml-auto">查看标准</span>
         <ChevronRight size={16} />
       </button>
@@ -260,13 +288,24 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
               </div>
             }
           >
+            {!caps.length && (
+              <div className="empty">
+                本版还没有能力。
+                {view.canEdit && (
+                  <button className="link" onClick={() => go('能力与资产')}>
+                    定义或纳入能力
+                  </button>
+                )}
+              </div>
+            )}
             <div className="domain-list">
               {byStandard
                 ? standards
                 : domains.map((domain, i) => {
                     const Icon = domainIcons[i % 3] ?? Box
                     const members = caps.filter((c) => (c.domain ?? '未分组') === domain)
-                    const added = parent && members.every((c) => !parent.capabilities.includes(c.capabilityId))
+                    const added =
+                      parent && members.every((c) => !parent.capabilities.includes(c.capabilityId))
                     return (
                       <div className="domain" key={domain}>
                         <span className="actions">
@@ -292,8 +331,9 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
                                 <b>{c.name ?? c.capabilityId}</b>
                                 <small>
                                   {
-                                    pins.filter((pin) => pin.uses.some((u) => u.capabilityId === c.capabilityId))
-                                      .length
+                                    pins.filter((pin) =>
+                                      pin.uses.some((u) => u.capabilityId === c.capabilityId),
+                                    ).length
                                   }{' '}
                                   份资产
                                 </small>
@@ -307,9 +347,9 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
                   })}
             </div>
             <div className="board-foot">
-              <Link className="link" to="/products/$productId" params={{ productId: p.id }}>
+              <button className="link" onClick={() => go('能力与资产')}>
                 产品能力目录 <ArrowRight size={15} />
-              </Link>
+              </button>
               <button className="link" onClick={() => go('能力与资产')}>
                 <Grid2x2 size={15} />
                 八类核对
@@ -335,7 +375,11 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
             <div className="chart">
               <div
                 className="asset-ring"
-                style={{ background: 'conic-gradient(' + portions.map((x) => x.segment).join(',') + ')' }}
+                style={{
+                  background: !pins.length
+                    ? 'var(--faint)'
+                    : 'conic-gradient(' + portions.map((x) => x.segment).join(',') + ')',
+                }}
               >
                 <div>
                   <strong>{pins.length}</strong>去重资产
@@ -367,27 +411,35 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
               </button>
             }
           >
-            <RelatedProjects projects={projects} />
-            <div className="board-foot">
-              <b>本版待办</b>
-              <span className="count">{pending ?? '待核'}</span>
-            </div>
-            {pending ? (
-              projects?.flatMap((project) =>
-                project.pendingIds.map((id, i) => (
-                  <Link
-                    key={id}
-                    to="/operations/$receiptId"
-                    params={{ receiptId: id }}
-                    className="link pending-link"
-                  >
-                    核对回流差异 {pending > 1 ? project.name + ' · ' + (i + 1) : ''}
-                    <ArrowRight size={15} />
-                  </Link>
-                )),
-              )
+            {view.draft ? (
+              <p className="pending-link">发布后项目才可以采用本版。</p>
             ) : (
-              <small className="pending-link">{pending === 0 ? '当前版本没有待处理事项。' : '待办读取中…'}</small>
+              <>
+                <RelatedProjects projects={projects} />
+                <div className="board-foot">
+                  <b>本版待办</b>
+                  <span className="count">{pending ?? '待核'}</span>
+                </div>
+                {pending ? (
+                  projects?.flatMap((project) =>
+                    project.pendingIds.map((id, i) => (
+                      <Link
+                        key={id}
+                        to="/operations/$receiptId"
+                        params={{ receiptId: id }}
+                        className="link pending-link"
+                      >
+                        核对回流差异 {pending > 1 ? project.name + ' · ' + (i + 1) : ''}
+                        <ArrowRight size={15} />
+                      </Link>
+                    )),
+                  )
+                ) : (
+                  <small className="pending-link">
+                    {pending === 0 ? '当前版本没有待处理事项。' : '待办读取中…'}
+                  </small>
+                )}
+              </>
             )}
           </Section>
         </div>

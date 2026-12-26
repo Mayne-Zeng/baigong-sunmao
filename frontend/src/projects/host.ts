@@ -133,6 +133,7 @@ export async function submission(
         previous: f.previous,
         audience: f.audience ?? 'product',
         condition: f.condition ?? '',
+        excerpt: f.share === 'on' ? f.excerpt?.trim() : undefined,
       }),
       grantId,
     ),

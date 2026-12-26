@@ -80,6 +80,7 @@ test('固定代码可读，停止新采用不切换原项目', async ({ page: p 
   await p.locator('summary').filter({ hasText: 'workspace.git' }).click()
   await expect(p.getByText(/export const moduleName/)).toBeVisible()
   await p.goto('/products/p-1')
+  await p.locator('.product-more > summary').click()
   await p.getByText('发布支持范围').click()
   const form = p.locator('form').filter({ hasText: 'V1.0' })
   await form.getByLabel('支持决定依据').fill('停止新采用')

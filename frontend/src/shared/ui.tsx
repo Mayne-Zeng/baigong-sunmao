@@ -1,7 +1,7 @@
 import { Feedback } from '@/components/ui/feedback'
 import { type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Search as Magnifier } from 'lucide-react'
 
 export function State({
   error,
@@ -40,7 +40,15 @@ export function State({
     </div>
   )
 }
-export function Panel({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function Panel({
+  title,
+  action,
+  children,
+}: {
+  title: ReactNode
+  action?: ReactNode
+  children: ReactNode
+}) {
   return (
     <section className="panel">
       <div className="bar">
@@ -55,38 +63,55 @@ export function Search({
   value,
   onChange,
   label,
+  placeholder,
+  icon = false,
 }: {
   value: string
   onChange: (s: string) => void
   label: string
+  placeholder?: string
+  icon?: boolean
 }) {
-  return (
+  const input = (
     <input
       type="search"
       aria-label={label}
-      placeholder={label}
+      placeholder={placeholder ?? label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />
+  )
+  return icon ? (
+    <label className="field-search">
+      <Magnifier aria-hidden />
+      {input}
+    </label>
+  ) : (
+    input
   )
 }
 
 export function PageHeader({
   title,
   subtitle,
-  accessibleTitle,level=1,
+  accessibleTitle,
+  level = 1,
   children,
 }: {
   title: string
   subtitle: ReactNode
-  level?:1|2
+  level?: 1 | 2
   accessibleTitle?: string
   children?: ReactNode
 }) {
   return (
     <div className="page-head">
       <div>
-        {level===1?<h1 aria-label={accessibleTitle}>{title}</h1>:<h2 aria-label={accessibleTitle}>{title}</h2>}
+        {level === 1 ? (
+          <h1 aria-label={accessibleTitle}>{title}</h1>
+        ) : (
+          <h2 aria-label={accessibleTitle}>{title}</h2>
+        )}
         <p>{subtitle}</p>
       </div>
       {children && <div className="page-head-actions">{children}</div>}

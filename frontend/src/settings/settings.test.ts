@@ -90,28 +90,21 @@ it('仅授权协作的目录账号不能接任产品，保留原负责人和移�
   expect(db.products).toEqual(before)
   expect(db.transfers).toHaveLength(0)
 })
-it('待准入稿阻止删除，核准前重查负责人的协作资格，退回后可删除', () => {
+it('产品草稿创建后阻止删除负责人，移交后可删除；撤权后不能再创建', () => {
   const { db, act } = fixture()
   const id = 'new-owner'
-  act('createAccount', { id, name: '拟任负责人', password: 'example-only' })
-  act('grantRole', { id, role: 'writer', basis: '产品申报' })
-  act('startIntake', { statement: '合成场景' }, id)
-  const note = db.notes[0]!.id
-  act('actIntake', { id: note, action: 'claim', department: '样本部门' }, id)
-  act('actIntake', { id: note, action: 'submit', mode: 'core', name: '待准入样本', basis: '无重复' }, id)
-  const remove = () =>
-    act('deleteAccount', {
-      id,
-      basis: '离开',
-      confirm: 'on',
-      accountSeq: String(db.people.find((x) => x.id === id)!.seq),
-    })
-  expect(remove).toThrow('待准入')
-  act('restrict', { id, basis: '暂停协作' })
-  expect(() => act('actIntake', { id: note, action: 'admit', basis: '已审' }, 'project')).toThrow('负责人')
-  expect(db.notes[0]!.state).toBe('待准入')
+  act('createAccount', { id, name: '产品维护人', password: 'example-only' })
+  act('grantRole', { id, role: 'writer', basis: '产品维护' })
+  const productId = crypto.randomUUID()
+  act('createProduct', { productId, name: '合成产品', scope: '样本范围' }, id)
+  const remove = () => act('deleteAccount', {
+    id, basis: '离开', confirm: 'on', accountSeq: String(db.people.find((x) => x.id === id)!.seq),
+  })
+  expect(remove).toThrow('维护责任')
+  act('handover', { productId, owner: 'product', basis: '工作交接' }, id)
+  act('restrict', { id, basis: '权限结束' })
+  expect(() => act('createProduct', { productId: 'another', name: '新产品', scope: '业务' }, id)).toThrow()
   expect(db.products.some((p) => p.ownerRef === id)).toBe(false)
-  act('actIntake', { id: note, action: 'return', basis: '移交前退回' }, 'project')
   remove()
   expect(db.people.find((x) => x.id === id)?.deleted).toBeDefined()
 })

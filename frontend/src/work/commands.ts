@@ -34,7 +34,13 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
   const id = f.id ?? ''
   const productId = f.productId ?? ''
   const pathId = encodeURIComponent(id)
-  const write = (path: string, body: unknown, message: string, scope = 'collection.' + op, version?: number) => ({
+  const write = (
+    path: string,
+    body: unknown,
+    message: string,
+    scope = 'collection.' + op,
+    version?: number,
+  ) => ({
     path,
     body,
     message,
@@ -67,10 +73,14 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
   if (op === 'editCapability' || op === 'confirmCapability') {
     const draft = await request<Wire.Capability>('capability-drafts/' + pathId)
     const expected = w.proposals.find((x) => x.id === id)
-    if (draft.productId !== productId || draft.seq !== expected?.seq || draft.statement !== expected.statement)
+    if (
+      draft.productId !== productId ||
+      draft.seq !== expected?.seq ||
+      draft.statement !== expected.statement
+    )
       throw new Failure('VERSION_CHANGED', '能力定义有更新，请载入最新内容后核对。')
   }
-  if (op === 'editIntake' || op === 'actIntake') {
+  if (op === 'editIntake') {
     const current = await request<Wire.Intake>('intakes/' + pathId)
     if (current.id !== id || current.seq !== w.notes.find((x) => x.id === id)?.seq)
       throw new Failure('VERSION_CHANGED', '有更新，已保留输入。请载入最新内容后核对再保存。')
@@ -237,7 +247,10 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
       const scopeRef = await ref('project-scope', JSON.stringify(f), 'new')
       return write(
         'projects',
-        { scopeRef, authorityRef: await ref('project-owner', a.id, scopeRef) } satisfies Wire.ProjectRegistration,
+        {
+          scopeRef,
+          authorityRef: await ref('project-owner', a.id, scopeRef),
+        } satisfies Wire.ProjectRegistration,
         '已登记项目，等待原任务绑定',
       )
     }
@@ -346,7 +359,7 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
     }
     case 'submit_confirmed_result': {
       const { host, body } = await submission(headers, f, ref)
-      return { ...write('', body, '已收件，等待独立核证', id), host }
+      return { ...write('', body, '已收件', id), host }
     }
     case 'configure': {
       const config: Wire.Override =
@@ -464,30 +477,6 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
         id,
         w.notes.find((n) => n.id === id)?.seq,
       )
-    case 'actIntake': {
-      const action = f.action
-      let body: Wire.IntakeAction
-      if (action === 'claim') body = { action, departmentRef: await ref('department', f.department) }
-      else if (action === 'return') body = { action, reason: requireText(f.basis) }
-      else if (action === 'admit') body = { action, approvalRef: await basis() }
-      else if (action === 'redirect')
-        body = { action, productId: requireText(f.productId), confirmationRef: await basis() }
-      else if (action === 'submit')
-        body = {
-          action,
-          mode: f.mode as Wire.Mode,
-          responsibilityRef: await ref('name', f.name),
-          overlapReviewRef: await basis(),
-        }
-      else throw new Failure('INVALID_INPUT', '无效的准入动作')
-      return write(
-        'intakes/' + pathId + '/actions',
-        body,
-        { claim: '已认领', submit: '待准入', return: '已退回', admit: '已准入', redirect: '已转投' }[action],
-        id,
-        w.notes.find((n) => n.id === id)?.seq,
-      )
-    }
     case 'createAccount':
       return write(
         'people',
@@ -562,14 +551,19 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
         id,
         w.proposals.find((x) => x.id === id)?.seq,
       )
-    case 'confirmCapability':
-      return write(
+    case 'confirmCapability': {
+      const confirm = write(
         'capability-drafts/' + pathId + '/confirm',
         { approvalRef: await ref('name', f.name) } satisfies Wire.Approval,
         '已确认能力',
         id,
         w.proposals.find((x) => x.id === id)?.seq,
       )
+      if (!f.edition) return confirm
+      const add = await compose('editEdition', { id: f.edition, seq: f.editionSeq!, cap: id }, ref)
+      if (!add) throw new Failure('INVALID_INPUT', '请核对纳入版本。')
+      return { ...add, before: [confirm], operationId: 'editEdition', message: '已确认能力并纳入本版' }
+    }
     case 'createEdition': {
       const version = requireText(f.version)
       const body: Wire.EditionInput = f.parent
@@ -591,7 +585,7 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
         {
           previewId: requireText(f.previewId),
           manifestRef: requireText(f.manifestRef),
-          approvalRef: await ref('basis', f.approval),
+          approvalRef: await ref('basis', '负责人确认发布'),
         } satisfies Wire.ReleaseInput,
         '已发布，原项目保持原绑定',
         id,
@@ -629,9 +623,13 @@ export async function sendPrepared(intent: Intent, headers: Headers): Promise<Ou
       'submit_confirmed_result',
       write.body as import('@/shared/toolWire').submit_confirmed_result['input'],
     )
-    if (result.status === 'withdrawn') throw new Failure('REJECTED', '该事件已经撤回，不能重新提交，已保留输入。')
+    if (result.status === 'withdrawn')
+      throw new Failure('REJECTED', '该事件已经撤回，不能重新提交，已保留输入。')
     if (['mismatch', 'unbound', 'late', 'load_pending', 'order_pending'].includes(result.status))
-      throw new Failure('VERSION_CHANGED', '服务已记录异常回执，未纳入成果。请载入最新记录并核实原任务和实装。')
+      throw new Failure(
+        'VERSION_CHANGED',
+        '服务已记录异常回执，未纳入成果。请载入最新记录并核实原任务和实装。',
+      )
     if (result.status !== 'received' || result.eventId !== intent.f.event)
       throw new Failure('RESULT_UNKNOWN', '回传待核对')
     return { key, message: write.message }
@@ -653,11 +651,21 @@ export async function sendPrepared(intent: Intent, headers: Headers): Promise<Ou
   try {
     await request(write.path, init)
   } catch (e) {
+    if (
+      intent.op === 'confirmCapability' &&
+      write.before &&
+      e instanceof Failure &&
+      !['TEMPORARY', 'RESULT_UNKNOWN'].includes(e.code)
+    )
+      throw new Failure('VERSION_CHANGED', '能力已存入目录，本版尚未纳入。请载入最新记录后点击「纳入」。')
     // Scope duplicate feedback to the command. A duplicate only identifies a field for these operations.
     if (e instanceof Failure && e.code === 'DUPLICATE') {
-      if (intent.op === 'addModel') throw new Failure(e.code, '模型名称或当前供应商的模型标识已存在。', e.traceId)
-      if (intent.op === 'createEdition') throw new Failure(e.code, '目标版本已存在，请换一个版本号。', e.traceId)
-      if (intent.op === 'registerProject') throw new Failure(e.code, '项目名称已存在，请换一个名称。', e.traceId)
+      if (intent.op === 'addModel')
+        throw new Failure(e.code, '模型名称或当前供应商的模型标识已存在。', e.traceId)
+      if (intent.op === 'createEdition')
+        throw new Failure(e.code, '目标版本已存在，请换一个版本号。', e.traceId)
+      if (intent.op === 'registerProject')
+        throw new Failure(e.code, '项目名称已存在，请换一个名称。', e.traceId)
     }
     if (e instanceof Failure && e.code === 'PREDECESSOR_PENDING')
       throw new Failure(e.code, '前序未齐或更正分叉，请核对原执行', e.traceId)
@@ -720,6 +728,7 @@ export async function lookup(intent: Intent, headers: Headers) {
     headers,
     body: JSON.stringify({ operationId, scope: write.scope, key }),
   })
-  if (result.state === 'committed' && result.operationId === operationId) return { key, message: write.message }
+  if (result.state === 'committed' && result.operationId === operationId)
+    return { key, message: write.message }
   if (result.state === 'rejected') throw new Failure('REJECTED', '原命令已拒绝，请核对并重新提交。')
 }

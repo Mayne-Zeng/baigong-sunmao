@@ -20,10 +20,10 @@ export function receiptOf(db: Workspace, r: Receipt): Response {
       )
     : r
   const progress: ReceiptItem[] = []
-  if (grouped?.auditor && grouped.share) {
+  if (grouped?.share && !grouped.withdrawn && !grouped.hold) {
     const c = db.ops.candidates.find((x) => x.sources.includes(grouped.id))
     const state: ReceiptItem['state'] = !c
-      ? 'evidence'
+      ? grouped.auditor ? 'evidence' : 'pending'
       : c.state === '已纳入'
         ? 'included'
         : c.state === '部分纳入'

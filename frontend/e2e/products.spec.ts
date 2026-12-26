@@ -82,7 +82,7 @@ for (const mode of ['归属错误', '清单错配', '无权', '中断']) {
 }
 test('无版本和失效链接分开处理', async ({ page }) => {
   await page.goto('/products/p-2')
-  await expect(page.getByText('暂无发布版本')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '准备首版' })).toBeVisible()
   await page.goto('/products/p-2/releases/r1')
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByText('订单查询')).toHaveCount(0)

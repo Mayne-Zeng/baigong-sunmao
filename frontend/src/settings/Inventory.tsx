@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link, useBlocker } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { ChevronRight, Plus, Server, SlidersHorizontal, Trash2, PencilLine } from 'lucide-react'
 import { useView } from '@/shared/HistoryView'
 import { Button } from '@/components/ui/button'
-import { useConfirm } from '@/components/ui/confirm'
+import { useDiscard } from '@/components/ui/use-discard'
 import { State } from '@/shared/ui'
 import { Act, CommandForm } from '@/work/Forms'
 import { useWork } from '@/work/Session'
@@ -25,17 +25,13 @@ export function Inventory({ data, ai }: Props) {
   const [newRows, add] = useState<Draft[]>([])
   const [edited, setEdits] = useState<Record<string, Draft>>({})
   const { busy } = useWork()
-  const ask = useConfirm()
   const provider = data.providers.find((p) => p.code === selected) ?? data.providers[0]
   const dirty = newRows.length > 0 || Object.keys(edited).length > 0
-  const discard = () =>
-    ask({
-      title: '放弃未保存的模型改动？',
-      detail: '离开后，本次新增和编辑中尚未保存的内容将丢失。',
-      action: '放弃修改',
-      cancel: '继续编辑',
-    })
-  useBlocker({ shouldBlockFn: async () => dirty && !(await discard()), enableBeforeUnload: dirty })
+  const discard = useDiscard(
+    dirty,
+    '放弃未保存的模型改动？',
+    '离开后，本次新增和编辑中尚未保存的内容将丢失。',
+  )
   if (!provider) return <State>暂无供应商</State>
   const models = data.models.filter((m) => m.providerId === provider.id)
   const editing = mode === 'edit' || mode === 'add'
@@ -111,7 +107,9 @@ export function Inventory({ data, ai }: Props) {
                 <span>
                   {p.name}
                   <small>
-                    {p.enabled ? data.models.filter((m) => m.providerId === p.id).length + ' 个模型' : '已停用'}
+                    {p.enabled
+                      ? data.models.filter((m) => m.providerId === p.id).length + ' 个模型'
+                      : '已停用'}
                   </small>
                 </span>
                 <ChevronRight size={14} />

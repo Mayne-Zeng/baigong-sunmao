@@ -1,35 +1,45 @@
 import { Form } from '@/components/ui/form'
 import { useState } from 'react'
 import type { Product, Edition } from './model'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowUpRight, Folder, Plus, Sparkles, SquareTerminal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTools } from '@/shared/Workspace'
 import { useWork, useAction } from '@/work/Session'
 import { useNavigation } from '@/shared/navigation'
-import { Input } from '@/work/Forms'
+import { VersionField, useOpenEdition } from '@/work/Forms'
 
-export function ProductActions({ p, releaseId, edition }: { p: Product; releaseId: string; edition: Edition }) {
+export function ProductActions({
+  p,
+  releaseId,
+  edition,
+}: {
+  p: Product
+  releaseId: string
+  edition: Edition
+}) {
   const { a, suspended } = useWork()
   const { busy, run, button, clear, detach, notice } = useAction()
   const { open } = useTools()
   const [dialog, set] = useState<'kit' | 'new'>()
   const { data } = useNavigation()
-  const navigate = useNavigate()
+  const { open: openEdition, recovery } = useOpenEdition(p.id)
   const projects = data?.projects.filter((x) =>
     x.bindings.some((b) => b.releaseId === releaseId && b.productId === p.id),
   )
   if (suspended) return null
-  const version = p.releases.find((r) => r.id === releaseId)?.label
+  const version = p.releases.find((r) => r.id === releaseId)
+  const canCreate = p.ownerRef === a.id && version?.state === 'current'
   return (
     <>
+      {recovery}
       <Button variant="outline" onClick={() => open('question')}>
         <Sparkles />
         问标准
       </Button>
       <Dialog.Root
-        open={!!dialog}
+        open={dialog === 'kit' || (dialog === 'new' && canCreate)}
         onOpenChange={(state) => {
           if (!state) {
             set(undefined)
@@ -42,7 +52,7 @@ export function ProductActions({ p, releaseId, edition }: { p: Product; releaseI
           <SquareTerminal />
           ProjectKit
         </Button>
-        {p.ownerRef === a.id && (
+        {canCreate && (
           <Button onClick={() => set('new')}>
             <Plus />
             新建版本套餐
@@ -58,7 +68,7 @@ export function ProductActions({ p, releaseId, edition }: { p: Product; releaseI
               </Dialog.Close>
             </div>
             <Dialog.Description>
-              {p.name} · {version}　
+              {p.name} · {version?.label}　
               {dialog === 'new'
                 ? '沿用本版能力与固定引用，保留原版和项目绑定。'
                 : '选择已采用这版的项目，核对原任务、实装与个人授权。'}
@@ -78,7 +88,7 @@ export function ProductActions({ p, releaseId, edition }: { p: Product; releaseI
                     })
                   ) {
                     set(undefined)
-                    void navigate({ to: '/products/$productId', params: { productId: p.id } })
+                    await openEdition(v)
                   }
                 }}
               >
@@ -90,9 +100,9 @@ export function ProductActions({ p, releaseId, edition }: { p: Product; releaseI
                     <span>{edition.pins.length} 份固定资产</span>
                     <span>{edition.code.length} 项代码提交</span>
                   </div>
-                  <small>工作稿不继承审批和项目绑定。变更后需按用途复核。</small>
+                  <small>新稿不会变更项目绑定。请按用途复测后再发布。</small>
                 </div>
-                <Input name="version" label="目标版本" />
+                <VersionField />
                 <div className="actions">
                   <Dialog.Close asChild>
                     <Button type="button" variant="outline">

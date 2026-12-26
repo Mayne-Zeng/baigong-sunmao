@@ -1,4 +1,5 @@
 import { usable } from './settings.ts'
+import { visibleProducts } from './productInfo.ts'
 import { saveModel } from './modelRegistry.ts'
 import { taskView } from './projects.ts'
 import { randomUUID as uid } from 'node:crypto'
@@ -305,7 +306,7 @@ export function conversationWrite(db: Workspace, a: Person, c: Call, traceId: st
   }
   if (op === 'startChat') {
     const f = body as W.ChatStart
-    check(f.kind === 'product' && db.products.some((p) => p.id === f.productId))
+    check(f.kind === 'product' && visibleProducts(db, a).some((p) => p.id === f.productId))
     const d = { id: uid(), owner: a.id, seq: 1, entries: [], origins: {}, productId: f.productId }
     db.talk.push(d)
     return snapshot(db, d)
