@@ -334,6 +334,7 @@ export function Workspace({
   const visibleVersion = !suspended && !bad && product?.releases.find((x) => x.id === current?.releaseId)
   const [tool, set] = useState<Tool>()
   const [collapsed, fold] = useState(false)
+  const visiblePages = pages.filter((p) => !w.identity && (a.writer || p.to === '/work'))
   const labels: Record<string, string> = {
     assistant: a.admin && !a.writer ? '系统设置' : '智能助手',
     editions: '版本工作稿',
@@ -421,7 +422,7 @@ export function Workspace({
       <div
         className={
           'shell ' +
-          (w.identity ? 'identity-shell ' : '') +
+          (visiblePages.length ? '' : 'compact-shell ') +
           (collapsed ? 'folded ' : '') +
           (tool === 'question' ? 'asking' : '')
         }
@@ -441,21 +442,19 @@ export function Workspace({
             </button>
           )}
           <nav>
-            {pages
-              .filter((p) => !w.identity && (a.writer || p.to === '/work'))
-              .map(({ name, to, icon: Icon }) => (
-                <Link
-                  key={to}
-                  className={'nav ' + (page?.to === to ? 'selected' : '')}
-                  to={to}
-                  aria-label={name}
-                  activeOptions={{ exact: true }}
-                >
-                  <Icon />
-                  {name}
-                  {to === '/work' && count > 0 && <span className="count">{count}</span>}
-                </Link>
-              ))}
+            {visiblePages.map(({ name, to, icon: Icon }) => (
+              <Link
+                key={to}
+                className={'nav ' + (page?.to === to ? 'selected' : '')}
+                to={to}
+                aria-label={name}
+                activeOptions={{ exact: true }}
+              >
+                <Icon />
+                {name}
+                {to === '/work' && count > 0 && <span className="count">{count}</span>}
+              </Link>
+            ))}
           </nav>
           {a.writer && (
             <div className="legend">

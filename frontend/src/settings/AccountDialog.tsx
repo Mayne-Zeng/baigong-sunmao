@@ -25,11 +25,12 @@ export type Mode = keyof typeof titles
 type Props = {
   mode: Mode
   person?: Person
+  returnFocus?: Element | null
   close: () => void
   change: (mode: Mode) => void
   created: () => void
 }
-export function AccountDialog({ mode, person: original, close, change, created }: Props) {
+export function AccountDialog({ mode, person: original, close, change, created, returnFocus }: Props) {
   const { w, a, busy } = useWork()
   // The portal closes during session verification. Keep non-sensitive fields above it.
   const { field } = useSettingsDraft()
@@ -115,7 +116,14 @@ export function AccountDialog({ mode, person: original, close, change, created }
   const p = w.people.find((item) => item.id === original?.id)
   if (!p || (p.seq !== original?.seq && !['edit', 'detail'].includes(mode)))
     return (
-      <Modal title={titles[mode]} detail="账号已变更，请关闭后重新核对。" close={close}>
+      <Modal
+        title={titles[mode]}
+        detail="账号已变更，请关闭后重新核对。"
+        close={close}
+        drawer={mode === 'detail'}
+        returnFocus={returnFocus}
+      >
+        {mode === 'detail' && <Feedback>账号已变更，请关闭后重新核对。</Feedback>}
         <button type="button" className="link" onClick={close}>
           返回账号列表
         </button>
@@ -129,18 +137,20 @@ export function AccountDialog({ mode, person: original, close, change, created }
     (p.loginName ?? p.id) +
     '　/　' +
     (enterprise ? '企业账号 · LDAP' : p.kind === 'preset' ? '预置账号' : '个人账号')
-  if (mode === 'access') return <Access person={p} detail={detail} close={close} />
+  if (mode === 'access') return <Access person={p} detail={detail} close={close} returnFocus={returnFocus} />
   const target = { data, onSaved: close, cancel: close }
   const status = p.enabled ? '停用' : '启用'
   const title = mode === 'status' ? status + '账号' : titles[mode]
   return (
-    <Modal title={title} close={close} detail={detail}>
+    <Modal title={title} close={close} detail={detail} returnFocus={returnFocus} drawer={mode === 'detail'}>
       {mode === 'detail' && (
         <>
           <div className="account-detail">
             <Avatar person={p} />
             <b>{p.displayName}</b>
-            <span className="chip">{roles[p.role]}</span>
+            <span className="chip">
+              {enterprise ? '企业账号' : p.kind === 'preset' ? '预置账号' : '个人账号'}
+            </span>
           </div>
           <dl>
             <dt>登录名</dt>
@@ -148,7 +158,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
             <dt>账号使用人</dt>
             <dd>{p.personName ?? p.displayName}</dd>
             <dt>账号来源</dt>
-            <dd>{enterprise ? '企业目录（LDAP 演示）' : '个人账号'}</dd>
+            <dd>{enterprise ? '企业目录（LDAP 演示）' : '本地账号'}</dd>
             <dt>状态</dt>
             <dd>
               {p.held
@@ -159,6 +169,8 @@ export function AccountDialog({ mode, person: original, close, change, created }
                     ? '首次登录需改密'
                     : '已启用'}
             </dd>
+            <dt>系统角色</dt>
+            <dd>{roles[p.role]}</dd>
             <dt>业务角色</dt>
             <dd>{businessLabel(p)}</dd>
             {p.roleHeld && (
@@ -171,7 +183,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
           {enterprise && <DirectoryHint />}
           <div className="modal-footer">
             {!p.held && !enterprise && (
-              <button className="link" onClick={() => change('edit')}>
+              <button type="button" className="link" disabled={busy} onClick={() => change('edit')}>
                 编辑资料
               </button>
             )}
@@ -180,7 +192,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
               !p.samePerson &&
               a.id !== p.id &&
               (p.enabled || p.admin || !!p.businessRoles?.length) && (
-                <button className="link" onClick={() => change('access')}>
+                <button type="button" className="link" disabled={busy} onClick={() => change('access')}>
                   调整授权
                 </button>
               )}
@@ -242,7 +254,12 @@ function DirectoryHint() {
     </Feedback>
   )
 }
-function Access({ person: p, close, detail }: { person: Person; close: () => void; detail: string }) {
+function Access({
+  person: p,
+  close,
+  detail,
+  returnFocus,
+}: { person: Person; detail: string } & Pick<Props, 'close' | 'returnFocus'>) {
   const { busy } = useWork()
   const ask = useConfirm()
   const { field } = useSettingsDraft()
@@ -257,7 +274,7 @@ function Access({ person: p, close, detail }: { person: Person; close: () => voi
     manager !== p.admin || responsibilities.some((key) => selected.includes(key) !== before.includes(key))
   const systemLocked = p.kind === 'preset' || p.source === 'ldap' || (!p.enabled && !p.admin)
   return (
-    <Modal title={titles.access} detail={detail} close={close}>
+    <Modal title={titles.access} detail={detail} close={close} returnFocus={returnFocus}>
       {p.source === 'ldap' && <DirectoryHint />}
       {!p.enabled && <Feedback tone="info">账号保持停用，仅可收回已分配的角色。</Feedback>}
       <CommandForm

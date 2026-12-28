@@ -1,11 +1,14 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Select } from '@/components/ui/select'
 import './history.css'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { useWork } from '@/work/Session'
 import { PageHeader, Search, State } from '@/shared/ui'
 import { useWire } from '@/shared/api'
 import type { Row } from '@/shared/wire'
+import type { Log } from '@/work/types'
+import { Modal } from './Modal'
+import { roleChanges } from './receipt'
 import { firstPage, paginate, Pagination } from '@/components/ui/pagination'
 
 const names: Record<string, string> = {
@@ -21,6 +24,7 @@ const names: Record<string, string> = {
   login: '登录',
   resolveHold: '限制复核',
   authenticate: '核对会话',
+  context: '读取账号信息',
   bootstrap: '首次开通管理员',
   changePassword: '修改密码',
   issueSession: '签发会话',
@@ -100,8 +104,13 @@ export function Logs({
       .includes(query.trim().toLocaleLowerCase()),
   )
   const { rows, info } = paginate(entries, page, 10)
-  const expanded = rows.some((l) => l.key && l.key === receipt) ? receipt : ''
-  const audit = useWire<Row>(expanded ? 'audit/' + encodeURIComponent(expanded) : undefined)
+  const selected = rows.find((item) => item.key && item.key === receipt)
+  function objectName({ target, actor }: Log) {
+    if (!target || target === 'identity') return '—'
+    if (target === actor) return '本人'
+    if (target.startsWith('collection.')) return names[target.slice(11)] ?? '工作台'
+    return target === 'policy' ? '登录入口' : who(target)
+  }
   function search(value: string) {
     filter(value)
     turn(firstPage)
@@ -161,72 +170,33 @@ export function Logs({
             </tr>
           </thead>
           <tbody>
-            {rows.map((item, i) => {
-              const isOpen = !!expanded && expanded === item.key
-              const target = item.target
-              const object =
-                !target || target === 'identity'
-                  ? '—'
-                  : target === item.actor
-                    ? '本人'
-                    : target.startsWith('collection.')
-                      ? (names[target.slice(11)] ?? '工作台')
-                      : target === 'policy'
-                        ? '登录入口'
-                        : who(target)
-              return (
-                <Fragment key={item.key + item.when + i}>
-                  <tr className="history-item">
-                    <td>{names[item.op] ?? item.op}</td>
-                    {!own && <td>{who(item.actor) || '未登录'}</td>}
-                    <td>{object}</td>
-                    <td>{outcomes[item.result] ?? item.result}</td>
-                    <td>
-                      <time dateTime={item.when}>
-                        {new Date(item.when).toLocaleString('zh-CN', { hour12: false })}
-                      </time>
-                    </td>
-                    <td>
-                      {item.key ? (
-                        <button
-                          type="button"
-                          className="link"
-                          aria-expanded={isOpen}
-                          onClick={() => open(isOpen ? '' : item.key)}
-                        >
-                          {isOpen ? '收起回执' : '查看回执'}
-                        </button>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                  {isOpen && (
-                    <tr className="receipt-readout">
-                      <td colSpan={own ? 5 : 6}>
-                        {audit.data?.id === expanded ? (
-                          <>
-                            <strong>已留存 · {names[item.op] ?? item.op}</strong>
-                            <small>操作标识　{expanded}</small>
-                            <details>
-                              <summary>技术明细</summary>
-                              <small>{audit.data.label}</small>
-                            </details>
-                          </>
-                        ) : (
-                          <State
-                            error={audit.error}
-                            retry={audit.error ? () => void audit.refetch() : undefined}
-                          >
-                            正在读取回执…
-                          </State>
-                        )}
-                      </td>
-                    </tr>
+            {rows.map((item, i) => (
+              <tr className="history-item" key={item.key + item.when + i}>
+                <td>{names[item.op] ?? item.op}</td>
+                {!own && <td>{who(item.actor) || '未登录'}</td>}
+                <td>{objectName(item)}</td>
+                <td>{outcomes[item.result] ?? item.result}</td>
+                <td>
+                  <time dateTime={item.when}>
+                    {new Date(item.when).toLocaleString('zh-CN', { hour12: false })}
+                  </time>
+                </td>
+                <td>
+                  {item.key ? (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-haspopup="dialog"
+                      onClick={() => open(item.key)}
+                    >
+                      查看回执
+                    </button>
+                  ) : (
+                    '—'
                   )}
-                </Fragment>
-              )
-            })}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
         {!rows.length && <State>{query ? '没有匹配的操作记录' : '暂无操作记录'}</State>}
@@ -240,6 +210,84 @@ export function Logs({
           />
         )}
       </div>
+      {selected && (
+        <ReceiptDrawer
+          key={selected.key}
+          item={selected}
+          actor={who(selected.actor) || '未登录'}
+          target={objectName(selected)}
+          close={() => open('')}
+        />
+      )}
     </section>
+  )
+}
+
+function ReceiptDrawer({
+  item,
+  actor,
+  target,
+  close,
+}: {
+  item: Log
+  actor: string
+  target: string
+  close: () => void
+}) {
+  const audit = useWire<Row>('audit/' + encodeURIComponent(item.key))
+  const operation = names[item.op] ?? item.op
+  const receipt = audit.data
+  const error =
+    audit.error ?? (receipt && receipt.id !== item.key ? new Error('回执与当前记录不符，请重试。') : null)
+  return (
+    <Modal drawer title="操作回执" detail="查看操作结果及留存记录" close={close}>
+      {!receipt || error ? (
+        <State error={error} retry={error ? () => void audit.refetch() : undefined}>
+          正在读取回执…
+        </State>
+      ) : (
+        <>
+          <div className="receipt-summary">
+            <strong>{operation}</strong>
+            <span>已留存</span>
+          </div>
+          <dl>
+            <dt>操作结果</dt>
+            <dd>{outcomes[item.result] ?? item.result}</dd>
+            <dt>操作人</dt>
+            <dd>{actor}</dd>
+            <dt>操作对象</dt>
+            <dd>{target}</dd>
+            <dt>操作时间</dt>
+            <dd>
+              <time dateTime={item.when}>
+                {new Date(item.when).toLocaleString('zh-CN', { hour12: false })}
+              </time>
+            </dd>
+          </dl>
+          {item.op === 'grantRole' &&
+            roleChanges(receipt).map((change) => (
+              <section className="receipt-change" key={change.label}>
+                <h3>{change.label}变更</h3>
+                <dl>
+                  <dt>变更前</dt>
+                  <dd>{change.before}</dd>
+                  <dt>变更后</dt>
+                  <dd>{change.after}</dd>
+                </dl>
+              </section>
+            ))}
+          <details className="receipt-technical">
+            <summary>技术明细</summary>
+            <dl>
+              <dt>操作标识</dt>
+              <dd>{receipt.id}</dd>
+              <dt>原始记录</dt>
+              <dd>{receipt.label}</dd>
+            </dl>
+          </details>
+        </>
+      )}
+    </Modal>
   )
 }

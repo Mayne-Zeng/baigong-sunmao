@@ -20,14 +20,14 @@ import { roles, type Person } from '@/work/types'
 import { AccountDialog, type Mode } from './AccountDialog'
 
 export default function Accounts() {
-  const { w, a } = useWork()
+  const { w, a, busy } = useWork()
   const [text, search] = useState('')
   const [system, filterSystem] = useState('')
   const [role, filterRole] = useState('')
   const [source, filterSource] = useState('')
   const [state, filterState] = useState('')
   const [sort, turn] = useState(firstPage)
-  const [dialog, show] = useState<{ mode: Mode; person?: Person }>()
+  const [dialog, show] = useState<{ mode: Mode; person?: Person; returnFocus?: Element | null }>()
   const filtered = w.people.filter(
     (p) =>
       (!source || source === (p.kind === 'preset' ? 'preset' : p.source)) &&
@@ -69,12 +69,12 @@ export default function Accounts() {
         }
       >
         {!w.identity && (
-          <Button variant="outline" onClick={() => show({ mode: 'directory' })}>
+          <Button variant="outline" disabled={busy} onClick={() => show({ mode: 'directory' })}>
             <Building2 />
             企业目录
           </Button>
         )}
-        <Button onClick={() => show({ mode: 'create' })}>
+        <Button disabled={busy} onClick={() => show({ mode: 'create' })}>
           <UserRoundPlus />
           新增账号
         </Button>
@@ -170,11 +170,11 @@ export default function Accounts() {
             {rows.map((p) => {
               const isSelf = p.id === a.id
               const samePerson = isSelf || p.samePerson
-              const open = (mode: Mode) => show({ mode, person: p })
+              const open = (mode: Mode) => show({ mode, person: p, returnFocus: document.activeElement })
               return (
                 <tr key={p.id}>
                   <td>
-                    <button className="member-link" onClick={() => open('detail')}>
+                    <button className="member-link" aria-haspopup="dialog" onClick={() => open('detail')}>
                       <Avatar person={p} />
                       <span>
                         <b>{p.displayName}</b>
@@ -218,11 +218,11 @@ export default function Accounts() {
                   <td>
                     <div className="row-actions" data-fn>
                       {p.source === 'personal' && !p.held ? (
-                        <button className="link" onClick={() => open('edit')}>
+                        <button className="link" disabled={busy} onClick={() => open('edit')}>
                           编辑
                         </button>
                       ) : (
-                        <button className="link" onClick={() => open('detail')}>
+                        <button className="link" aria-haspopup="dialog" onClick={() => open('detail')}>
                           详情
                         </button>
                       )}
@@ -230,12 +230,12 @@ export default function Accounts() {
                         !p.roleHeld &&
                         !samePerson &&
                         (p.enabled || p.admin || !!p.businessRoles?.length) && (
-                          <button className="link" onClick={() => open('access')}>
+                          <button className="link" disabled={busy} onClick={() => open('access')}>
                             {p.enabled ? '赋权' : '收权'}
                           </button>
                         )}
                       {samePerson ? (
-                        <button className="link" onClick={() => open('detail')}>
+                        <button className="link" aria-haspopup="dialog" onClick={() => open('detail')}>
                           详情
                         </button>
                       ) : (
@@ -278,10 +278,11 @@ export default function Accounts() {
 
 function More({ person: p, open }: { person: Person; open: (mode: Mode) => void }) {
   const [visible, set] = useState(false)
+  const { busy } = useWork()
   const Power = p.enabled ? UserRoundX : UserRoundCheck
   return (
     <Popover.Root open={visible} onOpenChange={set}>
-      <Popover.Trigger className="tool" aria-label={'更多操作 · ' + (p.loginName ?? p.id)}>
+      <Popover.Trigger disabled={busy} className="tool" aria-label={'更多操作 · ' + (p.loginName ?? p.id)}>
         <Ellipsis />
       </Popover.Trigger>
       <Popover.Portal>

@@ -181,39 +181,39 @@
   }
 }
 
-/* Until a service exposes business navigation, keep just the brand and account controls. */
-.identity-shell:not(.folded) {
+/* Without visible business navigation, keep just the brand and account controls. */
+.compact-shell:not(.folded) {
   grid-template-columns: 74px minmax(0, 1fr);
 }
-.identity-shell > aside {
+.compact-shell > aside {
   padding-inline: 12px;
   align-items: center;
 }
-.identity-shell .brand {
+.compact-shell .brand {
   width: 31px;
   padding: 0;
   overflow: hidden;
 }
-.identity-shell .brand img {
+.compact-shell .brand img {
   flex: none;
   max-width: none;
 }
-.identity-shell > aside > nav {
+.compact-shell > aside > nav {
   display: none;
 }
-.identity-shell .user-card {
+.compact-shell .user-card {
   margin-top: auto;
   flex-direction: column;
   padding: 0;
   gap: 8px;
 }
-.identity-shell .user-trigger .user-caption {
+.compact-shell .user-trigger .user-caption {
   display: none;
 }
-.identity-shell .user-trigger {
+.compact-shell .user-trigger {
   flex: none;
 }
-.identity-shell .user-settings[data-active] {
+.compact-shell .user-settings[data-active] {
   color: var(--jade);
   background: var(--soft);
 }

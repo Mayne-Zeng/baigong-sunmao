@@ -231,6 +231,30 @@
   top: 19px;
   right: 18px;
 }
+.settings-dialog[data-drawer] {
+  inset: 0 0 0 auto;
+  width: min(480px, 90vw);
+  max-height: none;
+  transform: none;
+  border-radius: 0;
+  padding-top: 0;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.settings-dialog[data-drawer] .settings-dialog-head {
+  position: sticky;
+  top: 0;
+  background: white;
+  border-bottom: 1px solid var(--faint);
+  padding-block: 20px;
+  margin-bottom: 22px;
+}
+.settings-dialog[data-drawer] h2 {
+  margin-bottom: 0;
+}
+.settings-dialog[data-drawer] .close-settings {
+  right: -6px;
+}
 .settings-dialog form.command.actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -284,6 +308,13 @@
   padding: 14px;
   background: var(--paper);
   border-radius: 8px;
+}
+.account-detail .chip {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.settings-dialog .modal-footer:empty {
+  display: none;
 }
 .settings-dialog dl {
   grid-template-columns: 86px minmax(0, 1fr);
