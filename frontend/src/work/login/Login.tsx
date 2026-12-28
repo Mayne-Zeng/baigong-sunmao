@@ -1,8 +1,17 @@
 import { Form, useFieldIssue } from '@/components/ui/form'
 import { Feedback } from '@/components/ui/feedback'
-import type { ComponentProps, ReactNode } from 'react'
-import { useState, useRef } from 'react'
-import { Activity, CircleAlert, Building2, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react'
+import type { ComponentProps, ReactNode, RefObject } from 'react'
+import { Fragment, useState, useRef } from 'react'
+import {
+  Activity,
+  ArrowLeft,
+  CircleAlert,
+  Building2,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  UserRound,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { identityPassword, type Fields } from '../types'
 import { Joinery } from './Joinery'
@@ -19,21 +28,31 @@ type Props = {
 }
 export function Login({ identity, preset, changeOnly, busy, error, clearError, sign }: Props) {
   const [personal, choose] = useState(true)
-  const [visible, reveal] = useState(false)
+  const [visible, reveal] = useState('')
+  const [returning, setReturning] = useState(false)
+  const passwordInput = useRef<HTMLInputElement>(null)
+  const confirmation = useRef<HTMLInputElement>(null)
   const [account, set] = useState('admin')
   const accountInput = useRef<HTMLInputElement>(null)
   function switchMode(next: boolean) {
     choose(next)
-    reveal(false)
+    reveal('')
   }
   const controls = changeOnly ? 'newPassword' : 'password'
-  const EyeIcon = visible ? Eye : EyeOff
+  const submitLabel = changeOnly ? '修改密码并进入工作台' : '登录工作台'
+  const busyLabel = changeOnly ? '正在保存…' : '正在登录…'
+  const passwordFields = changeOnly
+    ? [
+        { name: 'newPassword', label: '新密码', placeholder: '至少 8 位' },
+        { name: 'confirmPassword', label: '确认新密码', placeholder: '请再次输入新密码' },
+      ]
+    : [{ name: 'password', label: '密码', placeholder: '请输入密码' }]
   return (
     <main className="login-page">
       <Joinery />
       <section className="login-box" aria-label="登录工作台" aria-busy={busy}>
         <h1>
-          <img src="/sunmao-lockup.svg" width="220" height="47" alt="百工·榫卯" />
+          <img src="/sunmao-lockup.svg" width="470" height="100" alt="百工·榫卯" />
         </h1>
         <p className="login-description">产品标准与资产工作台</p>
         {changeOnly ? (
@@ -76,7 +95,11 @@ export function Login({ identity, preset, changeOnly, busy, error, clearError, s
           </div>
         )}
         <Form
-          checks={identity ? { [controls]: identityPassword } : undefined}
+          checks={{
+            [controls]: identity ? identityPassword : undefined,
+            confirmPassword: (value) =>
+              value === passwordInput.current?.value ? undefined : '两次输入的密码不一致',
+          }}
           onEdit={clearError}
           id="personal-form"
           hidden={!personal}
@@ -86,7 +109,8 @@ export function Login({ identity, preset, changeOnly, busy, error, clearError, s
             if (!personal || busy) return
             const data = new FormData(form)
             const password = String(data.get(controls) ?? '')
-            reveal(false)
+            reveal('')
+            setReturning(false)
             if (changeOnly) sign('password', { newPassword: password })
             else
               sign('login', {
@@ -118,50 +142,81 @@ export function Login({ identity, preset, changeOnly, busy, error, clearError, s
               </LoginField>
             </>
           )}
-          <label htmlFor="login-password">{changeOnly ? '新密码' : '密码'}</label>
-          <LoginField
-            icon={LockKeyhole}
-            aria-label={changeOnly ? '新密码' : '密码'}
-            id="login-password"
-            name={controls}
-            required
-            minLength={changeOnly ? 8 : undefined}
-            autoComplete={changeOnly ? 'new-password' : 'current-password'}
-            type={visible ? 'text' : 'password'}
-            disabled={busy}
-            placeholder={changeOnly ? '至少 8 位' : '请输入密码'}
-          >
-            <button
-              type="button"
-              aria-label={visible ? '隐藏密码' : '显示密码'}
-              aria-pressed={visible}
-              onClick={() => reveal(!visible)}
-              disabled={busy}
-            >
-              <EyeIcon aria-hidden />
-            </button>
-          </LoginField>
+          {passwordFields.map(({ name, label, placeholder }) => {
+            const confirm = name === 'confirmPassword'
+            const id = confirm ? 'login-confirm-password' : 'login-password'
+            const shown = visible === name
+            const EyeIcon = shown ? Eye : EyeOff
+            return (
+              <Fragment key={name}>
+                <label htmlFor={id}>{label}</label>
+                <LoginField
+                  icon={LockKeyhole}
+                  ref={confirm ? confirmation : passwordInput}
+                  recheck={name === 'newPassword' ? confirmation : undefined}
+                  aria-label={label}
+                  id={id}
+                  name={name}
+                  required
+                  minLength={name === 'newPassword' ? 8 : undefined}
+                  autoComplete={changeOnly ? 'new-password' : 'current-password'}
+                  type={shown ? 'text' : 'password'}
+                  disabled={busy}
+                  placeholder={placeholder}
+                >
+                  <button
+                    type="button"
+                    aria-label={(shown ? '隐藏' : '显示') + label}
+                    aria-pressed={shown}
+                    onClick={() => reveal(shown ? '' : name)}
+                    disabled={busy}
+                  >
+                    <EyeIcon aria-hidden />
+                  </button>
+                </LoginField>
+              </Fragment>
+            )
+          })}
           {preset && !changeOnly && (
             <label className="actions">
               <input name="preset" type="checkbox" disabled={busy} /> 使用预置账号
             </label>
           )}
           <Button
-            failed={!!error}
-            loading={busy}
-            aria-describedby={error ? 'login-error' : undefined}
+            failed={!returning && !!error}
+            loading={!returning && busy}
+            aria-describedby={!returning && error ? 'login-error' : undefined}
             className="login-submit"
             size="large"
             type="submit"
             disabled={busy}
           >
-            {busy ? (changeOnly ? '正在保存…' : '正在登录…') : changeOnly ? '改密并进入' : '登录工作台'}
+            {busy && !returning ? busyLabel : submitLabel}
           </Button>
           {error && <Feedback id="login-error">{error}</Feedback>}
           {changeOnly && (
-            <button type="button" className="link" disabled={busy} onClick={() => sign('logout')}>
-              退出
-            </button>
+            <Button
+              type="button"
+              variant="subtle"
+              className="login-return"
+              aria-describedby={returning && error ? 'login-error' : undefined}
+              loading={returning && busy}
+              disabled={busy}
+              onClick={() => {
+                reveal('')
+                setReturning(true)
+                sign('logout')
+              }}
+            >
+              {returning && busy ? (
+                '正在返回…'
+              ) : (
+                <>
+                  <ArrowLeft aria-hidden />
+                  返回登录页
+                </>
+              )}
+            </Button>
           )}
         </Form>
         {!changeOnly && (
@@ -197,15 +252,27 @@ export function Login({ identity, preset, changeOnly, busy, error, clearError, s
 function LoginField({
   icon: Icon,
   children,
+  recheck,
   ...props
-}: ComponentProps<'input'> & { icon: typeof UserRound; children?: ReactNode }) {
-  const { issue, check, hint } = useFieldIssue()
+}: ComponentProps<'input'> & {
+  icon: typeof UserRound
+  children?: ReactNode
+  recheck?: RefObject<HTMLInputElement | null>
+}) {
+  const { issue, check, hint, edit } = useFieldIssue()
   const Leading = issue ? CircleAlert : Icon
   return (
     <>
       <div className="login-field">
         <Leading aria-hidden />
-        <input {...props} {...check} placeholder={issue?.inside ? issue.message : props.placeholder} />
+        <input
+          {...props}
+          {...check}
+          onInput={() => {
+            if (recheck?.current?.hasAttribute('aria-invalid')) edit?.(recheck.current)
+          }}
+          placeholder={issue?.inside ? issue.message : props.placeholder}
+        />
         {children}
       </div>
       {hint}

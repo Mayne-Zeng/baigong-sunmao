@@ -209,6 +209,15 @@
 .login-page .login-submit:enabled:hover {
   background: #004e41;
 }
+.login-page .login-return {
+  display: flex;
+  margin: 20px auto 0;
+  color: var(--login-muted);
+}
+.login-page .login-return:enabled:is(:hover, :focus-visible) {
+  color: var(--login-jade);
+  background: var(--row-hover);
+}
 .login-box > h2 {
   text-align: center;
   font-size: 18px;

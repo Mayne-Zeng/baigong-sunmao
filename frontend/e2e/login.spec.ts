@@ -94,3 +94,20 @@ for (const actor of ['product', 'project', 'member'] as const) {
     expect(joined).toBe(false)
   })
 }
+
+test('标志加载完成后登录操作保持原位', async ({ page }) => {
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/sunmao-lockup.svg', async (route) => {
+    await hold
+    await route.continue()
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const submit = page.getByRole('button', { name: '登录工作台' })
+  const before = await submit.boundingBox()
+  release()
+  await page.locator('.login-box h1 img').evaluate((image: HTMLImageElement) => image.decode())
+  expect(await submit.boundingBox()).toEqual(before)
+})
