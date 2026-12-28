@@ -4,7 +4,6 @@ import { Workspace } from './shared/Workspace'
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import { SessionGate, useWork } from './work/Session'
 const MyWork = lazy(() => import('./work/Forms').then((m) => ({ default: m.MyWork })))
-const Profile = lazy(() => import('./settings/Profile').then((m) => ({ default: m.Profile })))
 const Settings = lazy(() => import('./settings/Settings'))
 import {
   useNavigate,
@@ -134,10 +133,10 @@ const release = createRoute({
 const work = createRoute({ getParentRoute: () => root, path: '/work', component: MyWork })
 function AccountLanding() {
   const { a } = useWork()
-  return a.admin ? <Settings area="accounts" /> : <Profile />
+  return <Settings area={a.admin ? "accounts" : "profile"} />
 }
 const accounts = createRoute({ getParentRoute: () => root, path: '/accounts', component: AccountLanding })
-const profile = createRoute({ getParentRoute: () => root, path: '/profile', component: Profile })
+const profile = createRoute({ getParentRoute: () => root, path: '/profile', component: () => <Settings area="profile" /> })
 const settings = createRoute({
   getParentRoute: () => root,
   path: '/settings/$area',

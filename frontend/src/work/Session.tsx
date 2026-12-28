@@ -213,6 +213,7 @@ function Workspace({
   const client = useQueryClient()
   const work = useRead<Work>('work')
   const [saving, setSaving] = useState(false)
+  const [reloading, setReloading] = useState(false)
   const [message, show] = useState('')
   const [error, fail] = useState('')
   const [recovery, mark] = useState<'version' | 'unknown'>()
@@ -250,8 +251,8 @@ function Workspace({
             (latest.actor?.id !== a.id ||
               latest.actor?.seq !== a.seq ||
               latest.actor?.admin !== a.admin ||
-              latest.actor?.writerBasis !== a.writerBasis ||
-              latest.actor?.reviewerBasis !== a.reviewerBasis))
+              latest.actor?.roleHeld !== a.roleHeld ||
+              latest.actor?.businessRoles?.join() !== a.businessRoles?.join()))
         ) {
           hide(true)
           client.clear()
@@ -408,7 +409,7 @@ function Workspace({
     }
   }
   const run: Command = async (op, f = {}, complete, owner) => {
-    if (suspended || busy || saving || pending.current) return false
+    if (suspended || busy || saving || reloading || pending.current) return false
     track(owner)
     return send({ op, f, complete, key: stateOnly(op) ? '' : crypto.randomUUID(), seq: w.seq })
   }
@@ -439,12 +440,19 @@ function Workspace({
           {recovery === 'version' && (
             <button
               type="button"
+              disabled={reloading}
+              aria-busy={reloading}
               onClick={async () => {
-                await refresh()
-                dismiss()
+                setReloading(true)
+                try {
+                  await refresh()
+                  dismiss()
+                } finally {
+                  setReloading(false)
+                }
               }}
             >
-              载入更新并保留输入
+              {reloading ? '正在载入更新…' : '载入更新并保留输入'}
             </button>
           )}
           {pending.current ? (
@@ -485,7 +493,7 @@ function Workspace({
         w,
         sign,
         suspended,
-        busy: suspended || busy || saving || !!pending.current,
+        busy: suspended || busy || saving || reloading || !!pending.current,
         run,
         active,
         detach,

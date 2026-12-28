@@ -1,7 +1,7 @@
 import { essential } from '../src/product/daily.ts'
 import { dependencyChanged } from './edition.ts'
 import { findings } from './operations.ts'
-import { taskView } from './projects.ts'
+import { taskView, visibleProjects } from './projects.ts'
 import { readableAssets } from './assetHttp.ts'
 import { visibleProducts } from './productInfo.ts'
 import type { Workspace } from './work.ts'
@@ -14,7 +14,8 @@ export function navigation(db: Workspace, actor: Person): Navigation {
     return { products: [], projects: [], tasks: [], contributions: [], drafts: [], returned: [] }
   const person = (id?: string) => db.people.find((p) => p.id === id && p.enabled)?.displayName
   const assets = readableAssets(db, actor)
-  const receipts = db.projects.list.flatMap((p) =>
+  const projects = visibleProjects(db, actor)
+  const receipts = projects.flatMap((p) =>
     taskView(db, p.id, actor).receipts.filter((r) => !r.withdrawn),
   )
   const pending = findings(db, actor).filter(
@@ -79,7 +80,7 @@ export function navigation(db: Workspace, actor: Person): Navigation {
         drafts: p.drafts,
       }
     }),
-    projects: db.projects.list.map((p) => {
+    projects: projects.map((p) => {
       const entries = receipts.filter((x) => x.project === p.id)
       return {
         id: p.id,

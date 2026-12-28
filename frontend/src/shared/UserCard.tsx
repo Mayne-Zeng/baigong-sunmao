@@ -29,6 +29,7 @@ export function UserCard({ help }: { help: () => void }) {
   useEffect(() => set(false), [path, suspended])
   const active =
     path.startsWith('/settings/') ||
+    path.startsWith('/profile') ||
     (a.admin && (path === '/accounts' || (!a.writer && path === '/assistant')))
   return (
     <div className="user-card">
@@ -83,7 +84,7 @@ export function UserCard({ help }: { help: () => void }) {
               </Popover.Close>
             )}
             <Popover.Close asChild>
-              <Link to="/profile" hash="activity">
+              <Link to="/settings/$area" params={{ area: 'audit' }} hash="mine">
                 <History />
                 我的操作记录
               </Link>
@@ -114,9 +115,7 @@ export function UserCard({ help }: { help: () => void }) {
         aria-label="系统设置"
         data-fn-tip="系统设置"
         data-active={active || undefined}
-        {...(a.admin
-          ? { to: '/accounts' as const }
-          : { to: '/settings/$area' as const, params: { area: 'workspace' } })}
+        to="/profile"
       >
         <Settings size={19} strokeWidth={1.75} />
       </Link>

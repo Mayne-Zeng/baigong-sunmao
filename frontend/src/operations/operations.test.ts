@@ -142,12 +142,12 @@ it('共享、单借与推荐使用同一份修订资格，暂停阻止新试用'
   const use = { ...f, project: 'external', task: 'A', proof: 'exec', phase: '具名试用', accepted: 'on' }
   act('recordUsage', use, 1)
   act('publishAsset', { ...f, basis: 'ok' })
-  expect(projectList(db).assets.some((a) => a.id === f.id)).toBe(true)
+  expect(projectList(db, db.people[0]!).assets.some((a) => a.id === f.id)).toBe(true)
   expect(() =>
     act('recordUsage', { ...use, task: 'B', project: 'different', phase: '正式采用' }, 1),
   ).toThrow()
   act('updateQualification', { ...f, basis: 'suspend' })
-  expect(projectList(db).assets.some((a) => a.id === f.id)).toBe(false)
+  expect(projectList(db, db.people[0]!).assets.some((a) => a.id === f.id)).toBe(false)
   expect(() => act('permitTrial', { ...f, project: 'new', scope: 'scope', expires: '2099-01-01' })).toThrow(
     '暂停',
   )

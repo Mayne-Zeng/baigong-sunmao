@@ -15,7 +15,7 @@ import static cn.mayne.sunmao.identity.Problem.Code.*;
 import static cn.mayne.sunmao.identity.Problem.require;
 
 final class IdentityActions {
-    private static final Set<String> ROLES = Set.of("admin", "member", "project", "product");
+    static final Set<String> ROLES = Set.of("admin", "member", "project", "product");
     private static final Set<String> COMMANDS = Set.of("setPolicy", "grantRole", "restrict");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final IdentityStore.Tx tx;
@@ -68,7 +68,7 @@ final class IdentityActions {
             case "decide" -> decide();
             case "createAccount" -> create(hash);
             case "manageAccount", "editAccount", "deleteAccount" -> manage(hash);
-            case "grantRole" -> grant();
+            case "grantRole" -> request.body().containsKey("systemRole") ? replaceRoles() : grant();
             case "restrict" -> withdraw();
             case "setPolicy" -> changePolicy();
             case "workspaceConfig" -> configure();
@@ -93,7 +93,11 @@ final class IdentityActions {
     }
 
     private Map<String,Object> finish(Map<String,Object> result, String resource, long before, long after) {
-        String event = tx.audit(resource, before + "/" + after);
+        return finish(result, resource, before + "/" + after);
+    }
+
+    private Map<String,Object> finish(Map<String,Object> result, String resource, String change) {
+        String event = tx.audit(resource, change);
         if (fingerprint != null) {
             db.receipt(org, actor, op, scope, request.key(), fingerprint, JSON.writeValueAsString(result), event);
         }
@@ -110,12 +114,10 @@ final class IdentityActions {
         return a;
     }
 
-    private List<Grant> active(Account a) {
-        return tx.grants(a).stream().filter(g -> g.scope().equals("workspace")).toList();
-    }
+    private static final List<String> BUSINESS = List.of("product", "project");
 
-    private String role(List<Grant> grants) {
-        return grants.stream().map(Grant::role).filter(ROLES::contains).findFirst().orElse("member");
+    private static List<String> business(List<Grant> grants) {
+        return BUSINESS.stream().filter(role -> grants.stream().anyMatch(g -> g.role().equals(role))).toList();
     }
 
     private Map<String,Object> account(Account a) {
@@ -125,17 +127,18 @@ final class IdentityActions {
 
     private Map<String,Object> person(Account a) {
         var result = new LinkedHashMap<>(account(a));
-        var grants = active(a);
+        var grants = tx.grants(a);
+        boolean manager = grants.stream().anyMatch(g -> g.role().equals("admin"));
         result.put("loginName", a.login());
-        result.put("ownerRef", a.owner());
+        result.put("samePerson", a.owner().equals(tx.actor.owner()));
         result.put("source", "personal");
         result.put("kind", a.kind());
-        result.put("role", role(grants));
-        result.put("admin", role(grants).equals("admin"));
+        result.put("role", manager ? "admin" : "member");
+        result.put("businessRoles", business(grants));
+        result.put("admin", manager);
+        result.put("roleHeld", tx.roleHeld(a));
         result.put("held", db.held(org, a.ref()));
         result.put("writer", false); // Object-level product access needs a separate owner check.
-        result.put("approver", false);
-        for (Grant g : grants) result.put(g.role() + "Basis", g.ref());
         return result;
     }
 
@@ -143,12 +146,24 @@ final class IdentityActions {
         var w = db.workspace(org);
         var p = db.policy(org);
         List<Account> visible = admin ? db.accounts(org) : List.of(tx.actor);
+        var names = new LinkedHashMap<String,String>();
+        for (Account a : visible) names.putIfAbsent(a.owner(), a.name());
+        var people = visible.stream().map(a -> {
+            var row = person(a);
+            row.put("personName", names.get(a.owner()));
+            return row;
+        }).toList();
         return Map.of("seq", w.seq(), "config", Map.of("name", w.name(), "announcement", w.announcement(),
                         "sessionMinutes", w.minutes()), "policyVersion", p.seq(), "presetEnabled", p.enabled(), "policyHeld", db.held(org, "policy"),
-                "people", visible.stream().map(this::person).toList(),
-                "log", db.events(org, actor, admin, true, null, false).stream().map(e ->
-                        Map.of("when", e.time(), "actor", e.actor() == null ? "" : e.actor(), "key", e.key(),
-                                "op", e.op(), "target", e.target(), "result", e.result())).toList());
+                "people", people,
+                "log", events(admin), "personalLog", admin ? events(false) : List.of());
+    }
+
+    private List<Map<String,String>> events(boolean all) {
+        // Apply the actor predicate in SQL before limiting the feed to the latest 200.
+        return db.events(org, actor, all, true, null, false).stream().map(e ->
+                Map.of("when", e.time(), "actor", e.actor() == null ? "" : e.actor(), "key", e.key(),
+                        "op", e.op(), "target", e.target(), "result", e.result())).toList();
     }
 
     private Map<String,Object> event() {
@@ -181,10 +196,10 @@ final class IdentityActions {
             Account account = find(target);
             require(account.seq() == seq, VERSION_CHANGED);
             require(account.id() != actor, ACCESS_DENIED);
-            require(ROLES.contains(purpose) || Set.of("enable","disable","reset","writer","reviewer","remove")
+            require(ROLES.contains(purpose) || Set.of("enable","disable","reset","remove")
                     .contains(purpose) || purpose.startsWith("revoke-"), INVALID_INPUT);
         }
-        if (!area.equals("workspace")) require(purpose.equals("writer") || purpose.startsWith("revoke-"), INVALID_INPUT);
+        require(area.equals("workspace"), INVALID_INPUT);
         String id = uuid();
         tx.target = target;
         db.decide(org, id, actor, target, purpose, area, seq, body.text("reason"));
@@ -209,7 +224,15 @@ final class IdentityActions {
         String target = uuid();
         String name = body.text("displayName");
         require(name.length() <= 48, INVALID_INPUT);
-        String owner = id(body.text("ownerRef"));
+        String source = body.text("ownerRef");
+        String owner;
+        if (source.equals("new")) {
+            owner = uuid();
+        } else {
+            Account linked = find(source);
+            require(tx.usable(linked) && !tx.roleHeld(linked), BASIS_CHANGED);
+            owner = linked.owner();
+        }
         Long user = db.create(org, target, body.login(), name, kind, owner, hash, actor);
         require(user != null, DUPLICATE);
         tx.target = target;
@@ -239,10 +262,12 @@ final class IdentityActions {
         String action = remove ? "remove" : body.text("action");
         if (remove) {
             body.only("approvalRef", "confirmed");
-            require(body.flag("confirmed") && !a.enabled() && db.grants(org, a.id()).stream().allMatch(g -> g.role().equals("member")), BASIS_CHANGED);
+            require(!tx.roleHeld(a), HOLD_REQUIRED);
+            require(body.flag("confirmed") && !a.enabled()
+                    && tx.grants(a).stream().allMatch(g -> g.role().equals("member")), BASIS_CHANGED);
         } else if (action.equals("reset")) {
             body.only("action","ownerRef","approvalRef","initialPassword");
-            require(a.owner().equals(body.text("ownerRef")), BASIS_CHANGED);
+            require(scope.equals(body.text("ownerRef")), BASIS_CHANGED);
         } else {
             body.only("action","approvalRef");
             require(action.equals(a.enabled() ? "disable" : "enable"), INVALID_INPUT);
@@ -281,33 +306,85 @@ final class IdentityActions {
         return response;
     }
 
-    private Map<String,Object> grant() {
-        body.only("basisId", "roleKey", "scopeRef");
+    private Account roleTarget() {
         Account a = target();
-        require(a.id() != actor && !a.owner().equals(tx.actor.owner()) && a.enabled(), ACCESS_DENIED);
-        String role = body.text("roleKey");
-        String area = body.text("scopeRef");
-        require(ROLES.contains(role) || role.equals("writer") || role.equals("reviewer"), INVALID_INPUT);
-        require(db.grants(org, a.id()).stream().noneMatch(g -> g.scope().equals(area)
-                && db.held(org, g.ref()) && (g.role().equals(role) || ROLES.contains(g.role()) && ROLES.contains(role))),
-                HOLD_REQUIRED);
-        if (role.equals("admin")) require(a.kind().equals("personal"), ACCESS_DENIED);
-        var current = tx.grants(a).stream().filter(g -> g.scope().equals(area)).toList();
-        require(current.stream().noneMatch(g -> g.role().equals(role)), DUPLICATE);
-        if (role.equals("reviewer")) require(current.stream().anyMatch(g -> g.role().equals("writer")), BASIS_CHANGED);
-        var d = approved("basisId", scope, role, area, a.seq());
-        var previous = current.stream().filter(g -> ROLES.contains(role) && ROLES.contains(g.role())).findFirst();
+        require(a.id() != actor && !a.owner().equals(tx.actor.owner()), ACCESS_DENIED);
+        require(!tx.roleHeld(a), HOLD_REQUIRED);
+        return a;
+    }
+
+    private void attach(Decision d, Account a) {
+        use(d);
+        db.grant(org, d, a.id(), actor);
+    }
+
+    private Map<String,Object> saveGrants(Account a, List<Grant> removed, Runnable additions,
+                                          String resultRef, String change) {
         Supplier<Map<String,Object>> write = () -> {
-            previous.ifPresent(g -> revoke(g.ref()));
-            use(d);
-            db.grant(org, d, a.id(), actor);
+            removed.forEach(g -> revoke(g.ref()));
+            additions.run();
             one(db.touch(org, a, actor, a.name()));
-            return finish(result(d.ref(), "active", a.seq()+1), d.ref(), a.seq(), a.seq()+1);
+            return finish(result(resultRef, "active", a.seq()+1), resultRef, a.seq()+"/"+(a.seq()+1)+" "+change);
         };
-        if (previous.isPresent()) return tx.restrict(previous.get().ref(), write);
+        // Legacy "member" rows name the implicit default and confer no privilege.
+        var restrictions = removed.stream().filter(g -> !g.role().equals("member")).map(Grant::ref).toList();
+        if (!restrictions.isEmpty()) return tx.restrict(restrictions, write);
         var response = write.get();
         tx.advance(scope);
         return response;
+    }
+
+    // A role form is one optimistic write, even if both kinds of responsibility change.
+    private Map<String,Object> replaceRoles() {
+        body.only("systemRole", "businessRoles", "reason", "confirmed");
+        Account a = roleTarget();
+        String system = body.text("systemRole");
+        require(Set.of("admin", "member").contains(system), INVALID_INPUT);
+        if (system.equals("admin")) require(a.kind().equals("personal"), ACCESS_DENIED);
+        String reason = body.text("reason");
+        require(request.body().get("businessRoles") instanceof List<?>, INVALID_INPUT);
+        var requested = (List<?>)request.body().get("businessRoles");
+        var desired = new java.util.LinkedHashSet<String>();
+        if (system.equals("admin")) desired.add(system);
+        for (Object item : requested)
+            require(item instanceof String role && BUSINESS.contains(role) && desired.add(role), INVALID_INPUT);
+
+        var current = tx.grants(a);
+        var removed = current.stream().filter(g -> !desired.contains(g.role()))
+                .filter(g -> !g.role().equals("member") || system.equals("admin")).toList();
+        var added = desired.stream().filter(role -> current.stream().noneMatch(g -> g.role().equals(role))).toList();
+        require(a.enabled() || added.isEmpty(), ACCESS_DENIED);
+        require(!added.isEmpty() || !removed.isEmpty(), INVALID_INPUT);
+        require(body.flag("confirmed") || removed.stream().allMatch(g -> g.role().equals("member")), INVALID_INPUT);
+        String change = current.stream().map(Grant::role).toList() + " -> " + desired;
+        return saveGrants(a, removed, () -> {
+            // Store the administrator's rationale in the controlled decision, not in the receipt.
+            for (Grant old : removed) {
+                String ref = uuid();
+                db.decide(org, ref, actor, scope, "revoke-" + old.ref(), "workspace", a.seq(), reason);
+                use(db.decision(org, ref));
+            }
+            for (String role : added) {
+                String ref = uuid();
+                db.decide(org, ref, actor, scope, role, "workspace", a.seq(), reason);
+                attach(db.decision(org, ref), a);
+            }
+        }, scope, change);
+    }
+
+    private Map<String,Object> grant() {
+        body.only("basisId", "roleKey", "scopeRef");
+        Account a = roleTarget();
+        require(a.enabled(), ACCESS_DENIED);
+        String role = body.text("roleKey");
+        String area = body.text("scopeRef");
+        require(area.equals("workspace") && ROLES.contains(role), INVALID_INPUT);
+        if (role.equals("admin")) require(a.kind().equals("personal"), ACCESS_DENIED);
+        var current = tx.grants(a);
+        require(current.stream().noneMatch(g -> g.role().equals(role)), DUPLICATE);
+        var d = approved("basisId", scope, role, area, a.seq());
+        var removed = current.stream().filter(g -> !BUSINESS.contains(role) && !BUSINESS.contains(g.role())).toList();
+        return saveGrants(a, removed, () -> attach(d, a), d.ref(), role);
     }
 
     private void revoke(String ref) {
@@ -322,15 +399,13 @@ final class IdentityActions {
         require(d != null && d.status().equals("active"), BASIS_CHANGED);
         var a = find(d.target());
         require(a.id() != actor && !a.owner().equals(tx.actor.owner()), ACCESS_DENIED);
+        require(!tx.roleHeld(a), HOLD_REQUIRED);
         var grants = tx.grants(a);
         require(grants.stream().anyMatch(g -> g.ref().equals(basis)), BASIS_CHANGED);
         var reason = approved("reasonRef", a.ref(), "revoke-" + basis, d.scope(), a.seq());
         return tx.restrict(basis, () -> {
             use(reason);
             revoke(basis);
-            if (d.purpose().equals("writer")) grants.stream()
-                    .filter(g -> g.role().equals("reviewer") && g.scope().equals(d.scope()))
-                    .forEach(g -> revoke(g.ref()));
             one(db.touch(org, a, actor, a.name()));
             return finish(result(basis, "withdrawn", a.seq()+1), basis, a.seq(), a.seq()+1);
         });

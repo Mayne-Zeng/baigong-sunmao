@@ -1,6 +1,14 @@
 import { useSettingsDraft } from './useSettingsDraft'
-import { Activity, BookOpenCheck, Boxes, Settings2, SlidersHorizontal, UsersRound } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
+import {
+  UserRound,
+  Activity,
+  BookOpenCheck,
+  Boxes,
+  Settings2,
+  SlidersHorizontal,
+  UsersRound,
+} from 'lucide-react'
+import { Link, useLocation } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import { State, PageHeader, Panel } from '@/shared/ui'
 import { Feedback } from '@/components/ui/feedback'
@@ -13,42 +21,42 @@ import { useWork } from '@/work/Session'
 import { durations } from './model'
 import './settings.css'
 
+const Profile = lazy(() => import('./Profile').then((m) => ({ default: m.Profile })))
 const Accounts = lazy(() => import('./Accounts'))
 const Models = lazy(() => import('./Models'))
 const Services = lazy(() => import('@/components/ServiceStatus').then((m) => ({ default: m.ServiceStatus })))
 const sections = [
+  { key: 'profile', title: '个人中心', icon: UserRound, admin: false },
   { key: 'accounts', title: '账号管理', icon: UsersRound, admin: true },
   { key: 'models', title: '供应商与模型', icon: Boxes, admin: true },
   { key: 'policy', title: '模型策略', icon: SlidersHorizontal, admin: true },
   { key: 'workspace', title: '工作台配置', icon: Settings2, admin: false },
   { key: 'services', title: '服务状态', icon: Activity, admin: false },
-  { key: 'audit', title: '操作记录', icon: BookOpenCheck, admin: true },
+  { key: 'audit', title: '操作记录', icon: BookOpenCheck, admin: false },
 ]
-export default function Settings({ area }: { area: string }) {
+export default function Settings({ area: requested }: { area: string }) {
+  const hash = useLocation({ select: (l) => l.hash })
+  const legacyActivity = requested === 'profile' && hash === 'activity'
+  const area = legacyActivity ? 'audit' : requested
+  const mine = legacyActivity || hash === 'mine'
   const { a, w } = useWork()
   const allowed = sections.filter(
     (section) => (!section.admin || a.admin) && (!w.identity || !['models', 'policy'].includes(section.key)),
   )
   return (
     <div className="settings-page">
-      <PageHeader
-        title="系统设置"
-        subtitle={
-          w.identity
-            ? '管理本地账号、登录方式和工作台配置。'
-            : a.admin
-              ? '管理工作台账号、模型服务和运行配置。'
-              : '查看工作台配置和服务运行状态。'
-        }
-      />
+      <PageHeader title="设置" />
       <nav className="settings-tabs" aria-label="系统设置分区">
         {allowed.map(({ key, title, icon: Icon }) => (
           <Link
             key={key}
             data-selected={area === key || undefined}
+            aria-current={area === key ? 'page' : undefined}
             {...(key === 'accounts'
               ? { to: '/accounts' as const }
-              : { to: '/settings/$area' as const, params: { area: key } })}
+              : key === 'profile'
+                ? { to: '/profile' as const }
+                : { to: '/settings/$area' as const, params: { area: key } })}
           >
             <Icon size={16} aria-hidden />
             {title}
@@ -58,14 +66,16 @@ export default function Settings({ area }: { area: string }) {
       <Suspense fallback={<State />}>
         {!allowed.some((item) => item.key === area) ? (
           <Feedback>当前设置不可用，请核对地址或管理权限。</Feedback>
+        ) : area === 'profile' ? (
+          <Profile />
         ) : area === 'accounts' ? (
           <Accounts />
         ) : area === 'workspace' ? (
           <Configuration />
         ) : area === 'services' ? (
-          <Services embedded />
+          <Services embedded identity={w.identity} />
         ) : area === 'audit' ? (
-          <Logs />
+          <Logs key={a.id + String(a.admin) + String(mine)} initialMine={mine} />
         ) : (
           <Models key={area} policy={area === 'policy'} />
         )}
@@ -80,7 +90,8 @@ function Configuration() {
   const confirmReset = useConfirm()
   return (
     <div className="stack settings-config">
-      <Panel title="工作台配置" action={<small>{a.admin ? '对工作区所有成员生效' : '仅管理员可修改'}</small>}>
+      <PageHeader title="工作台信息" level={2} />
+      <Panel title="基本配置" action={<small>{a.admin ? '对工作区所有成员生效' : '仅管理员可修改'}</small>}>
         {a.admin ? (
           <CommandForm
             onSaved={draft.committed}

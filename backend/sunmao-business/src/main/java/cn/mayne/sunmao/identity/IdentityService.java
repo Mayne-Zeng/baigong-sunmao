@@ -106,13 +106,16 @@ public final class IdentityService {
                 }
                 case "restrict", "grantRole" -> {
                     Decision d = db.decision(org, ref(scope));
-                    require(d != null && d.status().equals("active"), BASIS_CHANGED);
+                    require(d != null, BASIS_CHANGED);
+                    boolean retired = d.purpose().equals("writer") || d.purpose().equals("reviewer");
+                    require(d.status().equals("active") || retired && d.status().equals("withdrawn"), BASIS_CHANGED);
                     Account account = db.account(org, d.target());
-                    require(account != null && account.id() != owner.id(), BASIS_CHANGED);
-                    one(db.transition(org, d, "withdrawn", owner.id()));
+                    require(account != null && account.id() != owner.id()
+                            && !account.owner().equals(owner.owner()), BASIS_CHANGED);
+                    if (d.status().equals("active")) one(db.transition(org, d, "withdrawn", owner.id()));
                     if (d.purpose().equals("writer")) {
                         for (var g : db.grants(org, account.id())) {
-                            if (g.role().equals("reviewer") && g.scope().equals(d.scope()))
+                            if (g.role().equals("reviewer") && g.scope().equals(d.scope()) && !db.held(org, g.ref()))
                                 one(db.transition(org, db.decision(org, g.ref()), "withdrawn", owner.id()));
                         }
                     }

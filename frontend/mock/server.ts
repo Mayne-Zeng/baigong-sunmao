@@ -173,7 +173,7 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
       previewExpiresAt: preview?.expiresAt,
     }
   }
-  if (group === 'projects') return id ? taskView(data, id, a) : projectList(data)
+  if (group === 'projects') return id ? taskView(data, id, a) : projectList(data, a)
   if (group === 'operations') return inbox(data, a)
   if (group === 'directory') {
     const products = visibleProducts(data, a)

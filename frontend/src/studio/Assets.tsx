@@ -41,7 +41,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
     </Link>
   )
   const item = useRead<Original>('assets/' + id + '/revisions/' + encodeURIComponent(revision))
-  const { a } = useWork()
+  const { a, active } = useWork()
   const save = useAction(),
     restore = useAction()
   const [editedFiles, editFiles] = useState<import('./model').FileEntry[]>()
@@ -141,6 +141,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
               <Link
                 className="link"
                 key={v.revision}
+                disabled={!latest && active?.saving}
                 to="/assets/$assetId/$revision"
                 params={{ assetId: id, revision: v.revision }}
                 state={(prev) => ({ ...prev, assetFrom: origin?.from })}

@@ -108,9 +108,13 @@ final class IdentityStore {
         }
 
         List<Grant> grants(Account a) {
-            var active = db.grants(org, a.id()).stream().filter(g -> !db.held(org, g.ref())).toList();
-            return active.stream().filter(g -> !g.role().equals("reviewer") || active.stream()
-                    .anyMatch(w -> w.role().equals("writer") && w.scope().equals(g.scope()))).toList();
+            return db.grants(org, a.id()).stream()
+                    .filter(g -> g.scope().equals("workspace") && IdentityActions.ROLES.contains(g.role()))
+                    .filter(g -> !db.held(org, g.ref())).toList();
+        }
+
+        boolean roleHeld(Account a) {
+            return db.roleHeld(org, a.id());
         }
 
         boolean admin() {
@@ -135,14 +139,23 @@ final class IdentityStore {
         // Called only after checking identity, visibility, version and all business preconditions.
         // A failed restriction must survive both a business rollback and a lost connection.
         <T> T restrict(String scope, java.util.function.Supplier<T> work) {
+            return restrict(List.of(scope), work);
+        }
+
+        private void hold(List<String> scopes) {
+            for (String scope : scopes) db.hold(org, uuid(), actor.id(), action, scope, trace);
+            blocked = true;
+        }
+
+        <T> T restrict(List<String> scopes, java.util.function.Supplier<T> work) {
             try {
-                advance(scope);
+                // One recovery position per transaction, one resolvable hold per affected grant.
+                advance(String.join(",", scopes));
             } catch (Problem unavailable) {
                 // Even before an atomic rename, the old file may still match. Persist a deny
                 // under the same lock instead of relying on the file to become unreadable.
                 if (unavailable.code != HOLD_REQUIRED) throw unavailable;
-                db.hold(org, uuid(), actor.id(), action, scope, trace);
-                blocked = true;
+                hold(scopes);
                 return null;
             }
             try {
@@ -151,8 +164,7 @@ final class IdentityStore {
                     return work.get();
                 } catch (RuntimeException failure) {
                     session.getConnection().rollback(save);
-                    db.hold(org, uuid(), actor.id(), action, scope, trace);
-                    blocked = true;
+                    hold(scopes);
                     return null;
                 }
             } catch (SQLException unavailable) {

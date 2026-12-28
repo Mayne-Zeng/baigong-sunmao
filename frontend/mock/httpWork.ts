@@ -7,7 +7,7 @@ import { improvementRead, improvementWrite } from './improvements.ts'
 import { reportRead, reportWrite } from './qualification.ts'
 import { autoProgress, conversationRead, conversationWrite } from './conversation.ts'
 import { readComposition, writeComposition } from './composition.ts'
-import { taskView } from './projects.ts'
+import { taskView, visibleProjects } from './projects.ts'
 import { linkRead, linkWrite, projectInfo } from './links.ts'
 import { assetRead, assetWrite } from './assetHttp.ts'
 import { importRead, importWrite } from './imports.ts'
@@ -184,7 +184,7 @@ export function handle(db: Workspace, call: Call) {
   }
   if (op === 'account') return account(need(work(db, a).people.find((x) => x.id === params.personId)))
   if (op === 'audit') {
-    const log = need(work(db, a).log.find((l) => l.key === params.auditId && l.actor === a.id))
+    const log = need(work(db, a).log.find((l) => l.key === params.auditId && (a.admin || l.actor === a.id)))
     return { id: params.auditId, label: log.op, state: 'recorded' }
   }
   if (op === 'products' || op === 'projects') {
@@ -197,7 +197,7 @@ export function handle(db: Workspace, call: Call) {
             state: p.releases.length ? 'published' : 'editing',
             seq: p.seq,
           }))
-        : db.projects.list.map((p) => ({ id: p.id, label: p.name, state: p.task ? 'bound' : 'unbound' }))
+        : visibleProjects(db, a).map((p) => ({ id: p.id, label: p.name, state: p.task ? 'bound' : 'unbound' }))
     const start = params.cursor ? rows.findIndex((r) => r.id === params.cursor) : 0
     check(start >= 0 && !params.filterRef, '未知筛选或游标')
     const end = start + Number(params.limit ?? 50)
@@ -226,7 +226,7 @@ export function handle(db: Workspace, call: Call) {
     case 'product':
       return need(visibleProduct(db, a, need(db.products.find((x) => x.id === params.productId))))
     case 'project': {
-      const p = need(db.projects.list.find((x) => x.id === params.projectId))
+      const p = need(visibleProjects(db, a).find((x) => x.id === params.projectId))
       return projectInfo(db, p)
     }
     case 'readCapability':
@@ -370,7 +370,7 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
           : need(
               db.people.find(
                 (x) =>
-                  x.id === ref('account-person', form.loginName, form.ownerRef) &&
+                  x.id === ref('account-person', form.loginName, form.ownerRef) && x.enabled &&
                   !x.deleted &&
                   x.source === 'personal',
               ),
@@ -400,7 +400,7 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
       if (op === 'grantRole') {
         const form = body as Wire.Role
         check(
-          form.scopeRef === 'workspace' && (form.roleKey === 'writer' || Object.hasOwn(roles, form.roleKey)),
+          form.scopeRef === 'workspace' && Object.hasOwn(roles, form.roleKey),
           '角色或授权范围无效',
         )
         execute({ id, role: form.roleKey, basis: ref('basis', id, form.basisId) })

@@ -1,12 +1,12 @@
 import { logout } from './auth'
 import { expect, test } from '@playwright/test'
-import { login, signInHere } from './auth'
+import { login } from './auth'
 
 test('管理员已登录时，新标签打开根地址和从服务状态返回都能进入账号管理', async ({ page, context }) => {
   await login(page, 'admin')
   await expect(page).toHaveURL(/\/accounts$/)
   const second = await context.newPage()
-  const heading = second.getByRole('heading', { name: '系统设置' })
+  const heading = second.getByRole('heading', { name: '设置', exact: true })
   await second.goto('/')
   await expect(heading).toBeVisible()
   await expect(second).toHaveURL(/\/accounts$/)
@@ -33,13 +33,20 @@ test('协作成员重新打开根地址仍可浏览产品名录', async ({ page 
 
 test('仅有个人稿权限的成员重新打开根地址进入我的工作', async ({ page }) => {
   await login(page, 'admin')
-  const account = page.getByRole('row').filter({ hasText: 'member' })
-  await account.getByRole('button', { name: '赋权' }).click()
-  await page.getByLabel('授权依据').fill('本机演练仅保留个人稿')
-  await page.getByRole('button', { name: '收回产品协作权限' }).click()
-  await expect(account).toContainText('仅个人稿')
+  await page.getByRole('button', { name: '新增账号' }).click()
+  const secret = crypto.randomUUID()
+  await page.getByLabel('登录名', { exact: true }).fill('new-member')
+  await page.getByLabel('显示名称', { exact: true }).fill('新人员')
+  await page.getByLabel('临时密码', { exact: true }).fill(secret)
+  await page.getByRole('button', { name: '创建账号' }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'new-member' })).toContainText('普通成员')
   await logout(page)
-  await signInHere(page, 'member')
+  await page.getByLabel('账号', { exact: true }).fill('new-member')
+  await page.getByLabel('密码', { exact: true }).fill(secret)
+  await page.getByRole('button', { name: '登录工作台' }).click()
+  await page.getByLabel('新密码', { exact: true }).fill(crypto.randomUUID())
+  await page.getByRole('button', { name: '改密并进入' }).click()
+  await expect(page.getByRole('link', { name: '我的工作', exact: true })).toBeVisible()
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '我的工作' })).toBeVisible()
   await expect(page).toHaveURL(/\/work$/)

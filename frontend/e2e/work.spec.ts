@@ -108,24 +108,28 @@ test('管理员新增、授权和停用，个人登录不展示预置入口', as
   await pick(page.getByLabel('人员归属'), 'product')
   await press(page, '创建账号')
   const summary = page.getByRole('row').filter({ hasText: '协作者' })
-  for (const [reason, label, result] of [
-    ['样例申请', '授权产品协作', '产品协作'],
-    ['调整工作范围', '收回产品协作权限', '仅个人稿'],
-    ['重新授权', '授权产品协作', '产品协作'],
-  ] as const) {
+  for (const enabled of [true, false, true]) {
     await summary.getByRole('button', { name: '赋权' }).click()
-    await fill(page, '授权依据', reason)
-    await press(page, label)
-    await expect(summary).toContainText(result)
+    await page.getByRole('checkbox', { name: '产品负责人' }).setChecked(enabled)
+    await fill(page, '授权依据', enabled ? '承担产品职责' : '调整工作范围')
+    await press(page, '保存角色')
+    if (!enabled) await press(page, '确认收回')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(summary.locator('.access-tags')).toContainText(enabled ? '产品负责人' : '普通成员')
   }
   await press(page, '更多操作 · local-one')
   await press(page, '停用账号')
-  await fill(page, '审批依据', '权限到期')
+  await fill(page, '操作依据', '权限到期')
   await press(page, '停用')
   await expect(summary).toContainText('停用')
   await page.locator('.settings-tabs').getByText('操作记录').click()
-  await page.getByRole('button', { name: '核对操作' }).first().click()
-  await expect(page.getByText(/已留存 · grantRole/)).toBeVisible()
+  await page
+    .locator('.history-item')
+    .filter({ hasText: '调整角色' })
+    .first()
+    .getByRole('button', { name: '查看回执' })
+    .click()
+  await expect(page.getByText(/已留存 · 调整角色/)).toBeVisible()
   await expect(page.getByText(/预置入口/)).toHaveCount(0)
 })
 test('未送达时可按原文原键重投，离线遮蔽', async ({ page, context }) => {

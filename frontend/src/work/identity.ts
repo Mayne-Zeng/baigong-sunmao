@@ -1,5 +1,5 @@
 import { Failure, request } from '@/shared/api'
-import type { AccountAction, AccountCreate, PolicyChange, Restriction, Role } from '@/shared/wire'
+import type { AccountAction, AccountCreate, PolicyChange } from '@/shared/wire'
 import type { Fields, Work } from './types'
 
 // Only authorized, version-bound decisions issued by the server can be used as references.
@@ -30,7 +30,7 @@ export async function identityWrite(op: string, f: Fields, w: Work, headers: Rec
         loginName: f.id!,
         displayName: f.name!,
         kind: f.kind === 'preset' ? 'preset' : 'personal',
-        ownerRef: f.owner!,
+        ownerRef: f.alias || 'new',
         initialPassword: f.password!,
       } satisfies AccountCreate,
       '已创建，首次登录须改密',
@@ -78,30 +78,20 @@ export async function identityWrite(op: string, f: Fields, w: Work, headers: Rec
     const approvalRef = await decision(action, id, seq)
     const body: AccountAction =
       action === 'reset'
-        ? { action, approvalRef, ownerRef: person.ownerRef!, initialPassword: f.password! }
+        ? { action, approvalRef, ownerRef: id, initialPassword: f.password! }
         : { action, approvalRef }
     return write(path + '/actions', body, '已更新账号', id, seq)
   }
-  if (op === 'restrict' || (op === 'setReviewer' && person.reviewerBasis)) {
-    if (f.confirmed !== 'yes') throw new Failure('INVALID_INPUT', '请先确认收回的权限。')
-    const basisId = op === 'restrict' ? person.writerBasis! : person.reviewerBasis!
-    const reasonRef = await decision('revoke-' + basisId, id, seq)
-    return write(
-      'restrictions',
-      { basisId, reasonRef, confirmed: true } satisfies Restriction,
-      '职责已收回',
-      'collection.restrict',
-      undefined,
-      'restrict',
-    )
-  }
-  if (op === 'grantRole' || op === 'setReviewer') {
-    const roleKey = op === 'setReviewer' ? 'reviewer' : f.role || 'writer'
-    const basisId = await decision(roleKey, id, seq)
+  if (op === 'setRoles') {
     return write(
       path + '/roles',
-      { roleKey, scopeRef: scope, basisId } satisfies Role,
-      '已更新职责',
+      {
+        systemRole: f.system,
+        businessRoles: ['product', 'project'].filter((key) => f[key] === 'true'),
+        reason: f.basis,
+        confirmed: f.confirmed === 'yes',
+      },
+      '角色已更新',
       id,
       seq,
       'grantRole',

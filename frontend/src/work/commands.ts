@@ -498,20 +498,6 @@ export async function prepare(intent: Intent, a: Person, w: Work, headers: Heade
           : { action: person?.enabled ? 'disable' : 'enable', approvalRef }
       return write('people/' + pathId + '/actions', body, '已更新账号', id, person?.seq)
     }
-    case 'grantRole':
-      return write(
-        'people/' + pathId + '/roles',
-        { roleKey: f.role || 'writer', scopeRef: 'workspace', basisId: await basis() } satisfies Wire.Role,
-        f.role ? '角色已更新' : '已授予产品协作权限',
-        id,
-        person?.seq,
-      )
-    case 'restrict':
-      return write(
-        'restrictions',
-        { basisId: id, reasonRef: await basis(), confirmed: true } satisfies Wire.Restriction,
-        '已收回协作权限',
-      )
     case 'setPolicy': {
       const presetEnabled = f.enabled === 'true'
       return write(

@@ -1,7 +1,7 @@
 import { randomUUID as uid } from 'node:crypto'
 import { check, need, type Workspace } from './work.ts'
 import { resolveReference } from './references.ts'
-import { projectAction, taskView } from './projects.ts'
+import { projectAction, taskView, visibleProjects } from './projects.ts'
 import type { Fields, Person } from '../src/work/types.ts'
 import type { Project } from '../src/projects/model.ts'
 import type * as W from '../src/shared/wire.ts'
@@ -102,7 +102,7 @@ export function linkRead(db: Workspace, a: Person, c: Call) {
     }
   }
   const p = need(
-    db.projects.list.find((x) =>
+    visibleProjects(db, a).find((x) =>
       params.instanceId ? x.instanceId === params.instanceId : x.id === params.projectId,
     ),
   )
@@ -199,7 +199,7 @@ export function linkWrite(db: Workspace, a: Person, c: Call, traceId: string) {
     }
   }
   const p = need(
-    db.projects.list.find((x) =>
+    visibleProjects(db, a).find((x) =>
       params.instanceId ? x.instanceId === params.instanceId : x.id === params.projectId,
     ),
   )

@@ -99,7 +99,7 @@ export function PageHeader({
   children,
 }: {
   title: string
-  subtitle: ReactNode
+  subtitle?: ReactNode
   level?: 1 | 2
   accessibleTitle?: string
   children?: ReactNode
@@ -112,7 +112,7 @@ export function PageHeader({
         ) : (
           <h2 aria-label={accessibleTitle}>{title}</h2>
         )}
-        <p>{subtitle}</p>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {children && (
         <div className="page-head-actions" data-fn>

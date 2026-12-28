@@ -6,7 +6,7 @@ import { useRead } from '@/shared/api'
 import type { AgentView, DefaultModel } from '@/shared/wire'
 import { Feedback } from '@/components/ui/feedback'
 import { Select } from '@/components/ui/select'
-import { Panel, State } from '@/shared/ui'
+import { PageHeader, Panel, State } from '@/shared/ui'
 import { CommandForm } from '@/work/Forms'
 import type { Assistant } from '@/studio/model'
 import type { Registry } from './model'
@@ -58,6 +58,7 @@ function Policy({ data, ai }: Props) {
     ))
   return (
     <div className="stack settings-config">
+      <PageHeader title="模型策略" level={2} />
       <Panel
         title="工作台默认模型"
         action={

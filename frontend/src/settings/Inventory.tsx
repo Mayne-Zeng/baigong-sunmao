@@ -4,7 +4,7 @@ import { ChevronRight, Plus, Server, SlidersHorizontal, Trash2, PencilLine } fro
 import { useView } from '@/shared/HistoryView'
 import { Button } from '@/components/ui/button'
 import { useDiscard } from '@/components/ui/use-discard'
-import { State } from '@/shared/ui'
+import { PageHeader, State } from '@/shared/ui'
 import { Act, CommandForm } from '@/work/Forms'
 import { useWork } from '@/work/Session'
 import type { Assistant } from '@/studio/model'
@@ -72,18 +72,14 @@ export function Inventory({ data, ai }: Props) {
   }
   return (
     <>
-      <div className="settings-heading" data-fn>
-        <div>
-          <h2>供应商与模型</h2>
-          <small>本机模拟，不连接外部服务。</small>
-        </div>
+      <PageHeader level={2} title="供应商与模型" subtitle="本机模拟，不连接外部服务。">
         {!editing && (
           <Button onClick={() => void move(provider.code, 'add')}>
             <Plus />
             添加供应商
           </Button>
         )}
-      </div>
+      </PageHeader>
       <div className="panel registry">
         <aside aria-label="已配置供应商">
           <div className="provider-directory">

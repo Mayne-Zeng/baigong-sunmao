@@ -3,7 +3,7 @@ import { saveModel, historical, used as assigned } from './modelRegistry.ts'
 export { modelLimits } from './modelRegistry.ts'
 import { randomUUID } from 'node:crypto'
 import { check, need, member, type Workspace } from './work.ts'
-import { roles, type Fields, type Person } from '../src/work/types.ts'
+import { responsibilities, roles, type Fields, type Person } from '../src/work/types.ts'
 import {
   directorySample,
   durations,
@@ -19,7 +19,7 @@ export const settingsOps = [
   'removeModel',
   'editAccount',
   'deleteAccount',
-  'setReviewer',
+  'setRoles',
   'workspaceConfig',
   'saveProvider',
   'removeProvider',
@@ -91,7 +91,8 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
     if (f.id) {
       const provider = need(db.providers.find((p) => p.id === f.id && p.id !== 'local'))
       check(
-        address === provider.endpoint || !db.models.some((m) => m.providerId === provider.id && assigned(db, m)),
+        address === provider.endpoint ||
+          !db.models.some((m) => m.providerId === provider.id && assigned(db, m)),
         '该供应商有正在使用的模型，切换后才能修改地址。',
       )
       Object.assign(provider, { name, endpoint: address, credentialRef })
@@ -117,7 +118,10 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
       db.providers = db.providers.filter((p) => p !== provider)
       return '已移除供应商'
     }
-    check(!provider.enabled || !models.some((m) => assigned(db, m)), '该供应商有正在使用的模型，请先切换模型。')
+    check(
+      !provider.enabled || !models.some((m) => assigned(db, m)),
+      '该供应商有正在使用的模型，请先切换模型。',
+    )
     provider.enabled = !provider.enabled
     return provider.enabled ? '已启用供应商' : '已停用供应商'
   }
@@ -150,7 +154,7 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
   }
   const target = need(db.people.find((p) => p.id === f.id && !p.deleted))
   check(
-    target.source === 'personal' || op === 'setReviewer',
+    target.source === 'personal' || op === 'setRoles',
     '企业账号由目录维护，不能在工作台修改。',
     'ACCESS_DENIED',
   )
@@ -162,6 +166,39 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
     return '账号资料已更新'
   }
   check(target.id !== actor.id && !!f.basis?.trim(), '不能修改本人权限，请核对操作依据。')
+  check(
+    db.people.find((p) => p.id === actor.id)?.principal !== target.principal,
+    '不能更改同一人员的权限。',
+    'ACCESS_DENIED',
+  )
+  if (op === 'setRoles') {
+    check(f.system === 'admin' || f.system === 'member', '账号或角色不可用。')
+    check(
+      (target.source === 'personal' && target.kind === 'personal') || f.system === 'member',
+      '企业目录和预置账号不能设为管理员。',
+      'ACCESS_DENIED',
+    )
+    check(
+      responsibilities.every((k) => f[k] === 'true' || f[k] === 'false'),
+      '请完整选择业务角色。',
+    )
+    const selected = responsibilities.filter((k) => f[k] === 'true')
+    check(
+      target.enabled ||
+        ((target.admin || f.system === 'member') &&
+          selected.every((role) => target.businessRoles.includes(role))),
+      '停用账号仅可收回角色。',
+      'ACCESS_DENIED',
+    )
+    if ((target.admin && f.system !== 'admin') || target.businessRoles.some((k) => !selected.includes(k)))
+      check(f.confirmed === 'yes', '请确认收回权限。')
+    target.role = f.system
+    target.admin = f.system === 'admin'
+    target.businessRoles = selected
+    target.writer = target.sampleParticipant || selected.length > 0
+    target.seq++
+    return '角色已更新'
+  }
   if (op === 'deleteAccount') {
     check(!Object.hasOwn(roles, target.id), '内置账号不能删除。')
     check(f.confirm === 'on', '请确认删除账号。')
@@ -173,12 +210,10 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
     )
     target.deleted = { at: new Date().toISOString(), by: actor.id, reason: f.basis! }
     target.enabled = false
-    target.admin = target.writer = target.approver = false
+    target.admin = target.writer = false
+    target.businessRoles = []
     target.seq++
     return '账号已删除，历史记录已保留'
   }
-  check(op === 'setReviewer' && target.enabled && target.writer, '须先启用账号并授予产品协作权限。')
-  target.approver = !target.approver
-  target.seq++
-  return target.approver ? '已授予独立核验职责' : '已收回独立核验职责'
+  throw new Error('当前设置操作不可用。')
 }

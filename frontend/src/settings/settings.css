@@ -11,8 +11,8 @@
   gap: clamp(18px, 2vw, 34px);
   border-bottom: 1px solid var(--color-line);
   margin-bottom: 26px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
+  row-gap: 3px;
 }
 .settings-tabs a {
   display: flex;
@@ -38,15 +38,12 @@
 .settings-tabs svg {
   stroke-width: 1.7;
 }
-.settings-heading,
-.settings-heading > div,
 .row-actions,
 .access-tags,
 .member-link,
 .enterprise-source,
 .supplier-head,
 .account-detail,
-.permission-tabs,
 .modal-footer,
 .registry-title,
 .account-state,
@@ -54,34 +51,26 @@
   display: flex;
   align-items: center;
 }
-.settings-heading,
 .registry-title {
   justify-content: space-between;
 }
-.settings-heading {
-  gap: 16px;
-  margin-bottom: 18px;
+.settings-page .page-head:has(h2) {
+  min-height: 36px;
+  margin: 0 0 16px;
 }
-.settings-heading > div {
-  gap: 14px;
-}
-.settings-heading h2,
-.settings-page .services h2 {
+.settings-page .page-head h2 {
   font-size: 18px;
   line-height: 30px;
 }
-.settings-heading h2 span {
-  font-size: 15px;
-  color: var(--color-muted);
-  font-weight: 500;
-  margin-left: 3px;
-}
-.settings-heading small {
-  color: var(--color-muted);
+.settings-page .page-head:has(h2) p {
   font-size: 13px;
+  margin-top: 2px;
 }
-.settings-heading .actions {
-  gap: 10px;
+.settings-page .stack > .page-head:has(h2) {
+  margin-bottom: 0;
+}
+.settings-page .settings-tabs a {
+  padding-bottom: 11px;
 }
 .account-filters {
   margin-bottom: 16px;
@@ -306,28 +295,46 @@
 .settings-config dd {
   font-family: inherit;
 }
-.permission-tabs {
-  background: var(--paper);
-  padding: 4px;
-  gap: 4px;
-  border-radius: 8px;
-  margin: 12px 0 17px;
+.business-roles {
+  border: 0;
+  padding: 0;
+  margin: 0;
 }
-.permission-tabs button {
-  flex: 1;
-  padding: 6px 10px;
+.business-roles legend {
+  font-weight: 550;
+  font-size: 14px;
+}
+.business-roles small {
+  font-weight: 400;
   color: var(--color-muted);
-  font-size: 13px;
-  border-radius: 6px;
 }
-.permission-tabs button[aria-pressed='true'] {
-  background: white;
-  box-shadow: 0 1px 4px #09252017;
+.business-roles > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.settings-dialog .business-roles label {
+  display: inline-flex;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.settings-dialog .business-roles label:has(:checked) {
+  background: var(--soft);
+  border-color: var(--jade);
   color: var(--jade);
-  font-weight: 600;
+  font-weight: 550;
 }
-.permission-explanation {
-  line-height: 1.75;
+.business-roles input[type='checkbox'] {
+  border-radius: 4px;
+}
+.business-roles input[type='checkbox']:checked {
+  background-color: var(--jade);
+  border-color: var(--jade);
 }
 .directory-preview {
   border-block: 1px solid var(--faint);
@@ -461,9 +468,6 @@
     font-size: 13px;
     gap: 5px;
   }
-  .settings-heading > div {
-    gap: 10px;
-  }
   .management-table th,
   .management-table td {
     padding-inline: 10px;
@@ -498,9 +502,6 @@
 
 .access-title {
   margin: 18px 0 10px;
-}
-.settings-heading .actions .feedback {
-  flex-basis: 100%;
 }
 .service-page .services h1 {
   margin: 0;

@@ -1,7 +1,9 @@
-import { Search } from '@/shared/ui'
-import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { Select } from '@/components/ui/select'
+import './history.css'
+import { Fragment, useState } from 'react'
 import { useWork } from '@/work/Session'
-import { Panel, State } from '@/shared/ui'
+import { PageHeader, Search, State } from '@/shared/ui'
 import { useWire } from '@/shared/api'
 import type { Row } from '@/shared/wire'
 import { firstPage, paginate, Pagination } from '@/components/ui/pagination'
@@ -9,11 +11,12 @@ import { firstPage, paginate, Pagination } from '@/components/ui/pagination'
 const names: Record<string, string> = {
   createAccount: '创建个人账号',
   manageAccount: '调整账号状态或密码',
-  grantRole: '授权',
-  restrict: '收回协作权限',
+  grantRole: '调整角色',
+  setRoles: '调整角色',
+  restrict: '收回授权',
   editAccount: '编辑账号',
   deleteAccount: '删除账号',
-  setReviewer: '调整独立核验',
+  setReviewer: '历史角色调整',
   syncDirectory: '同步企业目录',
   login: '登录',
   resolveHold: '限制复核',
@@ -63,12 +66,26 @@ const outcomes: Record<string, string> = {
   VERSION_CHANGED: '版本已更新',
   SESSION_REQUIRED: '需重新登录',
 }
-export function Logs({ personal = false }: { personal?: boolean }) {
+export function Logs({
+  personal = false,
+  initialMine = false,
+}: {
+  personal?: boolean
+  initialMine?: boolean
+}) {
   const { w, a } = useWork()
   const [query, filter] = useState('')
+  const navigate = useNavigate()
+  const [receipt, open] = useState('')
+  const [page, turn] = useState(firstPage)
+  const own = personal || !a.admin || initialMine
   const labels = new Map(w.people.map((p) => [p.id, p.displayName]))
-  const who = (id: string) => (w.identity ? (labels.get(id) ?? id) : id)
-  const logs = personal ? w.log.filter((entry) => entry.actor === a.id) : w.log
+  const who = (id: string) => labels.get(id) ?? (w.identity && /^[0-9a-f-]{36}$/.test(id) ? '历史账号' : id)
+  const logs = !own
+    ? w.log
+    : a.admin && w.identity
+      ? (w.personalLog ?? [])
+      : w.log.filter((l) => l.actor === a.id)
   const entries = logs.filter((l) =>
     [
       names[l.op] ?? l.op,
@@ -82,75 +99,147 @@ export function Logs({ personal = false }: { personal?: boolean }) {
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
   )
-  const [receipt, open] = useState('')
-  const [page, turn] = useState(firstPage)
-  const { rows, info } = paginate(entries, page, 8)
-  const audit = useWire<Row>(receipt ? 'audit/' + encodeURIComponent(receipt) : undefined)
+  const { rows, info } = paginate(entries, page, 10)
+  const expanded = rows.some((l) => l.key && l.key === receipt) ? receipt : ''
+  const audit = useWire<Row>(expanded ? 'audit/' + encodeURIComponent(expanded) : undefined)
+  function search(value: string) {
+    filter(value)
+    turn(firstPage)
+    open('')
+  }
   return (
-    <Panel title="操作记录与回执" action={<small>共 {entries.length} 条</small>}>
-      {!!logs.length && (
-        <div className="history-search">
-          <Search
-            icon
-            label="查找操作记录"
-            placeholder="查操作、对象、账号或结果"
-            value={query}
-            onChange={(next) => {
-              filter(next)
-              turn(firstPage)
+    <section className="activity-list" aria-label="操作记录与回执">
+      <PageHeader
+        level={2}
+        title={own ? '我的操作记录' : '全部操作记录'}
+        subtitle={w.identity && logs.length === 200 ? '显示最近 200 条记录' : undefined}
+      />
+      <div className="filters history-search">
+        <Search
+          icon
+          label="查找操作记录"
+          placeholder={own ? '搜索操作、对象或结果' : '搜索操作、对象、账号或结果'}
+          value={query}
+          onChange={search}
+        />
+        {!personal && a.admin && (
+          <Select
+            aria-label="记录范围"
+            value={initialMine ? 'mine' : 'all'}
+            onValueChange={(value) => {
+              void navigate({
+                to: '/settings/$area',
+                params: { area: 'audit' },
+                hash: value === 'mine' ? 'mine' : '',
+              })
+              search('')
+            }}
+          >
+            <option value="all">全部成员</option>
+            <option value="mine">仅看本人</option>
+          </Select>
+        )}
+        {query && (
+          <button type="button" className="link" onClick={() => search('')}>
+            清空搜索
+          </button>
+        )}
+        <small className="ml-auto" aria-live="polite">
+          共 {entries.length} 条
+        </small>
+      </div>
+      <div className="panel table-list history-items">
+        <table aria-label={own ? '本人操作记录' : '全部操作记录'}>
+          <thead>
+            <tr>
+              <th>操作</th>
+              {!own && <th>操作人</th>}
+              <th>对象</th>
+              <th>结果</th>
+              <th>时间</th>
+              <th>回执</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((item, i) => {
+              const isOpen = !!expanded && expanded === item.key
+              const target = item.target
+              const object =
+                !target || target === 'identity'
+                  ? '—'
+                  : target === item.actor
+                    ? '本人'
+                    : target.startsWith('collection.')
+                      ? (names[target.slice(11)] ?? '工作台')
+                      : target === 'policy'
+                        ? '登录入口'
+                        : who(target)
+              return (
+                <Fragment key={item.key + item.when + i}>
+                  <tr className="history-item">
+                    <td>{names[item.op] ?? item.op}</td>
+                    {!own && <td>{who(item.actor) || '未登录'}</td>}
+                    <td>{object}</td>
+                    <td>{outcomes[item.result] ?? item.result}</td>
+                    <td>
+                      <time dateTime={item.when}>
+                        {new Date(item.when).toLocaleString('zh-CN', { hour12: false })}
+                      </time>
+                    </td>
+                    <td>
+                      {item.key ? (
+                        <button
+                          type="button"
+                          className="link"
+                          aria-expanded={isOpen}
+                          onClick={() => open(isOpen ? '' : item.key)}
+                        >
+                          {isOpen ? '收起回执' : '查看回执'}
+                        </button>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="receipt-readout">
+                      <td colSpan={own ? 5 : 6}>
+                        {audit.data?.id === expanded ? (
+                          <>
+                            <strong>已留存 · {names[item.op] ?? item.op}</strong>
+                            <small>操作标识　{expanded}</small>
+                            <details>
+                              <summary>技术明细</summary>
+                              <small>{audit.data.label}</small>
+                            </details>
+                          </>
+                        ) : (
+                          <State
+                            error={audit.error}
+                            retry={audit.error ? () => void audit.refetch() : undefined}
+                          >
+                            正在读取回执…
+                          </State>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+        {!rows.length && <State>{query ? '没有匹配的操作记录' : '暂无操作记录'}</State>}
+        {info.pages > 1 && (
+          <Pagination
+            info={info}
+            change={(value) => {
               open('')
+              turn(value)
             }}
           />
-          {query && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                filter('')
-                turn(firstPage)
-                open('')
-              }}
-            >
-              清空搜索
-            </button>
-          )}
-        </div>
-      )}
-      {rows.length ? (
-        <div className="history-items">
-          {rows.map((l, i) => (
-            <div key={l.when + i} className="history-item">
-              <div>
-                <b>{names[l.op] ?? l.op}</b>
-                <small>
-                  {who(l.actor) || '未登录'}
-                  {l.target && (!w.identity || l.target !== l.actor) ? ' · ' + who(l.target) : ''}
-                </small>
-              </div>
-              <span>{outcomes[l.result] ?? l.result}</span>
-              <time dateTime={l.when}>{new Date(l.when).toLocaleString('zh-CN', { hour12: false })}</time>
-              {(l.actor === a.id || (w.identity && a.admin)) && l.key && (
-                <button type="button" className="link" onClick={() => open(receipt === l.key ? '' : l.key)}>
-                  {receipt === l.key ? '收起核对' : '核对操作'}
-                </button>
-              )}
-              {receipt && receipt === l.key && (
-                <div className="receipt-readout">
-                  {audit.data?.id === receipt
-                    ? '已留存 · ' + audit.data.label
-                    : audit.error
-                      ? '暂不可核实'
-                      : '正在核对…'}
-                  <small>操作标识　{l.key}</small>
-                </div>
-              )}
-            </div>
-          ))}
-          {info.pages > 1 && <Pagination info={info} change={turn} />}
-        </div>
-      ) : (
-        <State>暂无记录</State>
-      )}
-    </Panel>
+        )}
+      </div>
+    </section>
   )
 }

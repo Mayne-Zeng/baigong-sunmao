@@ -7,7 +7,7 @@ export const auxiliary = {
   removeModel: 'model-remove',
   editAccount: 'edit-account',
   deleteAccount: 'delete-account',
-  setReviewer: 'set-reviewer',
+  setRoles: 'account-roles',
   workspaceConfig: 'workspace-config',
   saveProvider: 'save-provider',
   removeProvider: 'remove-provider',

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation } from '@tanstack/react-router'
 import { Avatar } from '@/shared/UserCard'
 import { useWork, fields } from '@/work/Session'
-import { identityPassword, roles } from '@/work/types'
+import { businessLabel, identityPassword, roles } from '@/work/types'
 import { Act, CommandForm, Input } from '@/work/Forms'
 import { Feedback } from '@/components/ui/feedback'
 import { Form } from '@/components/ui/form'
@@ -12,7 +12,7 @@ import { PageHeader, Panel, State } from '@/shared/ui'
 import { useWire } from '@/shared/api'
 import type * as Wire from '@/shared/wire'
 import { readingChoices } from '@/shared/preferences'
-import { Logs } from './History'
+import { Link } from '@tanstack/react-router'
 import './profile.css'
 
 function Preference({ row }: { row?: Wire.Row }) {
@@ -60,7 +60,7 @@ export function Profile() {
   const [changing, change] = useState(false)
   const hash = useLocation({ select: (l) => l.hash })
   useEffect(() => {
-    if (!['security', 'activity', 'preferences'].includes(hash)) return
+    if (!['security', 'preferences'].includes(hash)) return
     const target = document.getElementById(hash)
     target?.scrollIntoView({ block: 'start' })
     if (hash === 'security') target?.querySelector('input')?.focus({ preventScroll: true })
@@ -70,7 +70,11 @@ export function Profile() {
   const memories = useWire<Wire.Page>(a.writer ? 'memories' : undefined)
   return (
     <div className="stack profile-page">
-      <PageHeader title="个人中心" subtitle="查看个人身份、登录安全与我的操作记录。" />
+      <PageHeader level={2} title="个人中心">
+        <Link className="link" to="/settings/$area" params={{ area: 'audit' }} hash="mine">
+          我的操作记录
+        </Link>
+      </PageHeader>
       <section className="panel profile-basics">
         <div className="profile-person">
           <Avatar person={a} />
@@ -82,6 +86,10 @@ export function Profile() {
         <div>
           <small>系统角色</small>
           <b>{roles[a.role]}</b>
+        </div>
+        <div>
+          <small>业务角色</small>
+          <b>{businessLabel(a)}</b>
         </div>
         <div>
           <small>账号类型</small>
@@ -143,9 +151,6 @@ export function Profile() {
           )}
         </section>
       )}
-      <section id="activity" className="profile-anchor">
-        <Logs personal />
-      </section>
     </div>
   )
 }

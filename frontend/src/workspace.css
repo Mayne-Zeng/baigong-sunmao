@@ -1560,39 +1560,6 @@ button.op-measure {
 .evidence-grid small {
   font-size: 12px;
 }
-.content:has(> .history-items) {
-  padding: 0;
-}
-.history-item {
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(155px, 1.2fr) minmax(0, 1.6fr) minmax(132px, 0.9fr) 5em;
-  gap: 12px;
-  padding: 13px var(--row-pad);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.history-item + .history-item {
-  border-top: 1px solid var(--faint);
-}
-.history-item small {
-  display: block;
-  font-size: 12px;
-}
-.history-item time {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-.history-item .link {
-  justify-self: end;
-}
-.receipt-readout {
-  grid-column: 1/-1;
-  background: var(--paper);
-  border-radius: 6px;
-  padding: 9px 12px;
-}
-
 /* FN controls in scrollable panels and dialogs share a single unclipped hint. */
 .action-tip {
   position: fixed;
@@ -1704,16 +1671,6 @@ button.op-measure {
 .project-detail .task-list {
   max-height: min(46vh, 420px);
   overflow: auto;
-}
-
-.history-search {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.history-search .field-search {
-  width: min(320px, 65%);
 }
 
 .task-review {

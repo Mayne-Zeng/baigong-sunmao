@@ -10,20 +10,26 @@ export const roles = {
   member: '普通成员',
 } as const
 export type Role = keyof typeof roles
+export const responsibilities = ['product', 'project'] as const
+export type BusinessRole = (typeof responsibilities)[number]
+export type SystemRole = 'admin' | 'member'
+export function businessLabel(person: Person) {
+  return person.businessRoles?.map((key) => roles[key]).join('、') || roles.member
+}
 export type Person = {
   held?: boolean
   loginName?: string
-  ownerRef?: string
-  writerBasis?: string
-  reviewerBasis?: string
+  samePerson?: boolean
+  personName?: string
+  roleHeld?: boolean
+  businessRoles?: BusinessRole[]
   source: 'personal' | 'ldap'
-  role: Role
+  role: SystemRole
   seq: number
   id: string
   displayName: string
   enabled: boolean
   mustChange: boolean
-  approver: boolean
   admin: boolean
   writer: boolean
   kind: 'personal' | 'preset'
@@ -32,6 +38,7 @@ export function canOwnProduct(person: Person, presetEnabled: boolean) {
   return (
     person.enabled &&
     person.writer &&
+    !!person.businessRoles?.includes('product') &&
     person.source === 'personal' &&
     (person.kind === 'personal' || presetEnabled)
   )
@@ -69,6 +76,7 @@ export type Work = {
   transfers: string[]
   notes: Note[]
   log: Log[]
+  personalLog?: Log[]
   proposals: { source?: string; seq: number; id: string; productId: string; statement: string }[]
 }
 export type Fields = Record<string, string>

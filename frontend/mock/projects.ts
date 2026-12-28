@@ -79,10 +79,19 @@ function borrowable(db: Workspace, id: string, revision: string) {
   const review = db.ops.qualifications.find((x) => x.id === id && x.revision === revision)
   return !!review && status(review).shared
 }
-export function projectList(db: Workspace): Projects {
+// Participation in the built-in scenarios is a fixture assignment, never a side effect of a role.
+export function visibleProjects(db: Workspace, actor: Person) {
+  const participant = db.people.find(user => user.id === actor.id)
+  if (!participant?.enabled || participant.deleted || !participant.writer) return []
+  const sampleOwners = new Set(db.people.filter(user => user.sampleParticipant).map(user => user.id))
+  return db.projects.list.filter(project => project.owner === actor.id ||
+    (participant.sampleParticipant && sampleOwners.has(project.owner)))
+}
+
+export function projectList(db: Workspace, actor: Person): Projects {
   return {
     templates: db.projects.templates,
-    list: db.projects.list,
+    list: visibleProjects(db, actor),
     releases: db.releases.map((r) => ({
       id: r.releaseId,
       name: need(db.products.find((p) => p.id === r.productId)).name + ' · ' + r.version,
@@ -101,7 +110,7 @@ function resolve(db: Workspace, p: Project) {
     : []
 }
 export function taskView(db: Workspace, id: string, a: Person): TaskView {
-  const p = need(db.projects.list.find((p) => p.id === id))
+  const p = need(visibleProjects(db, a).find((p) => p.id === id))
   const c = db.projects.connections.find((x) => x.person === a.id && x.project === id) ?? connection(id, a.id)
   const scopeOk =
     p.mode !== '单借' || (!!p.loans?.length && p.loans.every((x) => borrowable(db, x.assetId, x.revision)))
@@ -216,7 +225,7 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
             (x.share &&
               (x.audience !== 'maintainer' ||
                 maintainer(x) ||
-                (available && (a.approver || p.owner === a.id || x.auditor === a.id))))),
+                (available && (p.owner === a.id || x.auditor === a.id))))),
       )
       .map((x) => {
         const detail = available && (x.owner === a.id || x.auditor === a.id || p.owner === a.id)
@@ -252,6 +261,7 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
   }
 }
 function register(db: Workspace, a: Person, f: Fields) {
+  check(a.businessRoles?.includes('project'), '仅项目负责人可创建项目。', 'ACCESS_DENIED')
   const code = f.code?.trim()
   const department = f.department?.trim()
   const recipient = f.recipient?.trim()

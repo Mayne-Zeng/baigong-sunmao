@@ -218,6 +218,15 @@ interface IdentityMapper {
     @Select("SELECT EXISTS(SELECT 1 " + OPEN_HOLD + " AND h.resource_key=#{scope})")
     boolean held(long org, String scope);
 
+    // A V1 linked withdrawal can leave an unresolved hold on an already withdrawn grant.
+    @Select("SELECT EXISTS(SELECT 1 " + OPEN_HOLD + """
+        AND h.action IN ('grantRole','restrict') AND EXISTS (
+          SELECT 1 FROM iam_access_basis b
+          JOIN iam_role_grant g ON (g.org_id,g.basis_id)=(b.org_id,b.id)
+          WHERE b.org_id=h.org_id AND g.user_id=#{user} AND b.public_id::text=h.resource_key))
+        """)
+    boolean roleHeld(long org, long user);
+
     @Select("""
         SELECT c.fingerprint,c.response_body::text,s.trace_key::text FROM audit_command c
         JOIN audit_success s ON (s.org_id,s.public_id)=(c.org_id,c.success_ref)

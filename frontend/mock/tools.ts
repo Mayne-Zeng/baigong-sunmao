@@ -30,7 +30,7 @@ function approved(db: Workspace, a: Person, grantId: string) {
         Date.parse(g.grant.expiresAt) > Date.now(),
     ),
   )
-  const p = findProject(db, row.grant.instanceId)
+  const p = findProject(db, a, row.grant.instanceId)
   const view = taskView(db, p.id, a)
   check(
     a.writer && view.connection.read && view.matches && view.connection.grantId === grantId,

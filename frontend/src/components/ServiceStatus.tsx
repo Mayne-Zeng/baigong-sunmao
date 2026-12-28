@@ -23,7 +23,7 @@ type Service = {
   kind: 'ok' | 'idle' | 'warning'
 }
 
-function services(health: Ready | undefined, offline: boolean): Service[] {
+function services(health: Ready | undefined, offline: boolean, identity: boolean): Service[] {
   const checking = offline ? '待确认' : '正在检查'
   const pending = offline ? '连接恢复后重新检查。' : '等待服务响应。'
   const ready = health?.status === 'UP'
@@ -37,7 +37,7 @@ function services(health: Ready | undefined, offline: boolean): Service[] {
       kind: offline ? 'warning' : health ? 'ok' : 'idle',
     },
     {
-      name: '数据与缓存',
+      name: identity ? '开发依赖探针' : '数据与缓存',
       icon: Layers,
       state: !health ? checking : ready ? '已就绪' : health.status === 'DOWN' ? '连接异常' : '未配置',
       info: !health
@@ -46,7 +46,9 @@ function services(health: Ready | undefined, offline: boolean): Service[] {
           ? '数据库和缓存均可访问。'
           : health.status === 'DOWN'
             ? '数据库或缓存暂不可用，请检查本地依赖。'
-            : '当前未启用本地依赖配置。',
+            : identity
+              ? '当前使用独立账号库，未启用开发环境的数据库和缓存探针。'
+              : '当前未启用本地依赖配置。',
       kind: ready ? 'ok' : health?.status === 'DOWN' ? 'warning' : 'idle',
     },
     {
@@ -92,11 +94,17 @@ const columns = [
 const subscribe = (notify: () => void) => onlineManager.subscribe(notify)
 const online = () => onlineManager.isOnline() && navigator.onLine
 
-export function ServiceStatus({ embedded = false }: { embedded?: boolean } = {}) {
+export function ServiceStatus({
+  embedded = false,
+  identity = false,
+}: { embedded?: boolean; identity?: boolean } = {}) {
   const query = useQuery(readiness)
   const connected = useSyncExternalStore(subscribe, online)
   const offline = !connected || query.isPaused || query.isError
-  const data = useMemo(() => services(offline ? undefined : query.data, offline), [query.data, offline])
+  const data = useMemo(
+    () => services(offline ? undefined : query.data, offline, identity),
+    [query.data, offline, identity],
+  )
   const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel() })
   const checkedAt = Math.max(query.dataUpdatedAt, query.errorUpdatedAt)
   return (
@@ -104,7 +112,7 @@ export function ServiceStatus({ embedded = false }: { embedded?: boolean } = {})
       <PageHeader
         level={embedded ? 2 : 1}
         title="服务状态"
-        subtitle="这里检查后端服务。使用本机模拟时，后端离线不影响工作台演示。"
+        subtitle={embedded ? undefined : '检查工作台后端及依赖的连接状态。'}
       >
         <div className="flex items-center gap-4">
           {checkedAt > 0 && (
@@ -112,7 +120,11 @@ export function ServiceStatus({ embedded = false }: { embedded?: boolean } = {})
               上次检查　{new Date(checkedAt).toLocaleTimeString('zh-CN', { hour12: false })}
             </span>
           )}
-          <Button variant="outline" disabled={!connected || query.isFetching} onClick={() => void query.refetch()}>
+          <Button
+            variant="outline"
+            disabled={!connected || query.isFetching}
+            onClick={() => void query.refetch()}
+          >
             <RefreshCw className={query.isFetching ? 'motion-safe:animate-spin' : ''} />
             {!connected ? '浏览器离线' : query.isFetching ? '检查中' : '重新检查'}
           </Button>

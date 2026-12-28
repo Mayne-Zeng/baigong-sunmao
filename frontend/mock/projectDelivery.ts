@@ -3,12 +3,12 @@ import type { DeliverySnapshot } from '../src/projects/model.ts'
 import { matchesManifest, matchesProduct } from '../src/product/model.ts'
 import { canReadEdition } from './productInfo.ts'
 import { readableAssets } from './assetHttp.ts'
-import { taskView } from './projects.ts'
+import { taskView, visibleProjects } from './projects.ts'
 import { check, need, type Workspace } from './work.ts'
 
 // One authorized snapshot. The request never chooses files, paths or revisions.
 export function projectDelivery(db: Workspace, actor: Person, id: string, f: Fields): DeliverySnapshot {
-  const project = need(db.projects.list.find((x) => x.id === id))
+  const project = need(visibleProjects(db, actor).find((x) => x.id === id))
   check(
     actor.writer &&
       actor.id === f.actor &&

@@ -2,7 +2,7 @@ import { useSettingsDraft } from './useSettingsDraft'
 import { useState } from 'react'
 import { useWork } from '@/work/Session'
 import { useConfirm } from '@/components/ui/confirm'
-import { identityPassword, roles, type Person } from '@/work/types'
+import { businessLabel, identityPassword, responsibilities, roles, type Person } from '@/work/types'
 import { CommandForm, Input } from '@/work/Forms'
 import { Select } from '@/components/ui/select'
 import { FormInput } from '@/components/ui/form'
@@ -73,10 +73,6 @@ export function AccountDialog({ mode, person: original, close, change, created }
           cancel={close}
           checks={{
             password: w.identity ? identityPassword : undefined,
-            owner: (value) =>
-              /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/.test(value)
-                ? undefined
-                : '以字母或数字开头，最多 160 位，可用点、下划线或短横线。',
             id: (value) =>
               value.toLowerCase().startsWith('ldap-')
                 ? '此名称前缀保留给企业目录。'
@@ -94,28 +90,24 @@ export function AccountDialog({ mode, person: original, close, change, created }
           />
           <Input {...field('name')} label="显示名称" />
           <Input name="password" type="password" disabled={busy} label="临时密码" />
-          {w.identity ? (
-            <>
-              <Input {...field('owner')} label="责任人编号" />
-              <Select field {...field('kind', 'personal')} aria-label="登录入口">
-                <option value="personal">个人账号</option>
-                <option value="preset">预置账号</option>
-              </Select>
-            </>
-          ) : (
-            <Select field {...field('alias')} aria-label="人员归属">
-              <option value="">新人员</option>
-              {w.people
-                .filter((x) => x.enabled && x.source === 'personal')
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    同一人员 · {x.displayName}（{x.id}）
-                  </option>
-                ))}
+          <Select field {...field('alias')} aria-label="人员归属">
+            <option value="">新人员</option>
+            {w.people
+              .filter((x) => x.enabled && !x.held && !x.roleHeld && x.source === 'personal')
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  已有人员 · {x.displayName}（{x.loginName ?? x.id}）
+                </option>
+              ))}
+          </Select>
+          {w.identity && (
+            <Select field {...field('kind', 'personal')} aria-label="登录入口">
+              <option value="personal">个人账号</option>
+              <option value="preset">预置账号</option>
             </Select>
           )}
           <small>
-            同一人员的多个账号不能互相核验。临时密码至少 8 位。{!w.identity && '仅填写演示数据。'}
+            首次为该人员创建账号时选择「新人员」。临时密码至少 8 位。{!w.identity && '仅填写演示数据。'}
           </small>
         </CommandForm>
       </Modal>
@@ -153,12 +145,8 @@ export function AccountDialog({ mode, person: original, close, change, created }
           <dl>
             <dt>登录名</dt>
             <dd>{p.loginName ?? p.id}</dd>
-            {p.ownerRef && (
-              <>
-                <dt>责任人编号</dt>
-                <dd>{p.ownerRef}</dd>
-              </>
-            )}
+            <dt>账号使用人</dt>
+            <dd>{p.personName ?? p.displayName}</dd>
             <dt>账号来源</dt>
             <dd>{enterprise ? '企业目录（LDAP 演示）' : '个人账号'}</dd>
             <dt>状态</dt>
@@ -171,16 +159,14 @@ export function AccountDialog({ mode, person: original, close, change, created }
                     ? '首次登录需改密'
                     : '已启用'}
             </dd>
-            <dt>当前权限</dt>
-            <dd>
-              {[
-                p.admin && '系统管理',
-                (p.writer || p.writerBasis) && '产品协作',
-                (p.approver || p.reviewerBasis) && '独立核验',
-              ]
-                .filter(Boolean)
-                .join('、') || (w.identity ? '个人中心' : '仅个人稿')}
-            </dd>
+            <dt>业务角色</dt>
+            <dd>{businessLabel(p)}</dd>
+            {p.roleHeld && (
+              <>
+                <dt>角色状态</dt>
+                <dd>限制待核，暂停赋权</dd>
+              </>
+            )}
           </dl>
           {enterprise && <DirectoryHint />}
           <div className="modal-footer">
@@ -189,11 +175,15 @@ export function AccountDialog({ mode, person: original, close, change, created }
                 编辑资料
               </button>
             )}
-            {!p.held && a.id !== p.id && p.enabled && (
-              <button className="link" onClick={() => change('access')}>
-                调整授权
-              </button>
-            )}
+            {!p.held &&
+              !p.roleHeld &&
+              !p.samePerson &&
+              a.id !== p.id &&
+              (p.enabled || p.admin || !!p.businessRoles?.length) && (
+                <button className="link" onClick={() => change('access')}>
+                  调整授权
+                </button>
+              )}
           </div>
         </>
       )}
@@ -226,7 +216,7 @@ export function AccountDialog({ mode, person: original, close, change, created }
           <Feedback tone={p.enabled ? 'warning' : 'info'}>
             {p.enabled ? '停用后此账号将无法登录，保留原有资料和授权。' : '启用后此账号可以重新登录。'}
           </Feedback>
-          <Input {...field('basis')} label="审批依据" />
+          <Input {...field('basis')} label="操作依据" />
         </CommandForm>
       )}
       {mode === 'remove' && !enterprise && (
@@ -248,99 +238,84 @@ export function AccountDialog({ mode, person: original, close, change, created }
 function DirectoryHint() {
   return (
     <Feedback tone="info">
-      姓名、登录名、密码和启停状态由企业目录维护。这里只能调整工作区授权。企业登录尚未开放。
+      姓名、登录名、密码和启停状态由企业目录维护。这里只能调整业务角色。企业登录尚未开放。
     </Feedback>
   )
 }
 function Access({ person: p, close, detail }: { person: Person; close: () => void; detail: string }) {
-  const { busy, active, w } = useWork()
-  const confirmWithdrawal = useConfirm()
-  const [basis, setBasis] = useState('')
-  const [mode, select] = useState('产品协作')
-  const [role, choose] = useState<string>(p.role)
-  const permissions = [
-    '产品协作',
-    ...(p.writer || p.writerBasis ? ['独立核验'] : []),
-    ...(p.source === 'personal' && !Object.hasOwn(roles, p.id) ? ['系统角色'] : []),
+  const { busy } = useWork()
+  const ask = useConfirm()
+  const { field } = useSettingsDraft()
+  const [manager, setManager] = useState(p.admin)
+  const [selected, setSelected] = useState(p.businessRoles ?? [])
+  const before = p.businessRoles ?? []
+  const removed = [
+    ...(p.admin && !manager ? [roles.admin] : []),
+    ...before.filter((key) => !selected.includes(key)).map((key) => roles[key]),
   ]
-  const reviewer = mode === '独立核验',
-    main = mode === '系统角色'
-  const remove = !main && (reviewer ? p.approver || p.reviewerBasis : p.writer || p.writerBasis)
-  const label = main
-    ? '更新角色'
-    : (remove ? '收回' : '授权') + (reviewer ? '独立核验' : '产品协作') + (remove ? '权限' : '')
+  const changed =
+    manager !== p.admin || responsibilities.some((key) => selected.includes(key) !== before.includes(key))
+  const systemLocked = p.kind === 'preset' || p.source === 'ldap' || (!p.enabled && !p.admin)
   return (
     <Modal title={titles.access} detail={detail} close={close}>
       {p.source === 'ldap' && <DirectoryHint />}
-      {permissions.length === 1 ? (
-        <h3 className="access-title">产品协作</h3>
-      ) : (
-        <div className="permission-tabs">
-          {permissions.map((tab) => (
-            <button
-              type="button"
-              key={tab}
-              disabled={busy}
-              onClick={() => {
-                if (tab !== mode) {
-                  active?.clear()
-                  setBasis('')
-                }
-                select(tab)
-              }}
-              aria-pressed={tab === mode}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-      )}
+      {!p.enabled && <Feedback tone="info">账号保持停用，仅可收回已分配的角色。</Feedback>}
       <CommandForm
-        key={mode}
-        op={main ? 'grantRole' : reviewer ? 'setReviewer' : remove ? 'restrict' : 'grantRole'}
-        label={label}
-        data={{ id: p.id, accountSeq: String(p.seq) }}
-        onSaved={close}
+        op="setRoles"
+        data={{
+          id: p.id,
+          accountSeq: String(p.seq),
+          system: manager ? 'admin' : 'member',
+          product: String(selected.includes('product')),
+          project: String(selected.includes('project')),
+        }}
+        label="保存角色"
+        disabled={!changed || !!p.roleHeld}
         cancel={close}
-        disabled={main && role === p.role}
-        danger={!!remove && !!w.identity}
-        confirm={
-          w.identity && remove
-            ? async (values) => {
-                const accepted = await confirmWithdrawal({
-                  title: '收回' + p.displayName + '的' + (reviewer ? '独立核验职责' : '产品协作权限') + '？',
-                  detail: reviewer
-                    ? '收回后不能再进行独立核验，保留产品协作权限。'
-                    : '同时收回独立核验职责，保留个人账号。',
-                  action: '确认收回',
-                })
-                if (accepted) values.confirmed = 'yes'
-                return accepted
-              }
-            : undefined
-        }
+        onSaved={close}
+        confirm={async (values) => {
+          if (!removed.length) return true
+          const accepted = await ask({
+            title: '收回' + p.displayName + '的角色？',
+            detail: '将收回' + removed.join('、') + '，保存后对应权限立即失效。',
+            action: '确认收回',
+          })
+          if (accepted) values.confirmed = 'yes'
+          return accepted
+        }}
       >
-        {main && (
-          <Select field aria-label="系统角色" name="role" disabled={busy} value={role} onValueChange={choose}>
-            {Object.entries(roles)
-              .filter(([key]) => !w.identity || p.kind !== 'preset' || key !== 'admin')
-              .map(([value, name]) => (
-                <option key={value} value={value}>
-                  {name}
-                </option>
-              ))}
-          </Select>
-        )}
-        <p className="permission-explanation">
-          {main
-            ? '系统管理员可以管理账号和模型。角色调整不改变已有协作权限、产品归属或项目绑定。'
-            : reviewer
-              ? '独立核验仍需检查人员归属，不能核验自己提交的内容。'
-              : remove
-                ? '收回协作权限后同时收回独立核验职责，保留个人稿。'
-                : '授予后可以参与产品、资产和项目协作。具体的维护操作仍按对象归属核对。'}
-        </p>
-        <Input name="basis" label="授权依据" disabled={busy} value={basis} onValueChange={setBasis} />
+        <Select
+          field
+          aria-label="系统角色"
+          disabled={busy || systemLocked}
+          value={manager ? 'admin' : 'member'}
+          onValueChange={(value) => setManager(value === 'admin')}
+        >
+          <option value="member">普通成员</option>
+          <option value="admin">系统管理员</option>
+        </Select>
+        <fieldset className="business-roles" disabled={busy}>
+          <legend>
+            业务角色 <small>可多选</small>
+          </legend>
+          <div>
+            {responsibilities.map((key) => (
+              <label key={key}>
+                <FormInput
+                  type="checkbox"
+                  disabled={!p.enabled && !before.includes(key)}
+                  checked={selected.includes(key)}
+                  onChange={(e) =>
+                    setSelected(e.target.checked ? [...selected, key] : selected.filter((r) => r !== key))
+                  }
+                />
+                {roles[key]}
+              </label>
+            ))}
+          </div>
+          <small>未勾选时为普通成员。产品协作权限由对应产品的负责人分配。</small>
+        </fieldset>
+        <Input {...field('basis')} label="授权依据" />
       </CommandForm>
     </Modal>
   )

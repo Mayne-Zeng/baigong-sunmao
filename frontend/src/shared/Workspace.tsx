@@ -20,7 +20,6 @@ import {
   PanelLeft,
   Plus,
   Search,
-  Settings,
   ShoppingBag,
   Sparkles,
   CircleHelp,
@@ -221,6 +220,7 @@ function Overlay({
   close: () => void
   nav: Navigation
 }) {
+  const { w, a } = useWork()
   return (
     <Dialog.Root
       open
@@ -251,6 +251,33 @@ function Overlay({
                 </Link>
               ))}
               {!nav.tasks.length && <p>暂无待处理事项</p>}
+            </div>
+          ) : w.identity ? (
+            <div className="help-list">
+              <h3>个人中心</h3>
+              <p>点击左下角头像可修改密码、查看本人记录或退出登录。点击齿轮打开设置。</p>
+              {a.admin && (
+                <>
+                  <h3>账号管理</h3>
+                  <p>
+                    新增账号后可设置系统角色，产品负责人和项目负责人可同时勾选。业务角色不会自动取得具体产品或项目的管理权。
+                  </p>
+                </>
+              )}
+              <h3>操作记录</h3>
+              <p>
+                {a.admin ? '可切换全部成员和仅看本人。' : '这里仅显示本人的操作。'}
+                点击「查看回执」可追溯具体操作。
+              </p>
+              <Link
+                to="/settings/$area"
+                params={{ area: 'audit' }}
+                hash="mine"
+                onClick={close}
+                className="link"
+              >
+                我的操作记录 <ArrowUpRight size={14} />
+              </Link>
             </div>
           ) : (
             <div className="help-list">
@@ -310,9 +337,9 @@ export function Workspace({
   const labels: Record<string, string> = {
     assistant: a.admin && !a.writer ? '系统设置' : '智能助手',
     editions: '版本工作稿',
-    accounts: a.admin ? '系统设置' : '个人中心',
-    settings: '系统设置',
-    profile: '个人中心',
+    accounts: '设置',
+    settings: '设置',
+    profile: '设置',
   }
   const page = pages.find(
     (p) => p.to === (section === 'products' || section === 'editions' ? '/' : '/' + section),
@@ -391,7 +418,14 @@ export function Workspace({
   return (
     <Tools.Provider value={{ open, asking: !assistantBlocked && tool === 'question' }}>
       {!suspended && <ActionTips />}
-      <div className={'shell ' + (collapsed ? 'folded ' : '') + (tool === 'question' ? 'asking' : '')}>
+      <div
+        className={
+          'shell ' +
+          (w.identity ? 'identity-shell ' : '') +
+          (collapsed ? 'folded ' : '') +
+          (tool === 'question' ? 'asking' : '')
+        }
+      >
         <aside aria-label="工作台导航">
           <Link to={home} aria-label="百工·榫卯首页" className="brand">
             <img width="137" height="30" src="/sunmao-lockup.svg" alt="百工·榫卯" />
@@ -422,18 +456,6 @@ export function Workspace({
                   {to === '/work' && count > 0 && <span className="count">{count}</span>}
                 </Link>
               ))}
-            {w.identity && (
-              <Link className={'nav ' + (section === 'profile' ? 'selected' : '')} to="/profile">
-                <House />
-                个人中心
-              </Link>
-            )}
-            {a.admin && (
-              <Link className={'nav ' + (labels[section] === '系统设置' ? 'selected' : '')} to="/accounts">
-                <Settings />
-                系统设置
-              </Link>
-            )}
           </nav>
           {a.writer && (
             <div className="legend">
@@ -446,9 +468,11 @@ export function Workspace({
               >
                 <Search />
               </button>
-              <Link className="tool" data-fn-tip="新建产品" to="/products/new" aria-label="新建产品">
-                <Plus />
-              </Link>
+              {a.businessRoles?.includes('product') && (
+                <Link className="tool" data-fn-tip="新建产品" to="/products/new" aria-label="新建产品">
+                  <Plus />
+                </Link>
+              )}
             </div>
           )}
           <div className="tree">
@@ -539,15 +563,17 @@ export function Workspace({
                   draft={bad ? undefined : draft?.id}
                 />
               )}
-              <button
-                className="tool"
-                aria-label="待我处理"
-                data-fn-tip="待我处理"
-                onClick={() => open('inbox')}
-              >
-                <Bell />
-                {count > 0 && <i />}
-              </button>
+              {!w.identity && (
+                <button
+                  className="tool"
+                  aria-label="待我处理"
+                  data-fn-tip="待我处理"
+                  onClick={() => open('inbox')}
+                >
+                  <Bell />
+                  {count > 0 && <i />}
+                </button>
+              )}
               <button
                 className="tool"
                 data-fn-tip="使用指引"

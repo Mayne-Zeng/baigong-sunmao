@@ -1,4 +1,4 @@
-import { taskView } from './projects.ts'
+import { taskView, visibleProjects } from './projects.ts'
 import { canSeeCandidate } from './operations.ts'
 import { detail } from './assetHttp.ts'
 import { randomUUID as uid } from 'node:crypto'
@@ -58,17 +58,19 @@ export function reportRead(db: Workspace, a: Person, c: Call) {
     }
   }
   if (op === 'maturity') {
+    need(visibleProjects(db, a).find(project => project.id === p.projectId))
     const rows = db.ops.levels.filter((x) => x.project === p.projectId)
     const x = need(rows.at(-1))
     return { periodId: x.period, level: x.level, peak: Math.max(...rows.map((x) => x.level)), reviewRef: x.id }
   }
   const f = c.body as W.MetricsQuery
   const { scopeRef, periodId } = f
-  check(scopeRef === 'workspace' || db.projects.list.some((p) => p.id === scopeRef))
+  const scopeProjects = visibleProjects(db, a).filter((p) => scopeRef === 'workspace' || p.id === scopeRef)
+  check(scopeRef === 'workspace' || scopeProjects.length > 0, '当前项目不可访问', 'ACCESS_DENIED')
   if (f.metric === 'reuse') {
     const details: W.Row[] = []
     const seen = new Set<string>()
-    for (const project of db.projects.list.filter((x) => scopeRef === 'workspace' || x.id === scopeRef)) {
+    for (const project of scopeProjects) {
       const view = taskView(db, project.id, a)
       if (!view.matches || !view.connection.read || view.connection.paused) continue
       for (const r of view.receipts) {
@@ -117,12 +119,11 @@ export function reportRead(db: Workspace, a: Person, c: Call) {
     if (op === 'trace') return { periodId, scopeRef, details, complete: true }
     return { periodId, state: 'verified', count: details.length, evidenceRef: details[0]?.id ?? a.id }
   }
-  const rows = db.ops.firsts.filter(
-    (x) => (scopeRef === 'workspace' || x.project === scopeRef) && x.period === periodId,
-  )
-  const costs = db.ops.costs.filter(
-    (x) => (scopeRef === 'workspace' || x.project === scopeRef) && x.period === periodId,
-  )
+  const permitted = new Set(scopeProjects.map((project) => project.id))
+  const included = (row: { project: string; period: string }) =>
+    permitted.has(row.project) && row.period === periodId
+  const rows = db.ops.firsts.filter(included)
+  const costs = db.ops.costs.filter(included)
   const scope = scopeRef === 'workspace' ? 'all' : scopeRef
   const evidenceRef = a.id
   const pending = rows.some((x) => x.result === '待验')

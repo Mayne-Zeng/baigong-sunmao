@@ -41,7 +41,7 @@ class IdentityIT {
         service.password(first, admin, Map.of("newPassword",uuid()));
         String temporary = uuid();
         var account = service.handle(admin, request("createAccount", null, 1,
-                Map.of("loginName","testuser","displayName","User","ownerRef","test-person",
+                Map.of("loginName","testuser","displayName","User","ownerRef","new",
                         "kind","preset","initialPassword",temporary)));
         String person = (String)account.get("id");
         class Admin {
@@ -53,10 +53,10 @@ class IdentityIT {
                 var ref = decide("policy", open ? "open" : "close", "workspace", seq);
                 service.handle(admin, request("setPolicy", null, seq, Map.of("decisionRef",ref,"presetEnabled",open)));
             }
-            Object grant(String scope, int seq) {
-                Object ref = decide(person, "writer", scope, seq);
+            Object grant(String role, int seq) {
+                Object ref = decide(person, role, "workspace", seq);
                 service.handle(admin, request("grantRole", person, seq,
-                        Map.of("basisId",ref,"scopeRef",scope,"roleKey","writer")));
+                        Map.of("basisId",ref,"scopeRef","workspace","roleKey",role)));
                 return ref;
             }
         }
@@ -73,20 +73,24 @@ class IdentityIT {
         assertThat(failure.code).isEqualTo(Problem.Code.ENTRY_CLOSED);
         assertThat(service.session(stale).get("state")).isEqualTo("anonymous");
         service.login(client(), fresh, Map.of("method","preset","loginName","testuser","password",changed));
-        Object basis = manager.grant("project-a", 2);
-        manager.grant("project-b", 3);
+        Object basis = manager.grant("product", 2);
+        manager.grant("project", 3);
+        assertThat(other.allows(person, "project-a", "product")).isFalse();
+        assertThat(other.allows(person, "project-b", "project")).isFalse();
+        assertThrows(Problem.class, () -> manager.decide(person, "writer", "project-a", 4));
+        assertThrows(Problem.class, () -> manager.decide(person, "reviewer", "workspace", 4));
         manager.policy(false, 4);
         assertThat(other.session(fresh).get("state")).isEqualTo("anonymous");
         assertThat(other.session(admin).get("state")).isEqualTo("authenticated");
-        assertThat(other.allows(person, "project-a", "writer")).isTrue();
+        assertThat(other.allows(person, "workspace", "product")).isTrue();
         assertThat(other.allows(person, "project-a", "admin")).isFalse();
-        assertThat(other.allows((String)service.session(admin).get("personId"), "project-a", "writer")).isFalse();
-        Object reason = manager.decide(person, "revoke-" + basis, "project-a", 4);
+        assertThat(other.allows((String)service.session(admin).get("personId"), "workspace", "product")).isFalse();
+        Object reason = manager.decide(person, "revoke-" + basis, "workspace", 4);
         service.handle(admin, request("restrict", null, 4, Map.of("reasonRef",reason,"basisId",basis,"confirmed",true)));
-        assertThat(other.allows(person, "project-a", "writer")).isFalse();
-        assertThat(other.allows(person, "project-b", "writer")).isTrue();
+        assertThat(other.allows(person, "workspace", "product")).isFalse();
+        assertThat(other.allows(person, "workspace", "project")).isTrue();
         Object approval = manager.decide(person, "disable", "workspace", 5);
         service.handle(admin, request("manageAccount", person, 5, Map.of("action","disable","approvalRef",approval)));
-        assertThat(other.allows(person, "project-b", "writer")).isFalse();
+        assertThat(other.allows(person, "workspace", "project")).isFalse();
     }
 }

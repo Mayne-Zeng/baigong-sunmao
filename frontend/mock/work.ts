@@ -1,7 +1,13 @@
 import { freezePublic, maintain, receiptSources, mayReadReceipt } from './draftAssets.ts'
 import { versionHint, versionPattern } from '../src/product/model.ts'
 import { initialRegistry, settingsOps, configure } from './settings.ts'
-import { canOwnProduct, roles } from '../src/work/types.ts'
+import {
+  canOwnProduct,
+  responsibilities,
+  roles,
+  type BusinessRole,
+  type SystemRole,
+} from '../src/work/types.ts'
 import { advance } from './conversation.ts'
 import type { Reference } from './references.ts'
 import { operations, operate } from './operations.ts'
@@ -27,11 +33,11 @@ export function need<T>(item: T | undefined): T {
 function encode(secret: string, salt: string) {
   return scryptSync(secret, salt, 32).toString('hex')
 }
-type Membership = Pick<Person, 'id' | 'displayName' | 'kind' | 'writer' | 'role'>
+type Membership = Pick<Person, 'id' | 'displayName' | 'kind' | 'writer'> & { role: Role }
 export function member(
   { id, displayName, kind, writer, role }: Membership,
   password: string,
-  options: { mustChange?: boolean; approver?: boolean; directory?: boolean } = {},
+  options: { mustChange?: boolean; directory?: boolean } = {},
 ) {
   const salt = uid()
   return {
@@ -39,10 +45,11 @@ export function member(
     source: (options.directory ? 'ldap' : 'personal') as Person['source'],
     displayName,
     kind,
-    role,
+    role: (role === 'admin' ? 'admin' : 'member') as SystemRole,
+    businessRoles: (role === 'product' || role === 'project' ? [role] : []) as BusinessRole[],
     writer,
+    sampleParticipant: writer,
     admin: role === 'admin',
-    approver: options.approver ?? false,
     enabled: true,
     deleted: undefined as { at: string; by: string; reason: string } | undefined,
     seq: 1,
@@ -54,16 +61,21 @@ export function member(
 }
 export type InitialPasswords = Record<Role, string>
 function initialPeople(passwords?: InitialPasswords) {
-  function seed(role: Role, displayName: string, writer: boolean, approver = false) {
-    return member({ id: role, displayName, role, kind: 'personal', writer }, passwords?.[role] ?? uid(), {
-      mustChange: false,
-      approver,
-    })
+  function seed(role: Role, displayName: string, writer: boolean, businessRoles: BusinessRole[] = []) {
+    const user = member(
+      { id: role, displayName, role, kind: 'personal', writer },
+      passwords?.[role] ?? uid(),
+      {
+        mustChange: false,
+      },
+    )
+    user.businessRoles = businessRoles
+    return user
   }
   return [
-    seed('product', '产品负责人', true),
-    // Only this demo person has the additional independent review assignment.
-    seed('project', '项目负责人', true, true),
+    // The two sample leads also take project creation and product handover in the continuous journeys.
+    seed('product', '产品负责人', true, ['product', 'project']),
+    seed('project', '项目负责人', true, ['product', 'project']),
     seed('member', '普通成员', true),
     seed('admin', '工作台管理员', false),
   ]
@@ -151,7 +163,7 @@ function profile({
   source,
   role,
   seq,
-  approver,
+  businessRoles,
   id,
   displayName,
   enabled,
@@ -160,7 +172,7 @@ function profile({
   admin,
   writer,
 }: Person) {
-  return { source, role, seq, approver, id, displayName, enabled, mustChange, kind, admin, writer }
+  return { source, role, seq, businessRoles, id, displayName, enabled, mustChange, kind, admin, writer }
 }
 export function signOut(db: Workspace) {
   db.actorId = ''
@@ -219,7 +231,13 @@ export function work(db: Workspace, a: Person): Work {
     policyVersion: db.policyVersion,
     people: db.people
       .filter((p) => !p.deleted && (a.admin || p.id === a.id || (a.writer && p.writer && p.enabled)))
-      .map(profile),
+      .map((p) => ({
+        ...profile(p),
+        samePerson: p.principal === principal(db, a.id),
+        personName: a.admin
+          ? db.people.find((other) => !other.deleted && other.principal === p.principal)?.displayName
+          : p.displayName,
+      })),
     transfers: a.writer ? db.transfers : [],
     notes: db.notes.filter((n) => n.owner === a.id),
     log: db.log.filter((l) => l.actor === a.id || a.admin),
@@ -263,23 +281,30 @@ function accounts(db: Workspace, a: Person, op: string, f: Fields) {
     return '已创建，首次登录须改密'
   }
   check(target && !target.deleted && a.id !== target.id && f.basis?.trim(), '请核对账号并填写审批依据')
-  if (target.source === 'ldap')
-    check(
-      op === 'restrict' || (op === 'grantRole' && f.role === 'writer'),
-      '企业账号由目录维护，仅可调整本地协作授权。',
-      'ACCESS_DENIED',
-    )
-  if (op === 'grantRole' && f.role && f.role !== 'writer') {
-    check(
-      target.enabled && Object.hasOwn(roles, f.role) && !Object.hasOwn(roles, target.id),
-      '仅可调整已启用的非内置账号角色。',
-    )
-    target.role = f.role as Role
-    target.admin = target.role === 'admin'
-  } else if (op === 'grantRole' || op === 'restrict') {
-    check(target.enabled, '请先启用账号。')
-    target.writer = op === 'grantRole'
-    if (!target.writer) target.approver = false
+  check(
+    db.people.find((p) => p.id === a.id)?.principal !== target.principal,
+    '不能更改同一人员的权限。',
+    'ACCESS_DENIED',
+  )
+  check(target.source === 'personal', '企业账号由目录维护。', 'ACCESS_DENIED')
+  if (op === 'grantRole' || op === 'restrict') {
+    check(target.enabled && target.source === 'personal', '目录账号不能通过此操作修改。', 'ACCESS_DENIED')
+    if (op === 'grantRole') {
+      check(f.role && Object.hasOwn(roles, f.role), '角色已停用')
+      if (f.role === 'admin' || f.role === 'member') {
+        check(f.role !== 'admin' || target.kind === 'personal', '预置账号不能设为管理员。')
+        target.role = f.role
+        target.admin = f.role === 'admin'
+      } else {
+        const role = responsibilities.find((r) => r === f.role)
+        check(role && !target.businessRoles.includes(role), '角色已存在')
+        target.businessRoles.push(role)
+        target.writer = true
+      }
+    } else {
+      target.businessRoles = []
+      target.writer = false
+    }
   } else if (f.action === 'reset') {
     check(f.password && f.password.length >= 8, '请填写至少 8 位临时密码')
     target.digest = encode(f.password, target.salt)

@@ -3,7 +3,7 @@ import { refreshSummary } from './summary.ts'
 import { packageView } from './edition.ts'
 import { appendDescription } from '../src/studio/entries.ts'
 import { receiptText } from './receipt.ts'
-import { taskView } from './projects.ts'
+import { taskView, visibleProjects } from './projects.ts'
 import { independent } from './work.ts'
 import { randomUUID as uid } from 'node:crypto'
 import type { Candidate, Ops, Inbox, Qualification, Scope } from '../src/operations/model.ts'
@@ -21,11 +21,12 @@ type Asset = Workspace['assets'][number]
 export function findings(db: Workspace, a: Person) {
   const items: Finding[] = []
   if (!a.writer) return items
+  const visible = visibleProjects(db, a)
   for (const r of db.projects.receipts) {
     if (!r.share || r.withdrawn || r.hold || r.duplicateOf || !r.asset || !r.task) continue
     const verified = !!r.auditor && ['独立核证通过', '恢复已核证'].includes(r.state)
     if (!verified && (!r.state.startsWith('已收件') || !r.loadRef || !r.sourceRev)) continue
-    const p = db.projects.list.find((x) => x.id === r.project)
+    const p = visible.find((x) => x.id === r.project)
     if (!p || p.mode !== '整版' || p.task !== r.task || p.target !== r.target) continue
     const releaseId = r.releaseId ?? (p.refs.length === 1 ? p.refs[0] : undefined)
     if (!releaseId || !p.refs.includes(releaseId)) continue
@@ -165,7 +166,12 @@ export function transferCandidateAssets(db: Workspace, p: Workspace['products'][
 }
 export function inbox(db: Workspace, a: Person): Inbox {
   const items = findings(db, a)
-  const scopes: Scope[] = db.projects.list
+  const projects = visibleProjects(db, a)
+  const ids = new Set(projects.map((p) => p.id))
+  const known = new Set(db.projects.list.map((p) => p.id))
+  const included = (row: { project: string }) => ids.has(row.project)
+  const external = (row: { project: string }) => !known.has(row.project)
+  const scopes: Scope[] = projects
     .filter((p) => p.mode === '整版')
     .map((p) => ({
       id: p.id,
@@ -218,7 +224,14 @@ export function inbox(db: Workspace, a: Person): Inbox {
   })
   return {
     scopes,
-    ...db.ops,
+    firsts: db.ops.firsts.filter(included),
+    costs: db.ops.costs.filter(included),
+    levels: db.ops.levels.filter(included),
+    qualifications: db.ops.qualifications.map((q) => ({
+      ...q,
+      permits: q.permits.filter((p) => included(p) || external(p)),
+      uses: q.uses.filter((u) => included(u) || external(u)),
+    })),
     candidates: db.ops.candidates
       .filter((c) => canSeeCandidate(db, a, c))
       .map((c) => {
@@ -242,7 +255,7 @@ export function inbox(db: Workspace, a: Person): Inbox {
         }
       }),
     items,
-    projects: db.projects.list.map(({ id, name }) => ({ id, name })),
+    projects: projects.map(({ id, name }) => ({ id, name })),
     skills: db.assets
       .flatMap((x) => visibleAsset(db, a, x) ?? [])
       .filter((x) => x.category === 'skill')
@@ -804,10 +817,13 @@ function sharing(db: Workspace, a: Person, op: string, f: Fields) {
   return '已核实观察期'
 }
 export function operate(db: Workspace, a: Person, op: string, f: Fields) {
+  // Check the target before inspecting its history, calculating an allocation or writing any evidence.
+  if (['recordFirst', 'registerCost', 'reviewMaturity'].includes(op)) {
+    check(visibleProjects(db, a).some((p) => p.id === f.project), '当前项目不可访问', 'ACCESS_DENIED')
+  }
   if (op === 'recordFirst') {
     check(
       f.project &&
-        db.projects.list.some((x) => x.id === f.project) &&
         f.task &&
         f.period &&
         f.proof &&
@@ -838,7 +854,6 @@ export function operate(db: Workspace, a: Person, op: string, f: Fields) {
     check(
       f.source &&
         f.period &&
-        db.projects.list.some((p) => p.id === f.project) &&
         f.project &&
         f.saved &&
         share > 0 &&
@@ -901,7 +916,7 @@ export function operate(db: Workspace, a: Person, op: string, f: Fields) {
     check(
       f.project &&
         f.basis &&
-        db.projects.list.some((p) => p.id === f.project && independent(db, a.id, p.owner)),
+        visibleProjects(db, a).some((p) => p.id === f.project && independent(db, a.id, p.owner)),
       '需要独立复核与依据',
     )
     if (f.action === 'observe' || f.action === 'adjust') {
@@ -955,7 +970,7 @@ export function operate(db: Workspace, a: Person, op: string, f: Fields) {
       )
     }
     if (level === 4) {
-      const project = need(db.projects.list.find((p) => p.id === f.project))
+      const project = need(visibleProjects(db, a).find((p) => p.id === f.project))
       check(
         f.independent &&
           independent(db, f.independent, project.owner, a.id) &&
@@ -984,7 +999,7 @@ export function operate(db: Workspace, a: Person, op: string, f: Fields) {
         f.checked === 'on' &&
         level === (prior ? prior.level + 1 : 0) &&
         level <= 4 &&
-        db.projects.list.some((p) => p.id === f.project && p.owner !== a.id),
+        visibleProjects(db, a).some((p) => p.id === f.project && p.owner !== a.id),
       '需要独立复核、完整依据并逐级评定',
     )
     db.ops.levels.push({

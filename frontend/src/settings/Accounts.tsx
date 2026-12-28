@@ -13,7 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { firstPage, paginate, Pagination } from '@/components/ui/pagination'
-import { State } from '@/shared/ui'
+import { PageHeader, State } from '@/shared/ui'
 import { Avatar } from '@/shared/UserCard'
 import { useWork } from '@/work/Session'
 import { roles, type Person } from '@/work/types'
@@ -22,6 +22,7 @@ import { AccountDialog, type Mode } from './AccountDialog'
 export default function Accounts() {
   const { w, a } = useWork()
   const [text, search] = useState('')
+  const [system, filterSystem] = useState('')
   const [role, filterRole] = useState('')
   const [source, filterSource] = useState('')
   const [state, filterState] = useState('')
@@ -29,53 +30,55 @@ export default function Accounts() {
   const [dialog, show] = useState<{ mode: Mode; person?: Person }>()
   const filtered = w.people.filter(
     (p) =>
-      (!source || source === p.source) &&
-      (!role || role === p.role) &&
+      (!source || source === (p.kind === 'preset' ? 'preset' : p.source)) &&
+      (!system || p.role === system) &&
+      (!role ||
+        (role === 'member' ? !p.businessRoles?.length : p.businessRoles?.some((key) => key === role))) &&
       (!state ||
-        (p.held
-          ? state === 'held'
-          : state === 'disabled'
-            ? !p.enabled
-            : state === 'change'
-              ? p.enabled && p.mustChange
-              : p.enabled)) &&
+        (state === 'held' && (p.held || p.roleHeld)) ||
+        (!p.held &&
+          ((state === 'disabled' && !p.enabled) ||
+            (state === 'enabled' && p.enabled) ||
+            (state === 'change' && p.enabled && p.mustChange)))) &&
       (p.displayName + ' ' + (p.loginName ?? p.id)).toLowerCase().includes(text.trim().toLowerCase()),
   )
   const { rows, info } = paginate(filtered, sort, 10)
   function clear() {
     search('')
+    filterSystem('')
     filterRole('')
     filterSource('')
     filterState('')
     turn(firstPage)
   }
-  const held = w.people.filter((p) => p.held).length
+  const held = w.people.filter((p) => p.held || p.roleHeld).length
+  const roleHolds = w.people.filter((p) => p.roleHeld).length
+  const disabled = w.people.filter((p) => !p.held && !p.enabled).length
   const active = w.people.filter((x) => x.enabled && !x.held).length
   return (
     <section className="account-page" aria-label="账号管理">
-      <div className="settings-heading" data-fn>
-        <div>
-          <h2>
-            成员账号 <span>{w.people.length}</span>
-          </h2>
-          <small>
-            已启用 {active}　·　已停用 {w.people.length - active - held}
+      <PageHeader
+        level={2}
+        title="成员账号"
+        subtitle={
+          <>
+            已启用 {active}　·　已停用 {disabled}
             {held > 0 && '　·　限制待核 ' + held}
-          </small>
-        </div>
-        <div className="actions">
-          {!w.identity && (
-            <Button variant="outline" onClick={() => show({ mode: 'directory' })}>
-              <Building2 />
-              企业目录
-            </Button>
-          )}
-          <Button onClick={() => show({ mode: 'create' })}>
-            <UserRoundPlus />
-            新增账号
+            {roleHolds > 0 && '（含角色待核 ' + roleHolds + '）'}
+          </>
+        }
+      >
+        {!w.identity && (
+          <Button variant="outline" onClick={() => show({ mode: 'directory' })}>
+            <Building2 />
+            企业目录
           </Button>
-        </div>
-      </div>
+        )}
+        <Button onClick={() => show({ mode: 'create' })}>
+          <UserRoundPlus />
+          新增账号
+        </Button>
+      </PageHeader>
       <div className="filters account-filters">
         <Search
           icon
@@ -97,22 +100,36 @@ export default function Accounts() {
         >
           <option value="">全部类型</option>
           <option value="personal">个人账号</option>
-          <option value="ldap">企业账号</option>
+          {w.identity ? <option value="preset">预置账号</option> : <option value="ldap">企业账号</option>}
         </Select>
         <Select
-          aria-label="角色筛选"
+          aria-label="系统角色筛选"
+          value={system}
+          onValueChange={(value) => {
+            filterSystem(value)
+            turn(firstPage)
+          }}
+        >
+          <option value="">全部系统角色</option>
+          <option value="admin">系统管理员</option>
+          <option value="member">普通成员</option>
+        </Select>
+        <Select
+          aria-label="业务角色筛选"
           value={role}
           onValueChange={(v) => {
             filterRole(v)
             turn(firstPage)
           }}
         >
-          <option value="">全部角色</option>
-          {Object.entries(roles).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
+          <option value="">全部业务角色</option>
+          {Object.entries(roles)
+            .filter(([key]) => key !== 'admin')
+            .map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
         </Select>
         <Select
           aria-label="账号状态筛选"
@@ -128,7 +145,7 @@ export default function Accounts() {
           <option value="change">待改密</option>
           {w.identity && <option value="held">限制待核</option>}
         </Select>
-        {(text || role || state || source) && (
+        {(text || system || role || state || source) && (
           <button className="link" onClick={clear}>
             重置筛选
           </button>
@@ -144,7 +161,7 @@ export default function Accounts() {
               <th>成员 / 登录名</th>
               <th>账号类型</th>
               <th>系统角色</th>
-              <th>工作区权限</th>
+              <th>业务角色</th>
               <th>状态</th>
               <th>操作</th>
             </tr>
@@ -152,6 +169,7 @@ export default function Accounts() {
           <tbody>
             {rows.map((p) => {
               const isSelf = p.id === a.id
+              const samePerson = isSelf || p.samePerson
               const open = (mode: Mode) => show({ mode, person: p })
               return (
                 <tr key={p.id}>
@@ -180,12 +198,12 @@ export default function Accounts() {
                   <td>{roles[p.role]}</td>
                   <td>
                     <div className="access-tags">
-                      {p.admin && <span>系统管理</span>}
-                      {(p.writer || p.writerBasis) && <span>产品协作</span>}
-                      {(p.approver || p.reviewerBasis) && <span>独立核验</span>}
-                      {!p.writer && !p.writerBasis && !p.admin && (
-                        <span>{w.identity ? '个人中心' : '仅个人稿'}</span>
+                      {p.businessRoles?.length ? (
+                        p.businessRoles.map((key) => <span key={key}>{roles[key]}</span>)
+                      ) : (
+                        <small>普通成员</small>
                       )}
+                      {p.roleHeld && <small>角色限制待核</small>}
                     </div>
                   </td>
                   <td>
@@ -208,12 +226,15 @@ export default function Accounts() {
                           详情
                         </button>
                       )}
-                      {!p.held && !isSelf && p.enabled && (
-                        <button className="link" onClick={() => open('access')}>
-                          赋权
-                        </button>
-                      )}
-                      {isSelf ? (
+                      {!p.held &&
+                        !p.roleHeld &&
+                        !samePerson &&
+                        (p.enabled || p.admin || !!p.businessRoles?.length) && (
+                          <button className="link" onClick={() => open('access')}>
+                            {p.enabled ? '赋权' : '收权'}
+                          </button>
+                        )}
+                      {samePerson ? (
                         <button className="link" onClick={() => open('detail')}>
                           详情
                         </button>

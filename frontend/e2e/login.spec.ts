@@ -80,7 +80,13 @@ for (const actor of ['product', 'project', 'member'] as const) {
     })
     await login(page, actor)
     const result = await (await page.request.get('/api/sample/context')).json()
-    expect(result.actor).toMatchObject({ id: actor, role: actor, kind: 'personal', admin: false })
+    expect(result.actor).toMatchObject({
+      id: actor,
+      role: 'member',
+      businessRoles: actor === 'member' ? [] : ['product', 'project'],
+      kind: 'personal',
+      admin: false,
+    })
     expect((await page.request.get('/api/v1/login-policy')).status()).toBe(403)
     await page.goto('/accounts')
     await expect(page.getByRole('heading', { name: '个人中心' })).toBeVisible()

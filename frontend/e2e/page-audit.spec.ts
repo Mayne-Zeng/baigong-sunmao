@@ -475,7 +475,20 @@ test('A03 中心三种依赖、登记、查看依赖和历史对照收起', asyn
   await p.getByRole('link', { name: /说明引用.*1.1/ }).click()
   await expect(p).toHaveURL(/order-retry-test\/1.1$/)
   await p.getByRole('link', { name: '1.0', exact: true }).click()
-  await click(p, '从此修订恢复到工作稿')
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => { release = resolve })
+  await p.route('**/api/v1/assets/order-retry-test/drafts', async route => {
+    await hold
+    await route.continue()
+  }, { times: 1 })
+  try {
+    const saving = p.waitForRequest(r => r.url().endsWith('/assets/order-retry-test/drafts') && r.method() === 'POST')
+    await click(p, '从此修订恢复到工作稿')
+    await saving
+    await expect(p.getByText('1.1 最新', {exact:true})).toHaveAttribute('aria-disabled','true')
+  } finally {
+    release()
+  }
   await p.getByRole('link', { name: '1.1 最新' }).click()
   await expect(field(p, '编辑原文')).not.toHaveValue(/补充中断/)
   await p.goto('/assets')

@@ -22,6 +22,8 @@ import { useWork } from '@/work/Session'
 import { Act, CommandForm, Input } from '@/work/Forms'
 import type { Projects, TaskView } from './model'
 export function List(): React.ReactElement {
+  const { a } = useWork()
+  const canCreate = a.businessRoles?.includes('project')
   const { data, error, refetch } = useRead<Projects>('projects')
   const [mode, set] = useState('整版')
   const [show, display] = useState(false)
@@ -102,18 +104,20 @@ export function List(): React.ReactElement {
   return (
     <>
       <PageHeader title="项目管理" subtitle="查看项目引用的产品版本、回流成果和待处理差异。">
-        <Button
-          variant={show ? 'outline' : 'primary'}
-          onClick={async () => {
-            if (!show) display(true)
-            else if (await discard()) close()
-          }}
-        >
-          {!show && <Plus />}
-          {show ? '取消创建' : '创建项目'}
-        </Button>
+        {canCreate && (
+          <Button
+            variant={show ? 'outline' : 'primary'}
+            onClick={async () => {
+              if (!show) display(true)
+              else if (await discard()) close()
+            }}
+          >
+            {!show && <Plus />}
+            {show ? '取消创建' : '创建项目'}
+          </Button>
+        )}
       </PageHeader>
-      {show && (
+      {canCreate && show && (
         <div className="project-create" onInput={() => mark(true)} onChange={() => mark(true)}>
           <Panel title="登记项目" action={<small>登记人为项目负责人</small>}>
             <CommandForm
