@@ -277,11 +277,54 @@
   color: var(--login-muted);
   margin: 0;
 }
-.login-page footer a {
+.login-service-trigger {
   display: flex;
   align-items: center;
   gap: 7px;
   padding-block: 6px;
+}
+.login-service-trigger:is(:hover, :focus-visible, [data-state='open']) {
+  color: var(--login-jade);
+}
+.login-service-panel {
+  width: min(300px, 26vw);
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: var(--menu-shadow);
+  z-index: 55;
+}
+.login-service-panel .service-heading,
+.login-service-panel li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.login-service-panel .service-heading {
+  font-size: 15px;
+}
+.login-service-panel ul {
+  margin: 9px 0 10px;
+  padding: 6px 0;
+  border-block: 1px solid var(--faint);
+}
+.login-service-panel li {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.login-service-panel .service-name svg {
+  width: 16px;
+  height: 16px;
+}
+.login-service-panel .state {
+  gap: 6px;
+}
+.login-service-panel .feedback {
+  margin-bottom: 8px;
 }
 .login-page.joined .login-box {
   opacity: 0;

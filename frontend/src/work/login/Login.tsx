@@ -2,19 +2,11 @@ import { Form, useFieldIssue } from '@/components/ui/form'
 import { Feedback } from '@/components/ui/feedback'
 import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { Fragment, useState, useRef } from 'react'
-import {
-  Activity,
-  ArrowLeft,
-  CircleAlert,
-  Building2,
-  Eye,
-  EyeOff,
-  LockKeyhole,
-  UserRound,
-} from 'lucide-react'
+import { ArrowLeft, CircleAlert, Building2, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { identityPassword, type Fields } from '../types'
 import { Joinery } from './Joinery'
+import { ServicePopover } from './ServicePopover'
 import './login.css'
 
 type Props = {
@@ -240,10 +232,7 @@ export function Login({ identity, preset, changeOnly, busy, error, clearError, s
       </section>
       <footer>
         <span>{identity ? '本地账号服务' : '本机模拟 · 请勿输入真实密码'}</span>
-        <a href="/services">
-          <Activity aria-hidden size={16} />
-          服务状态
-        </a>
+        <ServicePopover identity={!!identity} />
       </footer>
     </main>
   )

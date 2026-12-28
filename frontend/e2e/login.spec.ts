@@ -111,3 +111,137 @@ test('标志加载完成后登录操作保持原位', async ({ page }) => {
   await page.locator('.login-box h1 img').evaluate((image: HTMLImageElement) => image.decode())
   expect(await submit.boundingBox()).toEqual(before)
 })
+
+test('登录页原位检查服务，刷新、Esc 和点击外部均保留输入', async ({ page }) => {
+  let probes = 0
+  let submissions = 0
+  let ready = true
+  page.on('request', (request) => {
+    if (request.method() === 'POST') submissions++
+  })
+  await page.route('**/internal/health/ready', async (route) => {
+    probes++
+    await route.fulfill({
+      status: ready ? 200 : 503,
+      json: { status: ready ? 'UP' : 'DOWN', assistant: 'UNAVAILABLE' },
+    })
+  })
+  await page.goto('/accounts')
+  const address = page.url()
+  const name = page.getByLabel('账号', { exact: true })
+  const password = page.getByLabel('密码', { exact: true })
+  await name.fill('member')
+  await password.fill('preview-only')
+  const trigger = page.getByRole('button', { name: '服务状态' })
+  const panel = page.getByRole('dialog', { name: '服务状态' })
+  expect(probes).toBe(0)
+  await trigger.press('Enter')
+  await expect(panel.getByText('已就绪')).toBeVisible()
+  await expect(panel).toContainText('未接入')
+  await expect(panel).toContainText('上次检查')
+  await expect(page).toHaveURL(address)
+  for (const width of [1440, 1024, 960]) {
+    await page.setViewportSize({ width, height: 768 })
+    await expect
+      .poll(async () => {
+        const box = await panel.boundingBox()
+        const anchor = await trigger.boundingBox()
+        const form = await page.locator('.login-box').boundingBox()
+        return (
+          !!box &&
+          !!anchor &&
+          !!form &&
+          box.y >= 0 &&
+          box.y + box.height <= anchor.y &&
+          Math.abs(box.x + box.width - anchor.x - anchor.width) < 1 &&
+          box.x > form.x + form.width &&
+          box.width <= 300
+        )
+      })
+      .toBe(true)
+  }
+  const refresh = panel.getByRole('button', { name: '刷新' })
+  await refresh.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('重新检查服务状态')
+  ready = false
+  await refresh.click()
+  await expect(panel.getByText('连接异常')).toBeVisible()
+  await expect(panel.getByRole('alert')).toContainText('数据库或缓存暂不可用')
+  await expect(panel).not.toContainText('已就绪')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  ready = true
+  const count = probes
+  await trigger.click()
+  await expect(panel.getByText('已就绪')).toBeVisible()
+  expect(probes).toBeGreaterThan(count)
+  await name.click()
+  await expect(panel).toHaveCount(0)
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('member')
+  await expect(password).toHaveValue('preview-only')
+  await expect(page).toHaveURL(address)
+  expect(submissions).toBe(0)
+})
+
+test('登录浮层区分请求失败、浏览器离线和未配置，恢复后重新检查', async ({ page, context }) => {
+  let available = false
+  await page.route('**/internal/health/ready', (route) =>
+    available
+      ? route.fulfill({ status: 503, json: { status: 'UNCONFIGURED', assistant: 'UNAVAILABLE' } })
+      : route.abort(),
+  )
+  await page.goto('/')
+  await page.getByRole('button', { name: '服务状态' }).click()
+  const panel = page.getByRole('dialog', { name: '服务状态' })
+  await expect(panel.getByText('连接失败')).toBeVisible()
+  await expect(panel).toContainText('无法连接后端')
+  available = true
+  await panel.getByRole('button', { name: '刷新' }).click()
+  await expect(panel.getByText('未配置')).toBeVisible()
+  await context.setOffline(true)
+  try {
+    await expect(panel).toContainText('浏览器离线')
+    await expect(panel.getByRole('button', { name: '刷新' })).toBeDisabled()
+    await expect(panel).not.toContainText('已连接')
+  } finally {
+    await context.setOffline(false)
+  }
+  await expect(panel.getByText('已连接')).toBeVisible()
+  await expect(panel.getByText('未配置')).toBeVisible()
+})
+
+test('重新检查期间清除上次失败原因及更早的就绪状态', async ({ page }) => {
+  const endpoint = '**/internal/health/ready'
+  await page.route(endpoint, (route) => route.fulfill({ json: { status: 'UP', assistant: 'AVAILABLE' } }))
+  await page.goto('/')
+  await page.getByRole('button', { name: '服务状态' }).click()
+  const panel = page.getByRole('dialog', { name: '服务状态' })
+  const refresh = panel.getByRole('button', { name: '刷新' })
+  await expect(panel.getByText('已就绪')).toBeVisible()
+  await page.route(endpoint, (route) => route.abort(), { times: 1 })
+  await refresh.click()
+  await expect(panel.getByText('连接失败')).toBeVisible()
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    endpoint,
+    async (route) => {
+      await wait
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  await refresh.click()
+  try {
+    await expect(panel.getByRole('button', { name: '检查中' })).toBeDisabled()
+    expect(await panel.innerText()).not.toMatch(/连接失败|无法连接后端|已就绪/)
+    await expect(panel.getByText('正在检查')).toHaveCount(3)
+  } finally {
+    release()
+  }
+  await expect(panel.getByText('已就绪')).toBeVisible()
+})
