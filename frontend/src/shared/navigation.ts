@@ -41,6 +41,7 @@ export type ProjectSummary = {
   receipts: number
   pending: number
   pendingIds: string[]
+  feedback?: {id:string;asset:string;action:string;receipt:string}[]
   last?: string
 }
 export type Navigation = {

@@ -11,11 +11,10 @@ import {
   ShoppingBag,
   ContactRound,
 } from 'lucide-react'
-import type { AssetInfo, Directory, Edition, Pin, Product } from './model'
+import type { AssetInfo, Directory, Edition, Pin, Product, Kind } from './model'
 
 export const tabs = [
   '产品首页',
-  '产品标准',
   '能力与资产',
   '产品资产',
   '代码与仓库',
@@ -25,17 +24,30 @@ export const tabs = [
   '版本记录',
 ] as const
 export type Tab = (typeof tabs)[number]
+export type DraftTask =
+  | '编辑功能'
+  | '关联资产'
+  | '新增资产'
+  | '修订原件'
+  | '新建能力'
+  | '从资产提炼'
+  | '导入功能清单'
+export type Focus = { task: DraftTask; cap?: string; category: Kind; asset?: string }
 export type Props = {
   draft?: import('@/studio/model').PackageView
   canEdit?: boolean
   editInfo?: () => void
+  focus?: Focus
+  requestEdit: (focus: Focus | undefined) => void
+  category: Kind
+  selectCategory: (kind: Kind) => void
+  impactAsset: string
+  trace: (asset: string) => void
   publicAssets?: string[]
   product: Product
   edition: Edition
   dir: Directory
   tab: Tab
-  table: { page: number; all: boolean; matrix: boolean; inclusion?: string }
-  setTable: (value: Props['table']) => void
   go: (tab: Tab) => void
   filter: string
   setFilter: (s: string) => void

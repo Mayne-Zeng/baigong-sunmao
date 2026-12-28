@@ -1,6 +1,6 @@
 import { Form, FormArea } from '@/components/ui/form'
 import { useState } from 'react'
-import { useParams } from '@tanstack/react-router'
+import { Link, useParams } from '@tanstack/react-router'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowUp, ArrowUpRight, BookOpen, Sparkles, X } from 'lucide-react'
 import type { Directory, Edition, Product } from './model'
@@ -35,7 +35,9 @@ export default function QuestionPanel({
   const { releaseId } = useParams({ strict: false })
   const published = useRead<PackageView>('packages/' + e.id)
   const clauses =
+    releaseId &&
     published.data?.published === releaseId &&
+    published.data.edition.productId === p.id &&
     published.data?.edition.manifestRef === e.manifestRef &&
     !published.error
       ? (published.data?.review.clauses ?? [])
@@ -53,25 +55,46 @@ export default function QuestionPanel({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="overlay pale" />
-        <Dialog.Content className="question-panel">
-          <div className="heading">
+        <Dialog.Content
+          className="question-panel"
+          onOpenAutoFocus={(ev) => {
+            ev.preventDefault()
+            document.querySelector<HTMLTextAreaElement>('.question-panel textarea')?.focus()
+          }}
+          onCloseAutoFocus={(ev) => {
+            ev.preventDefault()
+            document.querySelector<HTMLButtonElement>('.ask-trigger')?.focus()
+          }}
+        >
+          <div className="heading" data-fn>
             <Dialog.Title className="actions">
               <Sparkles size={18} />
-              产品标准助手
+              智能助手
             </Dialog.Title>
-            <Dialog.Close className="tool" aria-label="关闭助手">
-              <X />
-            </Dialog.Close>
+            <div className="actions">
+              <Link
+                className="link"
+                to="/assistant"
+                state={(prev) => ({ ...prev, assistantProduct: p.id })}
+                data-fn-tip="切换到整个产品，查看会话记录或提问"
+              >
+                完整会话 <ArrowUpRight size={14} />
+              </Link>
+              <Dialog.Close className="tool" aria-label="关闭助手">
+                <X />
+              </Dialog.Close>
+            </div>
           </div>
           <Dialog.Description>
-            {p.name} · {e.version}　仅检索本版定义
+            {p.name} · {e.version}
+            {releaseId ? '' : ' 工作稿'}　仅查本版
           </Dialog.Description>
           <div className="answer">
             <span className="tile">
               <Sparkles />
             </span>
-            <h2>从产品标准中查找依据</h2>
-            <p>输入能力名称或关键词，查看当前版本的原文。</p>
+            <h2>查找本版依据</h2>
+            <p>输入功能名称或关键词，查看功能定义和原文。完整会话可检索整个产品。</p>
             {prompts.map((x) => (
               <button
                 className="pick"
@@ -81,7 +104,7 @@ export default function QuestionPanel({
                   submit(x.name)
                 }}
               >
-                {x.name}的业务规则是什么？
+                {x.name}
                 <ArrowUpRight size={14} />
               </button>
             ))}
@@ -125,7 +148,7 @@ export default function QuestionPanel({
             />
             <div className="line">
               <small>本地检索</small>
-              <Button aria-label="查询">
+              <Button aria-label="查询" data-fn-tip="检索本版定义">
                 <ArrowUp />
               </Button>
             </div>

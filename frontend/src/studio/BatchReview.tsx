@@ -12,10 +12,12 @@ import { topics } from '@/product/model'
 export function BatchReview({
   view,
   batchId,
+  importing,
   openCapabilities,
 }: {
   view: PackageView
   batchId: string
+  importing: boolean
   openCapabilities: () => void
 }) {
   const { a, w } = useWork()
@@ -27,20 +29,21 @@ export function BatchReview({
   if (state.error || !state.data || state.data.id !== batchId)
     return <State error={state.error} retry={() => void state.refetch()} />
   const batch = state.data
-  const candidateCount = w.proposals.filter((p) => p.productId === e.productId && p.source).length
+  const candidateCount = w.proposals.filter(
+    (p) => p.productId === e.productId && p.source && r.sources.some((s) => s.sourceId === p.source),
+  ).length
   return (
     <div>
-      <div className="line">
+      <div className="line" data-fn>
         <b>来源明细 · {batch.state === 'withdrawn' ? 0 : batch.materials.length} 份</b>
-        <small>
-          首批 {first.data?.items.length ?? '待核'} 份　待补 {batch.gaps.length} 项
-        </small>
+        <small>首批 {first.data?.items.length ?? '待核'} 份</small>
         {a.id === owner && batch.state !== 'withdrawn' && (
           <Button
             type="button"
             variant="subtle"
             {...button}
-            disabled={busy}
+            data-fn-tip={importing ? '资料正在处理中，请完成后再撤回' : '撤回本批资料及补件'}
+            disabled={busy || importing}
             onClick={async () => {
               if (
                 await ask({
@@ -72,7 +75,6 @@ export function BatchReview({
           )}
         </details>
       ))}
-      {batch.gaps.length > 0 && <p>缺项　{batch.gaps.map((g) => g.reason).join(' · ')}</p>}
       {!!candidateCount && (
         <button type="button" className="link" onClick={openCapabilities}>
           核对 {candidateCount} 项能力草稿 →

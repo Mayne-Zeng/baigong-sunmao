@@ -1,3 +1,4 @@
+import { readEntries } from '../src/studio/entries.ts'
 import { randomUUID as uid } from 'node:crypto'
 import { visibleProducts } from './productInfo.ts'
 import { categories, type Kind } from '../src/product/model.ts'
@@ -6,10 +7,18 @@ import type { Fields, Person } from '../src/work/types.ts'
 import { asset } from './catalog.ts'
 import { check, need, type Workspace } from './work.ts'
 
+function checkRows(category: Kind, body: string) {
+  const { invalid, rows } = readEntries(category, body)
+  check(
+    !invalid && rows.every((row) => row.cells.slice(0, 2).every((x) => x.trim())),
+    '请核对表格结构、编号和必填字段',
+  )
+}
 export function editAsset(db: Workspace, a: Person, op: string, f: Fields) {
   if (op === 'registerAsset') {
     check(f.name && f.body?.trim() && categories.includes(f.category as Kind), '请选择类别并填写原件')
     check(!db.assets.some((x) => x.name === f.name && x.category === f.category), '已有同名登记，请核对原件')
+    checkRows(f.category as Kind, need(f.body))
     const created = asset(uid(), f.name, f.category as Kind, need(f.body))
     if (f.dependency) {
       const target = need(db.assets.find((x) => x.id === f.dependency))
@@ -70,6 +79,7 @@ export function editAsset(db: Workspace, a: Person, op: string, f: Fields) {
           JSON.stringify(item.draftFiles ?? []) !== JSON.stringify(original.files ?? []),
         '内容未变化',
       )
+      checkRows(item.category, item.draft)
       revise(item, item.draft)
       need(item.revisions.at(-1)).files = item.draftFiles ?? original.files
       delete item.draftFiles
@@ -201,8 +211,9 @@ export function chat(db: Workspace, a: Person, op: string, f: Fields) {
       j.answer = hit.length
         ? hit.map((d) => d.name + ' · ' + d.statement).join('\n')
         : '当前产品定义没有匹配依据，请核对原件或转交责任人。'
-      const latest = permitted
-        .flatMap((p) => p.releases.filter((x) => x.state === 'current').map((r) => r.id))
+      const latest = permitted.flatMap((p) =>
+        p.releases.filter((x) => x.state === 'current').map((r) => r.id),
+      )
       const active = db.releases.filter((r) => latest.includes(r.releaseId))
       j.citations = db.editions
         .filter((e) => active.some((r) => r.draftId === e.id))

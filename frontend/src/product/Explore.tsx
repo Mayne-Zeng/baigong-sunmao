@@ -1,480 +1,434 @@
-import { Search } from '@/shared/ui'
-import { Affected, PinEditor } from './Draft'
-import { Pagination, paginate } from '@/components/ui/pagination'
+import * as Popover from '@radix-ui/react-popover'
+import { Affected } from './Draft'
+import { Search, State } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, Box, CheckCircle2, ChevronRight, Grid2x2, Layers, Network } from 'lucide-react'
-import { State } from '@/shared/ui'
-import { categories, kinds } from './model'
-import { domainIcons, glyphs, kindNames, scopes, projectEdition, type Pinned, type Props } from './views'
+import { useView } from '@/shared/HistoryView'
+import { AssetPreview } from './AssetPreview'
+import {
+  BookOpen,
+  Users,
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  Network,
+  Pencil,
+  Plus,
+  Link2,
+  Unlink,
+  RefreshCw,
+  Trash2,
+  FileUp,
+  LibraryBig,
+  FilePlus2,
+  FolderOpen,
+} from 'lucide-react'
+import { categories, kinds, type Kind } from './model'
+import { essential } from './daily'
+import { glyphs, kindNames, projectEdition, type Props, type Pinned, type DraftTask } from './views'
+import { useConfirm } from '@/components/ui/confirm'
+import { useAction } from '@/work/Session'
+import { IconAction } from './IconAction'
+import { FunctionEditor } from './FunctionEditor'
 
-function OriginalLink({ pin }: { pin: Pinned }) {
-  const Icon = pin.asset ? glyphs[pin.asset.category] : Box
+export { AssetTable } from './ProductLibrary'
+
+function OriginalLink({ pin, editable }: { pin: Pinned; editable?: boolean }) {
+  const Icon = pin.asset ? glyphs[pin.asset.category] : FolderOpen
   return (
-    <Link
-      className="identity"
-      to="/assets/$assetId/$revision"
-      params={{ assetId: pin.assetId, revision: pin.revision }}
-    >
-      <span className="tile">
-        <Icon />
-      </span>
-      <div>
-        <b>{pin.asset?.name ?? pin.assetId}</b>
-        <small>{pin.asset ? kindNames[pin.asset.category] : '类型待核'}</small>
-      </div>
-    </Link>
+    <AssetPreview id={pin.assetId} revision={pin.revision} fixed editable={editable && pin.asset?.editable}>
+      <button type="button" className="identity" data-fn-tip="查看本版固定的原件">
+        <span className="tile">
+          <Icon size={16} />
+        </span>
+        <div>
+          <b>{pin.asset?.name ?? pin.assetId}</b>
+          <small>
+            {pin.asset ? kindNames[pin.asset.category] : '类型待核'} · {pin.revision}
+          </small>
+        </div>
+      </button>
+    </AssetPreview>
   )
 }
-function ScopeSwitch({ value, change }: { value: string; change: (v: string) => void }) {
-  return (
-    <div className="range">
-      {['', ...scopes].map((k) => (
-        <button key={k} aria-pressed={value === k} onClick={() => change(k)}>
-          {k || '全部范围'}
-        </button>
-      ))}
-    </div>
+
+export function Capabilities({ view }: { view: Props }) {
+  const { caps, pins, domains } = projectEdition(view)
+  // Reuse a search when returning to the same feature. A homepage or impact
+  // drill-down to a different feature must not be hidden by an earlier query.
+  const [search, remember] = useView('feature-query', { cap: view.cap, value: '' })
+  const query = search.cap === view.cap ? search.value : ''
+  const setQuery = (value: string, cap = view.cap) => remember({ cap, value })
+  const [closed, collapse] = useState<string[]>([])
+  const { category, selectCategory, selectCap, requestEdit, canEdit, draft, edition: e } = view
+  const ask = useConfirm()
+  const { run, notice, busy } = useAction()
+  const matches = caps.filter((c) =>
+    [c.name, c.domain, c.statement, c.requirement, c.variation, ...(c.sources ?? [])].some((v) =>
+      v?.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
   )
-}
-function Matrix({ view }: { view: Props }) {
-  const { caps, pins } = projectEdition(view)
-  return (
-    <div className="panel data-table">
-      <table className="matrix">
-        <thead>
-          <tr>
-            <th>本版能力</th>
-            {categories.map((k) => (
-              <th key={k}>{kinds[k]}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {caps.map((c) => (
-            <tr key={c.capabilityId}>
-              <td>
-                <button
-                  className="link"
-                  onClick={() => {
-                    view.selectCap(c.capabilityId)
-                    view.go('能力与资产')
-                  }}
-                >
-                  {c.name}
-                </button>
-              </td>
-              {categories.map((k) => {
-                const refs = pins.filter(
-                  (p) => p.asset?.category === k && p.uses.some((u) => u.capabilityId === c.capabilityId),
-                )
-                return (
-                  <td key={k}>
-                    {refs.length
-                      ? refs.map((r) => (
-                          <Link
-                            key={r.assetId}
-                            title={r.asset?.name}
-                            to="/assets/$assetId/$revision"
-                            params={{ assetId: r.assetId, revision: r.revision }}
-                          >
-                            {r.revision}
-                          </Link>
-                        ))
-                      : c.checks.find((ch) => ch.category === k)?.kind === 'na'
-                        ? '不适用'
-                        : '待核'}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-export function AssetTable({ view }: { view: Props }) {
-  const { filter, setFilter, kind, setKind, scope, setScope, edition: e } = view
-  const [editing, edit] = useState('')
-  const selectedAsset = view.dir.assets.find((x) => x.id === editing)
-  const currentPin =
-    view.draft &&
-    view.canEdit &&
-    selectedAsset &&
-    (selectedAsset.listedIn?.includes(view.product.id) ||
-      view.edition.pins.some((x) => x.assetId === editing))
+  const current = matches.find((c) => c.capabilityId === view.cap || c.name === view.cap) ?? matches[0]
+  const id = current?.capabilityId
+  const refs = pins.filter((p) => p.uses.some((u) => u.capabilityId === id))
+  const ofKind = (k: Kind) => refs.filter((p) => p.asset?.category === k)
+  const chosen = ofKind(category)
+  function edit(task: DraftTask, asset?: string) {
+    const cap = ['新建能力', '从资产提炼', '导入功能清单'].includes(task) ? undefined : id
+    if (cap) selectCap(cap)
+    requestEdit({ task, cap, category, asset })
+  }
+  function graph(asset = '') {
+    if (id) selectCap(id)
+    view.trace(asset)
+    view.go('变更影响')
+  }
+  async function update(action: 'unlink' | 'upgrade' | 'retire', pin?: Pinned) {
+    if (!draft || !current || busy) return
+    const title =
+      action === 'retire'
+        ? '从本稿移除「' + current.name + '」？'
+        : action === 'unlink'
+          ? '解除「' + pin?.asset?.name + '」的关联？'
+          : '采用修订 ' + pin?.asset?.revision + '？'
+    const detail =
+      action === 'upgrade'
+        ? '本稿使用该原件的功能将一起更新并重新核验。涉及 ' + names(pin!) + '。'
+        : '只调整 ' + e.version + ' 工作稿，保留原件、其他功能及已发布套餐。'
+    if (
+      !(await ask({
+        title,
+        detail,
+        action: action === 'retire' ? '移出本稿' : action === 'unlink' ? '解除关联' : '采用修订',
+      }))
+    )
+      return
+    await run('maintainProduct', {
+      productId: e.productId,
+      productSeq: String(view.product.seq),
+      draft: e.id,
+      draftSeq: String(e.seq),
+      action,
+      cap: current.capabilityId,
+      asset: pin?.assetId ?? '',
+      from: pin?.revision ?? '',
+      category,
+      revision: (action === 'upgrade' ? pin?.asset?.revision : pin?.revision) ?? '',
+    })
+  }
+  const users = (pin: Pinned) => caps.filter((c) => pin.uses.some((u) => u.capabilityId === c.capabilityId))
+  const names = (pin: Pinned) =>
+    users(pin)
+      .map((c) => c.name)
+      .join('、')
+  const tree = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (editing) document.querySelector('.use-editor')?.scrollIntoView({ block: 'center' })
-  }, [editing])
-  const { caps, pins } = projectEdition(view)
-  const { matrix } = view.table
-  const toggle = (matrix: boolean) => view.setTable({ ...view.table, matrix })
-  const turn = (page: number) => view.setTable({ ...view.table, page })
-  const bound = (pin: Pinned) => caps.filter((c) => pin.uses.some((u) => u.capabilityId === c.capabilityId))
-  const inclusion = view.table.inclusion ?? 'included'
-  const pinned = new Set(pins.map((x) => x.assetId))
-  const registered: Pinned[] = view.dir.assets
-    .filter((x) => x.listedIn?.includes(view.product.id) && !pinned.has(x.id))
-    .map((asset) => ({
-      asset,
-      assetId: asset.id,
-      revision: asset.revision,
-      scope: '产品公共',
-      uses: [],
-    }))
-  const inventory =
-    inclusion === 'included' ? pins : inclusion === 'available' ? registered : [...pins, ...registered]
-  const filtered = inventory.filter(
-    (p) =>
-      (!scope || p.scope === scope) &&
-      (!kind || kind === p.asset?.category) &&
-      [p.asset?.name, ...bound(p).map((c) => c.name)]
-        .join(' ')
-        .toLowerCase()
-        .includes(filter.trim().toLowerCase()),
-  )
-  const { rows: visible, info } = paginate(filtered, view.table)
+    const list = tree.current
+    const active = list?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (!list || !active) return
+    const bounds = list.getBoundingClientRect()
+    const row = active.getBoundingClientRect()
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top
+    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom
+  }, [id, query])
   return (
-    <div className="stack">
-      <div className="line">
-        <div className="actions">
-          <h2>{e.version} 产品资产</h2>
-          <small>本版已纳入 {pins.length} 份</small>
-        </div>
-        <div className="actions">
-          <div className="switch">
-            <button aria-pressed={!matrix} onClick={() => toggle(false)}>
-              <Layers size={14} />
-              按资产
-            </button>
-            <button aria-pressed={matrix} onClick={() => toggle(true)}>
-              <Grid2x2 size={14} />
-              按能力
-            </button>
-          </div>
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              view.setTable({ page: 0, all: false, matrix: false, inclusion: 'all' })
-              setScope('产品公共')
-              setKind('')
-              setFilter('')
-            }}
-          >
-            管理公共资产
-          </button>
-          <Link to="/assets" className="link">
-            资产目录 <ArrowRight size={15} />
-          </Link>
-        </div>
-      </div>
-      {currentPin && view.draft && (
-        <div className="panel use-editor">
-          <div className="line">
-            <b>{view.dir.assets.find((a) => a.id === editing)?.name} · 调整本版用途</b>
-            <button className="link" onClick={() => edit('')}>
-              收起
-            </button>
-          </div>
-          <PinEditor key={editing} id={editing} view={view.draft} />
-        </div>
+    <>
+      {draft && canEdit && view.focus && (
+        <FunctionEditor key={view.focus.task} view={view} focus={view.focus} />
       )}
-      {view.draft && view.draft.impact.length > 0 && (
-        <details>
-          <summary>查看引用与依赖路径</summary>
-          {view.draft.impact.map((path, i) => (
-            <p key={i}>{path}</p>
-          ))}
-        </details>
-      )}
-      {matrix ? (
-        <Matrix view={view} />
-      ) : (
-        <>
-          <div className="filters asset-filters">
-            <ScopeSwitch
-              value={scope}
-              change={(x) => {
-                turn(0)
-                setScope(x)
-              }}
-            />
-            <div className="filter-controls">
-              <Select
-                aria-label="纳入状态"
-                value={inclusion}
-                onValueChange={(next) => view.setTable({ ...view.table, page: 0, inclusion: next })}
-              >
-                <option value="all">全部状态</option>
-                <option value="included">已纳入本版</option>
-                <option value="available">未纳入本版</option>
-              </Select>
-              <Select
-                aria-label="资产类别"
-                value={kind}
-                onValueChange={(next) => {
-                  turn(0)
-                  setKind(next)
-                }}
-              >
-                <option value="">全部八类</option>
-                {categories.map((k) => (
-                  <option key={k} value={k}>
-                    {kinds[k]}
-                  </option>
-                ))}
-              </Select>
-              <Search
-                icon
-
-                label="搜索资产"
-                placeholder="搜索资产、能力或来源"
-                value={filter}
-                onChange={(text) => {
-                  turn(0)
-                  setFilter(text)
-                }}
-              />
-            </div>
+      <div className="panel functions">
+        <aside className="functions-tree" aria-label="功能清单">
+          <div className="feature-row">
+            <h2>
+              功能清单 <small>{caps.length}</small>
+            </h2>
+            {canEdit && (
+              <div className="action-strip" data-fn>
+                <IconAction icon={FileUp} label="导入功能清单" onClick={() => edit('导入功能清单')} />
+                <IconAction icon={LibraryBig} label="从资产提炼" onClick={() => edit('从资产提炼')} />
+                <IconAction icon={Plus} label="新建能力" onClick={() => edit('新建能力')} />
+              </div>
+            )}
           </div>
-          <div className="panel data-table">
-            <table>
-              <thead>
-                <tr>
-                  <th>资产名称 / 修订</th>
-                  <th>资产范围</th>
-                  <th>{e.version} 状态</th>
-                  <th>引用能力</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((pin) => (
-                  <tr key={pin.assetId}>
-                    <td>
-                      <div className="actions">
-                        <OriginalLink pin={pin} />
-                        <small>{pin.revision}</small>
-                      </div>
-                    </td>
-                    <td>
-                      <span className={'chip ' + (pin.scope === '产品公共' ? 'green' : '')}>{pin.scope}</span>
-                    </td>
-                    <td>
-                      {pinned.has(pin.assetId) ? (
-                        <span className="ok-label">已纳入</span>
-                      ) : (
-                        <span className="chip">未纳入</span>
-                      )}
-                    </td>
-                    <td>
-                      {bound(pin).map((c) => (
+          <Search
+            icon
+            value={query}
+            label="查找本版能力"
+            placeholder="搜索功能、分组或说明"
+            onChange={(s) => setQuery(s)}
+          />
+          <div className="tree-scroll" ref={tree}>
+            {domains.map((domain) => {
+              const rows = matches.filter((c) => (c.domain ?? '未分组') === domain)
+              if (!rows.length) return null
+              const expanded = !!query || !closed.includes(domain)
+              return (
+                <section key={domain} className="function-group">
+                  <button
+                    type="button"
+                    className="group-toggle"
+                    data-fn-tip={(expanded ? '收起' : '展开') + domain}
+                    aria-expanded={expanded}
+                    onClick={() => {
+                      if (query) setQuery('')
+                      collapse(expanded ? [...closed, domain] : closed.filter((d) => d !== domain))
+                    }}
+                  >
+                    {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                    <b>{domain}</b>
+                    <small>{rows.length}</small>
+                  </button>
+                  {expanded && (
+                    <div className="cap-group">
+                      {rows.map((c) => (
                         <button
-                          className="ref-name"
                           key={c.capabilityId}
+                          aria-pressed={c === current}
                           onClick={() => {
-                            view.selectCap(c.capabilityId)
-                            view.go('能力与资产')
+                            setQuery(query, c.capabilityId)
+                            selectCap(c.capabilityId)
                           }}
                         >
                           {c.name}
+                          {c === current && <ChevronRight size={14} />}
                         </button>
                       ))}
-                      {!pin.uses.length && (pinned.has(pin.assetId) ? '全版适用' : '暂无本版引用')}
-                    </td>
-                    <td>
-                      <Link
-                        className="link"
-                        to="/assets/$assetId/$revision"
-                        params={{ assetId: pin.assetId, revision: pin.revision }}
-                      >
-                        查看详情
-                      </Link>
-                      {view.draft && pinned.has(pin.assetId) && (
-                        <Affected id={e.id} assetId={pin.assetId} revision={pin.revision} />
-                      )}
-                      {view.draft && view.canEdit && e.capabilities.length > 0 && (
-                        <button type="button" className="link" onClick={() => edit(pin.assetId)}>
-                          {pinned.has(pin.assetId) ? '调整用途' : '选择用途并纳入'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {filtered.length ? (
-              <Pagination info={info} change={(next) => view.setTable({ ...view.table, ...next })} />
+                    </div>
+                  )}
+                </section>
+              )
+            })}
+            {!matches.length && <p>{query ? '没有找到匹配的功能' : '暂无功能'}</p>}
+          </div>
+        </aside>
+        {!current ? (
+          <div className="function-empty">
+            <FolderOpen size={30} />
+            <h2>{query ? '未找到匹配的功能' : '为本版建立功能清单'}</h2>
+            {query ? (
+              <button className="link" onClick={() => setQuery('')}>
+                清除搜索
+              </button>
             ) : (
-              <State>
-                {!pins.length && view.draft && !filter && !scope && !kind ? (
-                  <button className="link" onClick={() => view.go('能力与资产')}>
-                    本版尚无资产，前往能力与资产选择原件
+              canEdit && (
+                <div className="actions">
+                  <button className="link" onClick={() => edit('导入功能清单')}>
+                    导入已有清单
                   </button>
-                ) : (
-                  <>
-                    没有匹配的资产。
-                    <button
-                      className="link"
-                      onClick={() => {
-                        setKind('')
-                        setScope('')
-                        view.setTable({ page: 0, all: false, matrix: false, inclusion: 'all' })
-                        setFilter('')
-                      }}
-                    >
-                      清除筛选
-                    </button>
-                  </>
-                )}
-              </State>
+                  <button className="link" onClick={() => edit('从资产提炼')}>
+                    从原件整理
+                  </button>
+                  <button className="link" onClick={() => edit('新建能力')}>
+                    手动新建
+                  </button>
+                </div>
+              )
             )}
           </div>
-          <small>未纳入的公共资产显示目录修订，不计入本版清单。多项能力共用时按同一修订计一份。</small>
-        </>
-      )}
-    </div>
-  )
-}
-export function Capabilities({ view }: { view: Props }) {
-  const { caps, pins, domains } = projectEdition(view)
-  const [query, set] = useState('')
-  const [scope, select] = useState('')
-  const current = caps.find((c) => c.capabilityId === view.cap) ?? caps[0]
-  if (!current) return <State>暂无能力</State>
-  const supporting = pins.filter((p) => p.uses.some((u) => u.capabilityId === current.capabilityId))
-  const visible = supporting.filter((p) => !scope || p.scope === scope)
-  return (
-    <div className="panel capabilities">
-      <div className="cap-index">
-        <h3 className="actions">
-          <Box size={18} />
-          {view.edition.version} 标准产品套餐
-        </h3>
-        <p>
-          {caps.length} 项能力 · {pins.length} 份资产
-        </p>
-        <button
-          className="pick"
-          onClick={() => {
-            view.setTable({ page: 0, matrix: false, all: false, inclusion: 'all' })
-            view.setScope('产品公共')
-            view.setFilter('')
-            view.setKind('')
-            view.go('产品资产')
-          }}
-        >
-          <BookOpen size={16} />
-          产品公共资产 <ChevronRight size={14} />
-        </button>
-        <div className="line">
-          <b>本版能力</b>
-          <button className="link" onClick={() => view.go('产品资产')}>
-            全部资产
-          </button>
-        </div>
-        <Search
-          icon
-
-          value={query}
-          label="查找本版能力"
-          placeholder="查找本版能力"
-          onChange={(text) => set(text)}
-        />
-        {domains.map((domain, i) => {
-          const members = caps.filter((c) => c.domain === domain && c.name?.includes(query.trim()))
-          const Icon = domainIcons[i % 3] ?? Box
-          return members.length ? (
-            <div key={domain} className="cap-group">
-              <h3>
-                <Icon size={15} />
-                {domain}
-                <small className="ml-auto">{members.length}</small>
-              </h3>
-              {members.map((c) => (
-                <button
-                  key={c.capabilityId}
-                  onClick={() => {
-                    view.selectCap(c.capabilityId)
-                    select('')
-                  }}
-                  aria-pressed={current === c}
-                >
-                  {c.name}
-                  {current === c && <ChevronRight size={15} />}
-                </button>
-              ))}
+        ) : (
+          <div className="cap-body function-body">
+            <div className="function-path">
+              {e.version}
+              {draft ? ' 工作稿' : ''} <ChevronRight size={14} /> {current.domain}
             </div>
-          ) : null
-        })}
-        {!caps.some((c) => c.name?.includes(query.trim())) && <State>无匹配能力</State>}
-      </div>
-      <div className="cap-body">
-        <small>
-          {view.edition.version} 套餐　›　{current.domain}　›　能力详情
-        </small>
-        <div className="line">
-          <h2>{current.name}</h2>
-          <button className="link" onClick={() => view.go('变更影响')}>
-            <Network size={16} />
-            关系图与影响分析
-          </button>
-        </div>
-        <div className="definition">
-          <b>
-            <BookOpen size={16} />
-            业务定义
-          </b>
-          <p>{current.statement}</p>
-          <button
-            className="link"
-            onClick={() => {
-              view.selectCap(current.capabilityId)
-              view.go('产品标准')
-            }}
-          >
-            本能力的产品标准 <ChevronRight size={14} />
-          </button>
-        </div>
-        <div className="line">
-          <h3>
-            支撑资产　<span className="count">{supporting.length}</span>
-          </h3>
-          <details className="checks-menu">
-            <summary>八类核对</summary>
-            {current.checks.map((c) => (
-              <p key={c.category}>
-                {kinds[c.category]} ·{' '}
-                {c.kind === 'required' && c.evidenceRefs.length
-                  ? '有依据'
-                  : c.kind === 'na'
-                    ? '不适用'
-                    : '待核'}
-              </p>
-            ))}
-          </details>
-        </div>
-        <ScopeSwitch value={scope} change={select} />
-        {visible.map((pin) => (
-          <div className="line" key={pin.assetId}>
-            <OriginalLink pin={pin} />
-            <span className="ml-auto muted">{pin.revision}</span>
-            <span className="chip">{pin.scope}</span>
-            <small className="actions">
-              <CheckCircle2 size={14} />
-              {pin.uses.find((u) => u.capabilityId === current.capabilityId)?.assertionIds.length
-                ? '已核验'
-                : '待核'}
-            </small>
-            <ChevronRight size={14} />
+            <div className="feature-row">
+              <h2>{current.name}</h2>
+              <div className="action-strip" data-fn>
+                {canEdit && <IconAction icon={Pencil} label="编辑功能" onClick={() => edit('编辑功能')} />}
+                <IconAction icon={Network} label="关系图与影响分析" onClick={() => graph()} />
+                {draft && canEdit && (
+                  <IconAction
+                    icon={Trash2}
+                    label="从本稿移除功能"
+                    onClick={() => void update('retire')}
+                    disabled={busy}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="function-definition">
+              <p>{current.statement}</p>
+              {current.requirement && (
+                <p>
+                  <b>统一要求</b>
+                  {current.requirement}
+                </p>
+              )}
+              {current.variation && (
+                <p>
+                  <b>地方差异</b>
+                  {current.variation}
+                </p>
+              )}
+              {!!current.sources?.length && (
+                <details>
+                  <summary>资料来源 · {current.sources.length}</summary>
+                  {current.sources.map((s) => (
+                    <p key={s}>{s}</p>
+                  ))}
+                </details>
+              )}
+            </div>
+            <div className="feature-row">
+              <h3>
+                关联资产 <small>{refs.length} 份</small>
+              </h3>
+              <button
+                className="link"
+                data-fn-tip={'在产品资产中查看' + kindNames[category]}
+                onClick={() => {
+                  view.setKind(category)
+                  view.setScope('')
+                  view.setFilter('')
+                  view.go('产品资产')
+                }}
+              >
+                查看产品资产 <ArrowRight size={14} />
+              </button>
+            </div>
+            <div className="function-categories" role="group" aria-label="八类资产">
+              {categories.map((k) => {
+                const Icon = glyphs[k],
+                  count = ofKind(k).length
+                return (
+                  <button
+                    type="button"
+                    key={k}
+                    aria-pressed={category === k}
+                    data-fn-tip={kindNames[k] + ' · 已关联 ' + count + ' 份'}
+                    aria-label={kindNames[k] + ' · ' + count}
+                    onClick={() => selectCategory(k)}
+                  >
+                    <Icon size={17} />
+                    <span>{kinds[k]}</span>
+                    <b>{count}</b>
+                  </button>
+                )
+              })}
+            </div>
+            <section className="function-assets" aria-label={kindNames[category]}>
+              <div className="feature-row">
+                <h3>{kindNames[category]}</h3>
+                {canEdit && (
+                  <div className="action-strip" data-fn>
+                    <IconAction icon={Link2} label="关联已有资产" onClick={() => edit('关联资产')} />
+                    <IconAction icon={FilePlus2} label="新增并关联" onClick={() => edit('新增资产')} />
+                  </div>
+                )}
+              </div>
+              {notice}
+              {!chosen.length && (
+                <div className="function-empty compact">
+                  <p>
+                    {essential.includes(category)
+                      ? '此功能尚缺' + kindNames[category] + '，可以关联已有原件或新增。'
+                      : '此功能没有关联' + kindNames[category] + '，需要时再添加。'}
+                  </p>
+                </div>
+              )}
+              {chosen.map((pin) => {
+                const linked = users(pin)
+                return (
+                  <div key={pin.assetId} className="function-asset line">
+                    <OriginalLink pin={pin} editable={canEdit} />
+
+                    <div className="function-usage">
+                      <small>
+                        {pin.uses.find((u) => u.capabilityId === id)?.assertionIds.length
+                          ? '已核验'
+                          : '待核验'}
+                      </small>
+                      {linked.length > 1 && (
+                        <Popover.Root>
+                          <Popover.Trigger className="usage-count" data-fn-tip="查看本版使用这份原件的功能">
+                            <Users size={14} />
+                            {linked.length} 项功能使用
+                          </Popover.Trigger>
+                          <Popover.Portal>
+                            <Popover.Content
+                              className="product-commands usage-list"
+                              sideOffset={7}
+                              align="end"
+                              collisionPadding={12}
+                              aria-label="使用此原件的功能"
+                            >
+                              <div className="feature-row">
+                                <b>使用此原件的功能 · {linked.length}</b>
+                                <IconAction
+                                  label="查看此原件的变更影响"
+                                  icon={Network}
+                                  onClick={() => graph(pin.assetId)}
+                                />
+                              </div>
+                              <div className="usage-items">
+                                {linked.map((c) => (
+                                  <Popover.Close
+                                    key={c.capabilityId}
+                                    aria-current={c === current ? 'true' : undefined}
+                                    onClick={() => {
+                                      if (c === current) return
+                                      setQuery('', c.capabilityId)
+                                      collapse(closed.filter((d) => d !== (c.domain ?? '未分组')))
+                                      selectCap(c.capabilityId)
+                                    }}
+                                  >
+                                    <span>{c.name}</span>
+                                    {c === current ? <small>当前</small> : <ChevronRight size={14} />}
+                                  </Popover.Close>
+                                ))}
+                              </div>
+                            </Popover.Content>
+                          </Popover.Portal>
+                        </Popover.Root>
+                      )}
+                    </div>
+                    <div className="action-strip" data-fn>
+                      {draft && (
+                        <Affected
+                          id={draft.edition.id}
+                          assetId={pin.assetId}
+                          revision={pin.revision}
+                          name={pin.asset?.name ?? pin.assetId}
+                        />
+                      )}
+                      <IconAction
+                        label={'变更影响 · ' + pin.asset?.name}
+                        icon={Network}
+                        onClick={() => graph(pin.assetId)}
+                      />
+                      {canEdit && pin.asset?.editable && (
+                        <IconAction
+                          icon={Pencil}
+                          label={'修订 · ' + pin.asset.name}
+                          tip={draft ? '修订原件并用于本稿' : '选择版本草稿，修订原件并用于该稿'}
+                          onClick={() => edit('修订原件', pin.assetId)}
+                        />
+                      )}
+                      {draft && canEdit && pin.asset?.revision !== pin.revision && (
+                        <IconAction
+                          icon={RefreshCw}
+                          label={'采用最新修订 · ' + pin.asset?.revision}
+                          onClick={() => void update('upgrade', pin)}
+                          disabled={busy}
+                        />
+                      )}
+                      {draft && canEdit && (
+                        <IconAction
+                          icon={Unlink}
+                          label={'解除关联 · ' + pin.asset?.name}
+                          onClick={() => void update('unlink', pin)}
+                          disabled={busy}
+                        />
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </section>
           </div>
-        ))}
-        {!visible.length && <State>本范围没有固定引用。</State>}
+        )}
       </div>
-    </div>
+    </>
   )
 }
 function Connectors() {
@@ -483,9 +437,9 @@ function Connectors() {
   useLayoutEffect(() => {
     const node = ref.current
     const parent = node?.parentElement
-    const target = parent?.querySelector('a')
+    const target = parent?.querySelector('.impact-original')
     if (!node || !parent || !target) return
-    const points = [...parent.querySelectorAll('button')]
+    const points = [...parent.querySelectorAll('button:not(.impact-original)')]
     const update = () => {
       const area = node.getBoundingClientRect(),
         center = target.getBoundingClientRect()
@@ -519,7 +473,7 @@ function Connectors() {
 }
 export function Impact({ view }: { view: Props }) {
   const { caps, pins } = projectEdition(view)
-  const [id, select] = useState('')
+  const { impactAsset: id, trace: select } = view
   const current =
     pins.find((p) => p.assetId === id) ??
     pins.find(
@@ -564,14 +518,18 @@ export function Impact({ view }: { view: Props }) {
         </div>
         <div>
           <h3>当前原件</h3>
-          <Link
-            to="/assets/$assetId/$revision"
-            params={{ assetId: current.assetId, revision: current.revision }}
+          <AssetPreview
+            id={current.assetId}
+            revision={current.revision}
+            fixed
+            editable={view.canEdit && current.asset?.editable}
           >
-            <BookOpen />
-            {current.asset?.name}
-            <span>修订 {current.revision}</span>
-          </Link>
+            <button className="impact-original" data-fn-tip="查看本版固定的原件">
+              <BookOpen />
+              {current.asset?.name}
+              <span>修订 {current.revision}</span>
+            </button>
+          </AssetPreview>
         </div>
         <div>
           <h3>同能力引用的资产</h3>

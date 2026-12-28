@@ -18,7 +18,7 @@ export const auxiliary = {
   withdrawImport: 'group-withdraw',
   resolveIssue: 'group-resolution',
   sourcePermission: 'group-model-permission',
-  assignReview: 'assign-reviewer',
+  maintainProduct: 'maintain-product',
   dependency: 'conditional-dependency',
   run: 'step-simulation',
   partial: 'partial-simulation',

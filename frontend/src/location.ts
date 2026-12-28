@@ -9,3 +9,17 @@ export function validId(value: string): boolean {
 export function validRelease(params: ReleaseLocation): boolean {
   return validId(params.productId) && validId(params.releaseId)
 }
+
+// Match only canonical in-app routes. Navigate with typed params so the usual
+// version checks, permissions and dirty-form blockers also apply to pasted links.
+export function versionTarget(input: string, origin: string) {
+  const value = input.trim()
+  const path = value.startsWith(origin + '/') ? value.slice(origin.length) : value
+  const parts = path.split('/')
+  if (parts[0] !== '') return
+  if (parts.length === 3 && parts[1] === 'editions' && parts[2] && validId(parts[2]))
+    return { to: '/editions/$draftId' as const, params: { draftId: parts[2] } }
+  if (parts.length !== 5 || parts[1] !== 'products' || parts[3] !== 'releases') return
+  const params = { productId: parts[2] ?? '', releaseId: parts[4] ?? '' }
+  if (validRelease(params)) return { to: '/products/$productId/releases/$releaseId' as const, params }
+}

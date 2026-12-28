@@ -83,14 +83,16 @@ test('公共登记可筛出未纳入的原件，不改变已发布版本的固�
   await expect(button(p, '取消公共登记')).toBeVisible()
   await p.goto('/products/p-1/releases/r2')
   await button(p, '产品资产').click()
-  const count = p.getByText(/^本版已纳入/)
-  const initial = await count.textContent()
+  await button(p, '公共资产').click()
   const row = p.getByRole('row').filter({ hasText: '新登记的说明' })
-  await pick(combo(p, '纳入状态'), 'available')
-  await expect(row).toContainText('未纳入')
-  await expect(count).toHaveText(initial!)
-  await pick(combo(p, '纳入状态'), 'included')
-  await expect(row).toHaveCount(0)
+  await expect(row).toContainText('公共')
+  const view = await (await p.request.get('/api/sample/packages/edition-2')).json()
+  const dir = await (await p.request.get('/api/sample/directory')).json()
+  const item = dir.assets.find((x: { name: string }) => x.name === '新登记的说明')
+  expect(view.edition.pins).toHaveLength(31)
+  expect(view.edition.pins.some((x: { assetId: string }) => x.assetId === item.id)).toBe(false)
+  await pick(combo(p, '选择版本'), 'r1')
+  await expect(row).toBeVisible()
 })
 test('项目条件按关联产品归组，空结果可恢复；助手建议跟随检索产品', async ({ page: p }) => {
   await p.goto('/projects')
@@ -144,7 +146,7 @@ test('资产清单分页、历史回退和筛选重置，封存修订可对照',
   await expect(combo(p, '选择页码')).toHaveAttribute('data-value', '1')
   await expect(rows.first().locator('b')).toHaveText(name)
   await button(p, '展开全部').click()
-  await expect(rows).toHaveCount(36)
+  await expect(rows).toHaveCount(31)
   await button(p, '分页查看').click()
   await pick(combo(p, '按产品筛选'), 'p-1')
   await expect(combo(p, '选择页码')).toHaveAttribute('data-value', '0')
@@ -166,12 +168,12 @@ test('运营从进度条进入版本证据，资产按修订去重且切版重�
   await expect(caps.locator('details')).toHaveCount(4)
   await button(p, '统一工作台资产复用明细').click()
   const evidence = p.getByRole('region', { name: '资产复用明细' })
-  await expect(evidence.getByRole('button', { name: '全部 36' })).toBeVisible()
+  await expect(evidence.getByRole('button', { name: '全部 31' })).toBeVisible()
   await expect(evidence.locator('.evidence-list>.line')).toHaveCount(6)
   await button(p, '下一页').click()
   await pick(combo(p, '核对版本'), 'r1')
   await expect(combo(p, '选择页码')).toHaveAttribute('data-value', '0')
-  await expect(evidence.getByRole('button', { name: '全部 24' })).toBeVisible()
+  await expect(evidence.getByRole('button', { name: '全部 20' })).toBeVisible()
   await expect(evidence.getByRole('button', { name: '已验证复用 0' })).toBeVisible()
 })
 
@@ -235,9 +237,8 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
     '/work': '.work-page .directory-list',
     '/profile': '.profile-basics',
     '/settings/workspace': '.settings-config .panel',
-    产品标准: '.standard-list summary',
     能力与资产: '.cap-group button',
-    产品资产: '.data-table tbody tr',
+    产品资产: '.library-content tbody tr',
     代码与仓库: 'summary',
     变更影响: '.relation-map',
     项目实例: '.related-row',
@@ -249,7 +250,7 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
     ['/products/new', []],
     [
       '/products/p-1/releases/r2',
-      ['产品标准', '能力与资产', '产品资产', '代码与仓库', '变更影响', '项目实例', '整版清单', '版本记录'],
+      ['能力与资产', '产品资产', '代码与仓库', '变更影响', '项目实例', '整版清单', '版本记录'],
     ],
     ['/assets', []],
     ['/projects', []],
@@ -264,7 +265,7 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
     await page.goto(url)
     await expect(page.locator('main').locator(ready[url]!).first()).toBeVisible()
     await expect(page.locator('aside nav .nav')).toHaveCount(5)
-    if (tabs.length) await expect(page.locator('.product-tabs > button')).toHaveCount(9)
+    if (tabs.length) await expect(page.locator('.product-tabs > button')).toHaveCount(8)
     findings.push(...(await page.evaluate(scan)).map((f) => url + ' ' + f))
     for (const tab of tabs) {
       await page

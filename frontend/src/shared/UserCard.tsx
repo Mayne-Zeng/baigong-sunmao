@@ -28,14 +28,15 @@ export function UserCard({ help }: { help: () => void }) {
   const path = useLocation({ select: (l) => l.href })
   useEffect(() => set(false), [path, suspended])
   const active =
-    path.startsWith('/settings/') || (a.admin && (path === '/accounts' || (!a.writer && path === '/assistant')))
+    path.startsWith('/settings/') ||
+    (a.admin && (path === '/accounts' || (!a.writer && path === '/assistant')))
   return (
     <div className="user-card">
       <Popover.Root open={open && !suspended} onOpenChange={set}>
         <Popover.Trigger
           className="user-trigger"
           aria-label={'个人菜单 · ' + a.displayName}
-          title="个人中心与快捷操作"
+          data-fn-tip="个人中心与快捷操作"
         >
           <Avatar person={a} />
           <span className="user-caption">
@@ -111,7 +112,7 @@ export function UserCard({ help }: { help: () => void }) {
       <Link
         className="user-settings"
         aria-label="系统设置"
-        title="系统设置"
+        data-fn-tip="系统设置"
         data-active={active || undefined}
         {...(a.admin
           ? { to: '/accounts' as const }

@@ -165,7 +165,7 @@ export function NewProduct() {
           value={values.version}
           change={(version) => set((old) => ({ ...old, version }))}
         />
-        <p>资料导入、能力定义和标准确认都在工作稿的对应页签中完成。</p>
+        <p>创建后进入产品详情。在草稿的「能力与资产」里建立功能清单，按类别关联原件。</p>
       </CommandForm>
     </div>
   )
@@ -207,9 +207,14 @@ export function EditProduct({
         open(current)
       }}
     >
-      <Dialog.Trigger ref={trigger} className="link" disabled={busy || stale}>
+      <Dialog.Trigger
+        ref={trigger}
+        className="action-icon"
+        aria-label="编辑基本信息"
+        data-fn-tip="编辑基本信息"
+        disabled={busy || stale}
+      >
         <Pencil size={14} aria-hidden />
-        编辑基本信息
       </Dialog.Trigger>
       {original && (
         <DialogActionScope>
@@ -231,8 +236,7 @@ export function EditProduct({
                     ? () =>
                         ask({
                           title: '更改产品分型？',
-                          detail:
-                            '保留已填写的条款与资产。原分型交付依据和预览将失效，请重新核对六项标准并确认交付件。',
+                          detail: '保留业务资料与资产，原预览将失效。请按新分型重新核对交付内容。',
                           action: '更改并保存',
                         })
                     : undefined

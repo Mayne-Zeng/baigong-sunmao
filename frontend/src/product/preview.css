@@ -1,0 +1,128 @@
+.asset-preview {
+  z-index: 54;
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: clamp(580px, 55vw, 880px);
+  max-width: calc(100vw - 64px);
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-left: 1px solid var(--color-line);
+  box-shadow: -12px 0 36px #102b2620;
+  outline: none;
+}
+.preview-header,
+.preview-files {
+  display: flex;
+  align-items: center;
+  padding: 20px 24px;
+  gap: 14px;
+  border-bottom: 1px solid var(--color-line);
+}
+.preview-header .tile {
+  background: var(--tint);
+  color: var(--jade);
+  flex: none;
+}
+.preview-header h2 {
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.preview-header p {
+  font-size: 13px;
+  margin-top: 5px;
+  color: var(--quiet);
+}
+.preview-header .actions {
+  margin-left: auto;
+  flex: none;
+}
+.preview-edit {
+  font-size: 13px;
+  gap: 5px;
+}
+.preview-files {
+  padding-block: 12px;
+  font-size: 13px;
+}
+.preview-files b {
+  white-space: nowrap;
+}
+.preview-files .select-trigger {
+  min-width: 0;
+  flex: 1;
+}
+.preview-scroll {
+  padding: 24px 28px;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.preview-scroll pre {
+  background: transparent;
+  padding: 0;
+  border: 0;
+  max-height: none;
+  white-space: pre-wrap;
+  font: inherit;
+  line-height: 1.9;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.preview-scroll .entry-editor td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 90px;
+  vertical-align: top;
+  padding: 10px 8px;
+}
+.preview-scroll .entry-editor .entry-scroll > b {
+  display: block;
+  margin-bottom: 8px;
+}
+.preview-scroll details {
+  margin-top: 14px;
+}
+.preview-notice,
+.preview-footer {
+  background: var(--paper);
+  padding: 12px 24px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.preview-footer {
+  border-top: 1px solid var(--color-line);
+}
+
+.preview-scroll .skill-preview {
+  padding: 0;
+  max-height: none;
+  background: none;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.preview-scroll .skill-preview pre {
+  background: var(--paper);
+  padding: 12px;
+  border-radius: 6px;
+  font: 13px/1.7 monospace;
+}
+.preview-scroll .skill-preview h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.candidate-name {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.candidate-name:is(:hover, :focus-visible) {
+  color: var(--jade);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.overlay.preview-overlay {
+  z-index: 53;
+}

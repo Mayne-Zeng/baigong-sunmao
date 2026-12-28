@@ -24,6 +24,7 @@ export type Original = AssetInfo & {
   restore?: string
 }
 export type Clause = {
+  parts?: { cap: string; text: string }[]
   reference?: import('@/shared/wire').Source
   seq?: number
   basis?: string
@@ -48,6 +49,7 @@ export type Material = {
   withdrawn: boolean
 }
 export type Review = {
+  fromCatalogue?: boolean
   batchId?: string
   batchSeq?: number
   conflicts?: {
@@ -84,7 +86,15 @@ export type Review = {
   preview?: number
   sample?: boolean
 }
-export type CheckArea = 'info' | 'standards' | 'assets' | 'code' | 'capabilities' | 'compare' | 'review' | 'tests'
+export type CheckArea =
+  | 'info'
+  | 'standards'
+  | 'assets'
+  | 'code'
+  | 'capabilities'
+  | 'compare'
+  | 'review'
+  | 'tests'
 export type PackageView = {
   checkAreas?: CheckArea[]
   example?: { name: string; title: string; question: string; options: string[]; label: string }

@@ -80,7 +80,6 @@ function canReplay(db: Workspace, a: Person, op: string, scope: string, result: 
     return (
       !!batch &&
       (packageView(db, batch.draft).owner === a.id ||
-        review?.delegate === a.id ||
         (op === 'resolveIssue' &&
           review?.conflicts?.some((x) => x.id === scope && x.recipient === a.id) === true))
     )

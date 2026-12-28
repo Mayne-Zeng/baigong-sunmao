@@ -1,0 +1,87 @@
+"""Build the local, offline PC review from Markdown and dated verification records."""
+from pathlib import Path
+import json, re, sys
+from collections import Counter
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT.parents[1] / "docs/roadmap/mf/page-audit"
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+def rows(path, columns):
+    result = []
+    for number, line in enumerate((ROOT/path).read_text(encoding="utf-8").splitlines(),1):
+        if not line.startswith("|") or line.startswith(("|---", "| 编号", "| 日期")):
+            continue
+        cells = [x.strip() for x in line.strip("|").split("|")]
+        if len(cells)!=columns or not all(cells):
+            raise ValueError(f"{path}:{number} 需要 {columns} 个非空字段")
+        result.append(cells)
+    return result
+
+catalog = rows("catalog.md",9)
+changes = rows("changes.md",7)
+suite = load(ROOT/"evidence.json")
+cases = load(ROOT/"cases.json")
+evidence = suite["tests"]
+def check(cond,message):
+    if not cond: raise ValueError(message)
+check(suite["status"]=="passed" and cases.keys()==evidence.keys(), "未取得整轮回归记录")
+for code, (file,title) in cases.items():
+    entry = evidence[code]
+    check(entry["status"]=="passed" and entry["file"]==file+".spec.ts" and entry["title"]==title, code+" 用例结果不匹配")
+    check((ROOT.parent/"e2e"/entry["file"]).is_file(),code+" 缺测试文件")
+example = load(OUT/"sample.json") if (OUT/"sample.json").is_file() else None
+if example:
+    check(example.get("status")=="passed" and example.get("date"),"样本没有通过记录")
+    features, originals = example["features"], example["records"]
+    check(all(r.get("focused") and r.get("readable") and r.get("editableTarget") for r in originals),"预览检查未完成")
+    check(len(features)==44 and len({f["domain"] for f in features})==10,"样本功能数量不符")
+    check(all(len(f['counts'])==8 and min(f['counts'])>=0 for f in features),"缺分类结果")
+    check(len(originals)==104 and len({r['category'] for r in originals})==8, "样本原件数量不符")
+    check(all(r['page']==i//7+1 for i,r in enumerate(originals)),"页序不符")
+extra = {"Z01":"统一工作台首页分组、回流展开及项目入口","Z02":"44 项功能逐项切换八类，核对可见行数和空态","Z03":"104 份原件逐份开启、核对修订与编辑目标","Z04":"实际演示的原件候选、侧栏、编辑回程及表单","U01":"用户 15173 现场只读走查，实际窗口复核编辑入口和两处间距"}
+keys = set()
+for r in catalog:
+    code=r[0]
+    check(re.fullmatch(r"[PA]\d\d-\d\d",code) and code not in keys,"编号重复或无效 "+code)
+    check(r[1]=={"P":"产品管理","A":"资产中心"}[code[0]],code+" 模块前缀不一致")
+    check(r[-1] in {"已核对","已修复","拦截验证","条件模拟","待复核","已记录问题"},"状态未知 "+code)
+    keys.add(code)
+touched=set()
+for line in changes:
+    ids=set(line[2].split())
+    check(ids<=keys,"变更引用未知编号 "+str(ids-keys))
+    touched.update(ids)
+for record in catalog+changes:
+    codes=set(record[7 if len(record)==9 else 6].split())
+    if len(record)==9 and record[-1] in {"待复核","已记录问题"}:continue
+    check(codes<=set(evidence)|set(extra),"无对应证据 "+str(codes-set(evidence)-set(extra)))
+    if len(record)==9 and record[-1]=="已修复":
+        check(record[0] in touched,"已修复项缺少变更记录 "+record[0])
+shots = [s for s in ['form','library','reader','editor','center'] if (OUT/(s+'.png')).is_file()]
+absent = set()
+for key, title in extra.items():
+    if key == "U01" and (OUT/'onsite.md').is_file():
+        extra[key] = "现场记录 · 2026-12-28 · "+title
+    elif key.startswith("Z") and example:
+        extra[key] = "样本走查 · "+example["date"]+" · "+title
+    else:
+        absent.add(key)
+        extra[key] = "历史记录，现场证据未随附 · "+title
+for line in catalog:
+    missing = set(line[7].split()) & absent
+    if missing:
+        line[6] += "（"+", ".join(sorted(missing))+" 现场证据未随附）"
+        line[8] = "待复核"
+payload = dict(date=suite["date"],rows=catalog,log=changes,sample=example,tests=evidence,extra=extra,shots=shots)
+script=json.dumps(payload,ensure_ascii=False,separators=(',',':')).replace('<',r'\u003c')
+template=(ROOT/'template.html').read_text(encoding='utf-8')
+check(template.count('@@AUDIT@@')==1, "模板缺少唯一数据入口")
+html=template.replace('@@AUDIT@@',script)
+target=OUT/'index.html'
+if '--check' in sys.argv:
+    check(target.read_text(encoding='utf-8')==html, 'HTML 已过时，请重建')
+else:
+    OUT.mkdir(parents=True,exist_ok=True)
+    target.write_text(html,encoding='utf-8')
+print(target,len(catalog),dict(Counter(r[1] for r in catalog)),dict(Counter(r[-1] for r in catalog)),len(changes),'changes',len(cases),'tests')

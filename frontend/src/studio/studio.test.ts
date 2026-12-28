@@ -91,7 +91,9 @@ it('负责人逐用途记录真实结果，失败不能发布，重新通过后�
   ])
   expect(
     view().edition.capabilities.every(
-      (c) => c.checks.length === 8 && c.checks.every((x) => x.kind !== 'pending'),
+      (c) =>
+        ['knowledge', 'model', 'spec'].every((k) => c.checks.some((x) => x.category === k)) &&
+        c.checks.every((x) => x.kind === 'required' && x.evidenceRefs.length),
     ),
   ).toBe(true)
   expect(view().review.approval).toContain('product')
@@ -116,7 +118,7 @@ it('发布时重查产品、标准、能力和用途引用，缺项不落正式�
     summary[key] = saved
   }
   view.review.clauses[0]!.text = '  '
-  assertBlocked('标准')
+  assertBlocked('项目资料')
   view.review.clauses[0]!.text = '场景说明'
   const cap = view.edition.capabilities[0]!
   cap.definitionRef = 'lost'

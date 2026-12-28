@@ -674,7 +674,7 @@ export default function Operations() {
   if (!data || error) return <State error={error} retry={() => void refetch()} />
   return (
     <div className="stack operations">
-      <PageHeader title="运营分析" subtitle="查看产品标准、资产复用和各版本的回流成果。">
+      <PageHeader title="运营分析" subtitle="查看产品能力、资产复用和各版本的回流成果。">
         {receiptId ? (
           <Link className="link" to="/operations">
             返回运营概览

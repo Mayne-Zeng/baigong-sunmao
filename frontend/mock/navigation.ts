@@ -1,3 +1,4 @@
+import { essential } from '../src/product/daily.ts'
 import { dependencyChanged } from './edition.ts'
 import { findings } from './operations.ts'
 import { taskView } from './projects.ts'
@@ -48,7 +49,9 @@ export function navigation(db: Workspace, actor: Person): Navigation {
             capabilities: e.capabilities.map((c) => c.capabilityId),
             ready: e.capabilities.filter(
               (c) =>
-                c.checks.length === 8 &&
+                essential.every((k) =>
+                  c.checks.some((x) => x.category === k && x.kind === 'required' && x.evidenceRefs.length),
+                ) &&
                 c.checks.every((k) => k.kind === 'na' || (k.kind === 'required' && k.evidenceRefs.length)),
             ).length,
             pins: e.pins.map((pin) => ({ id: pin.assetId, revision: pin.revision })),
@@ -86,6 +89,23 @@ export function navigation(db: Workspace, actor: Person): Navigation {
         receipts: entries.length,
         last: entries[0]?.event,
         pending: pending.filter((r) => r.projectId === p.id).length,
+        feedback: pending
+          .filter((x) => x.projectId === p.id)
+          .map((item) => {
+            const candidate = db.ops.candidates.find((c) => c.sources.includes(item.id))
+            return {
+              id: item.id,
+              asset: item.asset,
+              receipt: item.receipt,
+              action:
+                candidate?.state ??
+                (item.match === 'existing'
+                  ? '核对已有内容'
+                  : item.match === 'review'
+                    ? '核实业务差异'
+                    : '查看改进建议'),
+            }
+          }),
         pendingIds: pending.filter((r) => r.projectId === p.id).map((r) => r.id),
         bindings:
           p.mode === '整版'

@@ -1,3 +1,4 @@
+import { ActionTips } from '@/components/ui/ActionTips'
 import { UserCard } from './UserCard'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router'
@@ -82,6 +83,7 @@ function ScrolledVersion({ version }: { version: string }) {
       type="button"
       className="crumb-version"
       aria-label={'回到页首 · ' + version}
+      data-fn-tip="回到页首切换版本"
       onClick={() => {
         document
           .querySelector<HTMLButtonElement>('.product-head .select-trigger.pill')
@@ -121,6 +123,7 @@ function Branch({
           <button
             aria-expanded={open}
             aria-label={(open ? '收起' : '展开') + product.name}
+            data-fn-tip={open ? '收起产品目录' : '展开产品目录'}
             onClick={() => toggle(!open)}
           >
             {open ? <ChevronDown /> : <ChevronRight />}
@@ -136,7 +139,7 @@ function Branch({
       {open && projects.length > 0 && (
         <div className="leafs">
           {projects.map((p) => (
-            <Link key={p.id} to="/projects/$projectId" params={{ projectId: p.id }} title={p.name}>
+            <Link key={p.id} to="/projects/$projectId" params={{ projectId: p.id }} data-fn-tip={p.name}>
               <Folder size={14} />
               <span>{p.name}</span>
               <small>{p.bindings.find((b) => b.productId === product.id)?.version}</small>
@@ -252,11 +255,15 @@ function Overlay({
           ) : (
             <div className="help-list">
               <h3>查看产品</h3>
-              <p>从左侧工作区进入产品，选择版本套餐。点击资产构成的分类，可以查看这一版固定的原件。</p>
+              <p>
+                从左侧工作区进入产品，选择版本套餐。「产品资产」查看最新原件，「整版清单」查看本版的固定修订。右上角的版本链接可复制或打开指定版本。
+              </p>
               <h3>创建和维护版本</h3>
               <p>
                 在「产品管理」新建产品，创建后在详情的各页签逐步完善。后续版本从产品首页新建。已发布版本只读，项目仍按原绑定取用。
               </p>
+              <h3>智能助手</h3>
+              <p>右上角的智能助手在产品中查本版依据，项目中打开交付智能体，其他页面进入完整会话。</p>
               <h3>键盘操作</h3>
               <p>⌘ / Ctrl + K 搜索工作台，Alt + J 打开智能助手。切版时用方向键选择，回车确认，Esc 取消。</p>
               <Link to="/assistant" className="link">
@@ -313,20 +320,46 @@ export function Workspace({
   const home = a.writer ? ('/' as const) : a.admin ? ('/accounts' as const) : ('/work' as const)
   const count = nav.tasks.length
   const standalone = nav.projects.filter((x) => x.bindings.length === 0)
+  const inVersion = !bad && !!(visibleVersion || draft)
+  // A pending or missing navigation record cannot change a scoped route into a general chat.
+  const assistantBlocked =
+    suspended ||
+    bad ||
+    !!(
+      (current && !visibleVersion) ||
+      (draftId && !draft) ||
+      (productId && !product) ||
+      (projectId && !project)
+    )
+  const assistantTip = assistantBlocked
+    ? '暂时无法核对当前页面的助手范围'
+    : inVersion
+      ? '查找当前版本的依据'
+      : project
+        ? '打开本项目的交付智能体'
+        : section === 'assistant'
+          ? '定位到提问框'
+          : '打开完整会话'
   function open(next: Tool) {
     if (suspended || (!a.writer && ['search', 'question'].includes(next))) return
-    if (next === 'question' && (!current || bad)) {
-      if (projectId) {
+    if (next === 'question' && assistantBlocked) return
+    if (next === 'question' && !inVersion) {
+      if (section === 'assistant') {
+        document.querySelector<HTMLTextAreaElement>('.assistant-page textarea[name="question"]')?.focus()
+      } else if (project) {
         document.getElementById('project-assistant')?.click()
         requestAnimationFrame(() =>
           document.querySelector<HTMLInputElement>('input[name="question"]')?.focus(),
         )
-      } else void navigate({ to: '/assistant' })
+      } else void navigate({ to: '/assistant', state: (prev) => ({ ...prev, assistantProduct: productId }) })
       return
     }
     set(next === tool ? undefined : next)
   }
   useEffect(() => set(undefined), [location.href, suspended])
+  useEffect(() => {
+    if (assistantBlocked) set((active) => (active === 'question' ? undefined : active))
+  }, [assistantBlocked])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -349,14 +382,19 @@ export function Workspace({
     return () => window.removeEventListener('keydown', key)
   })
   return (
-    <Tools.Provider value={{ open, asking: !suspended && tool === 'question' }}>
+    <Tools.Provider value={{ open, asking: !assistantBlocked && tool === 'question' }}>
+      {!suspended && <ActionTips />}
       <div className={'shell ' + (collapsed ? 'folded ' : '') + (tool === 'question' ? 'asking' : '')}>
         <aside aria-label="工作台导航">
           <Link to={home} aria-label="百工·榫卯首页" className="brand">
             <img width="137" height="30" src="/sunmao-lockup.svg" alt="百工·榫卯" />
           </Link>
           {a.writer && (
-            <button className="open-search" onClick={() => open('search')}>
+            <button
+              className="open-search"
+              data-fn-tip="搜索工作台 · Ctrl / ⌘ + K"
+              onClick={() => open('search')}
+            >
               <Search size={16} />
               搜索工作台<kbd>⌘ K</kbd>
             </button>
@@ -389,13 +427,13 @@ export function Workspace({
               工作区
               <button
                 className="tool"
-                title="搜索工作区"
+                data-fn-tip="搜索工作区"
                 aria-label="搜索工作区"
                 onClick={() => open('search')}
               >
                 <Search />
               </button>
-              <Link className="tool" title="新建产品" to="/products/new" aria-label="新建产品">
+              <Link className="tool" data-fn-tip="新建产品" to="/products/new" aria-label="新建产品">
                 <Plus />
               </Link>
             </div>
@@ -422,21 +460,13 @@ export function Workspace({
               </details>
             )}
           </div>
-          <div className="bottom">
-            {a.writer && (
-              <Link className="nav" to="/assistant">
-                <Sparkles />
-                智能助手
-              </Link>
-            )}
-          </div>
           <UserCard help={() => open('help')} />
         </aside>
         <div className="desk">
           <header>
             <button
               className="tool collapse"
-              title="切换侧栏"
+              data-fn-tip="切换侧栏"
               aria-label="切换侧栏"
               onClick={() => fold(!collapsed)}
             >
@@ -465,29 +495,52 @@ export function Workspace({
                 {visibleVersion && <ScrolledVersion key={visibleVersion.id} version={visibleVersion.label} />}
               </>
             )}
-            <div className="actions ml-auto">
+            <div className="actions ml-auto" data-fn>
               {a.writer && (
-                <button className="ask-trigger" onClick={() => open('question')}>
-                  <Sparkles size={16} />问 AI<kbd>⌥ J</kbd>
+                <button
+                  className="ask-trigger"
+                  aria-label="智能助手"
+                  disabled={assistantBlocked}
+                  aria-keyshortcuts="Alt+J"
+                  data-fn-tip={assistantTip + ' · Alt + J'}
+                  onClick={() => open('question')}
+                >
+                  <Sparkles size={16} />
+                  智能助手<kbd aria-hidden>⌥ J</kbd>
                 </button>
               )}
               <span className="source">本机模拟</span>
               {a.writer && (
                 <button
                   className="tool"
-                  title="搜索工作台"
+                  data-fn-tip="搜索工作台"
                   aria-label="打开搜索"
                   onClick={() => open('search')}
                 >
                   <Search />
                 </button>
               )}
-              {a.writer && !suspended && <ReleaseDialog current={bad ? undefined : current} />}
-              <button className="tool" aria-label="待我处理" title="待我处理" onClick={() => open('inbox')}>
+              {a.writer && !suspended && (
+                <ReleaseDialog
+                  current={visibleVersion ? current : undefined}
+                  draft={bad ? undefined : draft?.id}
+                />
+              )}
+              <button
+                className="tool"
+                aria-label="待我处理"
+                data-fn-tip="待我处理"
+                onClick={() => open('inbox')}
+              >
                 <Bell />
                 {count > 0 && <i />}
               </button>
-              <button className="tool" title="使用指引" aria-label="使用指引" onClick={() => open('help')}>
+              <button
+                className="tool"
+                data-fn-tip="使用指引"
+                aria-label="使用指引"
+                onClick={() => open('help')}
+              >
                 <CircleHelp />
               </button>
             </div>

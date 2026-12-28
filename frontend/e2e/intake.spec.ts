@@ -1,3 +1,4 @@
+import { openMaterials } from './journeys'
 import { pick } from './select'
 import { test, expect } from '@playwright/test'
 import { zipSync, strToU8 } from 'fflate'
@@ -14,7 +15,7 @@ test('非群组资料按出处准备、暂缓、裁定、补传和撤回', async
   await click('新建版本套餐')
   await click('建立工作稿')
   await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
-  await click('产品标准')
+  await openMaterials(p)
   const upload = p.getByLabel('选择资料', { exact: true })
   const doc = zipSync({
     'word/document.xml': strToU8(
@@ -35,19 +36,43 @@ test('非群组资料按出处准备、暂缓、裁定、补传和撤回', async
   await click('暂缓')
   await expect(p.getByText('已暂缓')).toBeVisible()
   await p.reload()
-  await click('产品标准')
+  await openMaterials(p)
   await expect(p.getByText('已暂缓')).toBeVisible()
   await pick(p.getByLabel('保留时长 采用口径'), '20天')
   await click('确认采用')
   await expect(p.getByText(/^采用口径.*20天/)).toBeVisible()
   await p.locator('summary').filter({ hasText: '报修工单.docx' }).click()
   await expect(p.locator('.review-source pre').filter({ hasText: /段落 1.*保留时长/ })).toBeVisible()
+  await expect(upload).toBeEnabled()
   await upload.setInputFiles(file('验收.txt', '单据关闭后 20 天内可查询'))
   await click('确认补传 · 1 份')
   await expect(p.getByText(/来源明细.*3 份/)).toBeVisible()
   await expect(p.getByText(/^采用口径.*20天/)).toBeVisible()
+  await expect(upload).toBeEnabled()
   await upload.setInputFiles(file('重复.txt', '单据关闭后 20 天内可查询'))
+  // Before a file token is returned the batch command itself is not yet busy.
+  let finishUpload!: () => void
+  const gate = new Promise<void>((resolve) => {
+    finishUpload = resolve
+  })
+  await p.route(
+    '**/api/v1/files',
+    async (route) => {
+      await gate
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  const started = p.waitForRequest('**/api/v1/files')
   await click('确认补传 · 1 份')
+  await started
+  const withdraw = p.getByRole('button', { name: '撤回整批资料' })
+  try {
+    await expect(withdraw).toBeDisabled()
+  } finally {
+    finishUpload()
+  }
+  await expect(withdraw).toBeEnabled()
   await expect(p.getByText(/来源明细.*3 份/)).toBeVisible()
   await click('撤回整批资料')
   await p.getByRole('alertdialog').getByRole('button', { name: '确认撤回' }).click()
@@ -71,7 +96,8 @@ function pdf() {
   })
   const start = text.length
   text +=
-    'xref\n0 6\n0000000000 65535 f \n' + offsets.map((x) => String(x).padStart(10, '0') + ' 00000 n \n').join('')
+    'xref\n0 6\n0000000000 65535 f \n' +
+    offsets.map((x) => String(x).padStart(10, '0') + ' 00000 n \n').join('')
   return text + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF'
 }
 test('表格单元格、公式提示和 PDF 文字页可查原文，撤回后可重新起批', async ({ page: p }) => {
@@ -81,7 +107,7 @@ test('表格单元格、公式提示和 PDF 文字页可查原文，撤回后可
   await click('新建版本套餐')
   await click('建立工作稿')
   await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
-  await click('产品标准')
+  await openMaterials(p)
   const upload = p.getByLabel('选择资料', { exact: true })
   const sheet = zipSync({
     'xl/workbook.xml': strToU8(
@@ -98,7 +124,9 @@ test('表格单元格、公式提示和 PDF 文字页可查原文，撤回后可
   await click('确认导入 · 2 份')
   await expect(p.getByText(/来源明细.*2 份/)).toBeVisible()
   for (const name of ['费用.xlsx', '条款.pdf']) await p.locator('summary').filter({ hasText: name }).click()
-  await expect(p.locator('.review-source pre').filter({ hasText: /费用.*A2、B2.*公式，需人工核对/ })).toBeVisible()
+  await expect(
+    p.locator('.review-source pre').filter({ hasText: /费用.*A2、B2.*公式，需人工核对/ }),
+  ).toBeVisible()
   await expect(p.locator('.review-source pre').filter({ hasText: /第 1 页.*Refund once/ })).toBeVisible()
   await click('撤回整批资料')
   await p.getByRole('alertdialog').getByRole('button', { name: '确认撤回' }).click()
@@ -108,7 +136,7 @@ test('表格单元格、公式提示和 PDF 文字页可查原文，撤回后可
   await expect(p.getByText(/来源明细.*1 份/)).toBeVisible()
   await expect(p.getByText(/费用.xlsx/)).toHaveCount(0)
 })
-test('仅明确指定的协助人可复核标准，不能编辑、预览或发布，取消后失权', async ({ page: p }) => {
+test('负责人自主确认，取消整批协助入口，其他人不能复核、预览、发布或读取本稿', async ({ page: p }) => {
   const { switchUser } = await import('./journeys')
   await login(p)
   await p.goto('/products/p-2')
@@ -116,38 +144,27 @@ test('仅明确指定的协助人可复核标准，不能编辑、预览或发�
   await click('新建版本套餐')
   await click('建立工作稿')
   await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
-  await click('产品标准')
+  await openMaterials(p)
   const docs = ['场景', '知识', '模型', '工程', '质量', '交付']
-  await p.getByLabel('选择资料', { exact: true }).setInputFiles(docs.map((name) => file(name + '.txt', name + '明细')))
-  for (const [i, name] of docs.entries()) await pick(p.getByLabel(name + '.txt 对应标准'), String(i))
+  await p
+    .getByLabel('选择资料', { exact: true })
+    .setInputFiles(docs.map((name) => file(name + '.txt', name + '明细')))
+  for (const [i, name] of docs.entries()) await pick(p.getByLabel(name + '.txt 资料主题'), String(i))
   await click('确认导入 · 6 份')
-  await p.getByText('邀请协助复核（可选）').click()
-  await pick(p.getByLabel('协助人', { exact: true }), 'project')
-  await click('指定协助人')
-  await expect(p.getByText(/已指定.*项目负责人/)).toBeVisible()
+  await expect(p.getByText(/来源明细.*6 份/)).toBeVisible()
+  await expect(p.getByText('邀请协助复核（可选）')).toHaveCount(0)
   const draft = p.url().split('/').at(-1)
   const standard = '/api/v1/standard-drafts/standard-0-' + draft
-  await switchUser(p, 'project')
   expect((await p.request.get(standard)).status()).toBe(200)
-  await click('产品标准')
-  await p.locator('.draft-standard summary').first().click()
-  await expect(p.getByRole('button', { name: '保存条款' })).toHaveCount(0)
-  await p.getByLabel('标准确认依据').fill('与本批原文一致')
-  await p.getByLabel('分型交付依据').fill('整套交付清单')
-  for (const label of ['整体软件包', '主干和架构说明', '环境配置', '扩展点'])
-    await p.getByRole('checkbox', { name: label, exact: true }).check()
-  await click('确认六项标准')
-  await expect(p.getByText('6 / 6 已确认')).toBeVisible()
+  await expect(p.getByRole('button', { name: '确认六项标准' })).toHaveCount(0)
   await click('整版清单')
-  await expect(p.getByText(/由产品负责人预览并发布/)).toBeVisible()
+  await expect(p.getByRole('button', { name: '预览整版' })).toBeVisible()
+  await switchUser(p, 'project')
+  await expect(p.getByRole('button', { name: '保存条款' })).toHaveCount(0)
+  await expect(p.getByRole('button', { name: '确认六项标准' })).toHaveCount(0)
   await expect(p.getByRole('button', { name: '预览整版' })).toHaveCount(0)
   await expect(p.getByRole('button', { name: '确认发布' })).toHaveCount(0)
-  await switchUser(p, 'product')
-  await click('产品标准')
-  await p.getByText('邀请协助复核（可选）').click()
-  await click('取消协助复核')
-  await expect(p.getByText(/已指定.*项目负责人/)).toHaveCount(0)
-  await switchUser(p, 'project')
+  expect((await p.request.get('/api/sample/packages/' + draft)).status()).toBe(403)
   expect((await p.request.get(standard)).status()).toBe(403)
   await expect(p.getByText('场景明细')).toHaveCount(0)
 })
@@ -159,7 +176,7 @@ test('转交一项争议不扩大到整批或其他争议，撤回后原命令�
   await click('新建版本套餐')
   await click('建立工作稿')
   await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
-  await click('产品标准')
+  await openMaterials(p)
   await p
     .getByLabel('选择资料', { exact: true })
     .setInputFiles([file('受理.txt', '上限：10\n对象：甲方'), file('验收.txt', '上限：20\n对象：乙方')])
@@ -172,13 +189,13 @@ test('转交一项争议不扩大到整批或其他争议，撤回后原命令�
   const original = await sent
   const key = original.headers()['idempotency-key']
   const scope = original.url().split('/').at(-2)
-  await expect(first.getByText(/核实人.*项目负责人/)).toBeVisible()
+  await expect(first.getByText(/^核实人\s+项目负责人$/)).toBeVisible()
   await switchUser(p, 'project')
   await expect(p.getByLabel('上限 采用口径')).toBeVisible()
   await expect(p.getByLabel('对象 采用口径')).toHaveCount(0)
   await expect(p.getByText(/甲方|乙方/)).toHaveCount(0)
   await switchUser(p, 'product')
-  await click('产品标准')
+  await openMaterials(p)
   await click('撤回整批资料')
   await p.getByRole('alertdialog').getByRole('button', { name: '确认撤回' }).click()
   await expect(p.getByText(/来源明细.*0 份/)).toBeVisible()

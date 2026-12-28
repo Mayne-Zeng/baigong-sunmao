@@ -23,6 +23,7 @@ type Props = {
   field?: boolean
   className?: string
   disabled?: boolean
+  tip?: string
   required?: boolean
   onValueChange?: (value: string) => void
 }
@@ -69,6 +70,7 @@ function Control({
   disabled,
   required,
   className,
+  tip,
   'aria-label': label,
 }: Props & { id?: string }) {
   const items = choices(children)
@@ -131,7 +133,8 @@ function Control({
         aria-label={label}
         aria-required={required}
         {...check}
-        title={selected?.label || label}
+        data-fn-tip={tip}
+        title={tip ? undefined : selected?.label || label}
         onKeyDown={(e) => {
           if (!open && !e.altKey) firstMove.current = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
         }}

@@ -1,3 +1,4 @@
+import { essential } from '@/product/daily'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight } from 'lucide-react'
@@ -69,14 +70,22 @@ function CapabilityEvidence({ edition, dir }: { edition: Edition; dir: Directory
   const list = edition.capabilities
     .map((c) => {
       const definition = dir.definitions.find((d) => d.id === c.definitionRef)
-      const pending = categories.filter(
-        (category) =>
-          !c.checks.some(
-            (check) =>
-              check.category === category &&
-              (check.kind === 'na' || (check.kind === 'required' && check.evidenceRefs.length)),
-          ),
-      )
+      const pending = categories
+        .filter(
+          (category) =>
+            essential.includes(category) ||
+            edition.pins.some((pin) =>
+              pin.uses.some((u) => u.capabilityId === c.capabilityId && u.purpose === category),
+            ),
+        )
+        .filter(
+          (category) =>
+            !c.checks.some(
+              (check) =>
+                check.category === category &&
+                (check.kind === 'na' || (check.kind === 'required' && check.evidenceRefs.length)),
+            ),
+        )
       return { id: c.capabilityId, name: definition?.name ?? c.capabilityId, pending, checks: c.checks }
     })
     .sort((a, b) => b.pending.length - a.pending.length)
@@ -88,7 +97,9 @@ function CapabilityEvidence({ edition, dir }: { edition: Edition; dir: Directory
           <summary>
             {item.name}　
             <small>
-              {item.pending.length ? '待核　' + item.pending.map((k) => kinds[k]).join('、') : '八类已核对'}
+              {item.pending.length
+                ? '待核　' + item.pending.map((k) => kinds[k]).join('、')
+                : '所需资产已核对'}
             </small>
           </summary>
           <div className="evidence-grid">

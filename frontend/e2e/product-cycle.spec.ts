@@ -88,7 +88,6 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
       await pick(form.getByLabel('核验结论'), 'pass')
       await form.getByLabel('预期行为').fill('四人')
       await form.getByLabel('实际结果').fill('仍为四人')
-      await form.getByLabel('按需项不适用依据').fill('无需调用外部工具')
       await fill(name + '用例编号', 'cycle-' + i)
       await form.getByRole('button', { name: '登记本能力复测' }).click()
       await expect(

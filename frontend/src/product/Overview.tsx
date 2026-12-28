@@ -1,6 +1,5 @@
 import { CapabilityCatalog } from '@/work/Forms'
 import {
-  ConfirmStandards,
   ClauseEditor,
   Materials,
   BundleCapabilities,
@@ -8,20 +7,8 @@ import {
   ReleaseCheck,
   CapabilityChecks,
 } from './Draft'
-import { Select } from '@/components/ui/select'
-import { useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
-import {
-  ArrowRight,
-  BookOpen,
-  Box,
-  ChevronDown,
-  ChevronRight,
-  CodeXml,
-  Download,
-  Folder,
-  Layers,
-} from 'lucide-react'
+import { ArrowRight, Box, ChevronDown, ChevronRight, CodeXml, Download, Folder, Layers } from 'lucide-react'
 import { CodeView } from './Code'
 import { useRead } from '@/shared/api'
 import { Panel, State } from '@/shared/ui'
@@ -32,96 +19,48 @@ import { AssetTable, Capabilities, Impact } from './Explore'
 import { type Props, type Tab } from './views'
 export { tabs, type Tab } from './views'
 
-function Standards({ view, compact = false }: { view: Props; compact?: boolean }) {
-  const { edition: e, dir, cap } = view
+function MaterialsPanel({ view }: { view: Props }) {
   const { releaseId } = useParams({ strict: false })
-  const [filter, select] = useState(cap)
-  const query = useRead<PackageView>('packages/' + e.id)
-  if (query.error || !query.data)
-    return <State error={query.error} retry={query.error ? () => void query.refetch() : undefined} />
-  const snapshot = query.data
+  const q = useRead<PackageView>('packages/' + view.edition.id)
+  if (!q.data || q.error) return <State error={q.error} retry={() => void q.refetch()} />
+  const record = q.data
   if (
-    snapshot.published !== releaseId ||
-    snapshot.edition.manifestRef !== e.manifestRef ||
-    snapshot.edition.productId !== e.productId
+    record.published !== releaseId ||
+    record.edition.manifestRef !== view.edition.manifestRef ||
+    record.edition.productId !== view.product.id
   )
-    return <State>无法核实标准所属版本。</State>
-  const archive = snapshot.review
-  const selected = e.capabilities.some((c) => c.capabilityId === filter) ? filter : ''
+    return <State>无法核实资料所属版本。</State>
+  const r = record.review
   return (
     <>
-      {!compact && (
-        <div className="line">
-          <h2>六项公共标准</h2>
-          <label className="actions">
-            查看关联能力
-            <Select aria-label="查看关联能力" value={selected} onValueChange={(next) => select(next)}>
-              <option value="">整版套餐</option>
-              {snapshot.definitions
-                .filter((d) => e.capabilities.some((c) => c.definitionRef === d.id))
-                .map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-            </Select>
-          </label>
+      {view.draft && !r.fromCatalogue && <Materials view={view.draft} go={view.go} />}
+      {view.draft && !r.fromCatalogue && r.clauses.some((c) => !c.parts) && (
+        <div className="panel standard-list">
+          {r.clauses.map((c, i) =>
+            c.parts ? null : (
+              <details key={c.name} className="draft-standard">
+                <summary>
+                  <b>{c.name}</b>
+                  <span>{c.text || '未填写'}</span>
+                  <ChevronDown size={15} />
+                </summary>
+                <div className="standard-body">
+                  <p>{c.text}</p>
+                  <small>
+                    依据　{c.source} · {c.revision}
+                  </small>
+                  <ClauseEditor view={record} dir={view.dir} index={i} />
+                </div>
+              </details>
+            ),
+          )}
         </div>
       )}
-      {!compact && view.draft && <Materials view={view.draft} go={view.go} />}
-      {archive.approval && !compact && (
-        <p>
-          发布确认　{archive.approval}　标准确认　{archive.standardBasis}
-        </p>
-      )}
-      <div className={compact ? 'standard-list compact' : 'panel standard-list'}>
-        {!e.standards.length && <p>尚未编制标准，可从资料导入或手动填写。</p>}
-        {e.standards.map((s, i) => {
-          const name = dir.titles.find((t) => t.id === s.standardId)?.name
-          const clause = archive.clauses.find((c) => c.revision === s.revision && c.name === name)
-          if (selected && !s.capabilityIds.includes(selected)) return null
-          return (
-            <details key={s.standardId} className={view.draft && !compact ? 'draft-standard' : undefined}>
-              <summary>
-                <small>{String(i + 1).padStart(2, '0')}</small>
-                <b>{name ?? '待核'}</b>
-                <span>{clause?.text ?? '待核对标准原文'}</span>
-                <em className="chip green">
-                  {view.draft ? (clause?.approved ? '已确认' : '待确认') : '随版引用'}
-                </em>
-                <ChevronDown size={16} />
-              </summary>
-              <div className="standard-body">
-                <p>{clause?.text}</p>
-                <p>
-                  修订　{s.revision}　依据　{clause?.source ?? '待核'}
-                </p>
-                <div className="actions">
-                  {s.capabilityIds.map((id) => (
-                    <button
-                      className="link"
-                      key={id}
-                      onClick={() => {
-                        view.selectCap(id)
-                        view.go('能力与资产')
-                      }}
-                    >
-                      {dir.definitions.find((d) => d.id === id)?.name}
-                      <ChevronRight size={14} />
-                    </button>
-                  ))}
-                </div>
-                {view.draft && !compact && <ClauseEditor view={view.draft} dir={dir} index={i} />}
-              </div>
-            </details>
-          )
-        })}
-      </div>
-      {view.draft && !compact && <ConfirmStandards key={view.draft.mode} view={view.draft} />}
-      {!compact && archive.history.length > 0 && (
+      {r.approval && <p>发布确认　{r.approval}</p>}
+      {!!r.history.length && (
         <details className="panel history-panel">
           <summary>用途复测记录</summary>
-          {archive.history.map((h, i) => (
+          {r.history.map((h, i) => (
             <div className="line" key={i}>
               <b>
                 {h.proof} · {h.result === 'pass' ? '通过' : '未通过'}
@@ -148,26 +87,33 @@ export function Overview(view: Props) {
   const projects = data?.projects.filter((x) =>
     x.bindings.some((b) => b.productId === p.id && b.releaseId === releaseId),
   )
-  if (tab === '产品首页') return <Board view={view} standards={<Standards view={view} compact />} />
+  if (tab === '产品首页') return <Board view={view} />
   if (tab === '能力与资产')
     return (
       <div className="stack">
-        {draft && canEdit && <CapabilityCatalog p={p} dir={dir} edition={e} />}
-        {e.capabilities.length || !draft ? (
-          <Capabilities view={view} />
-        ) : (
-          <State>本版尚未纳入能力。可从产品目录纳入，或在上方起草新能力。</State>
+        <Capabilities view={view} />
+        {draft && canEdit && (
+          <>
+            <CapabilityCatalog
+              p={p}
+              sources={draft.review.sources.flatMap((s) => (s.sourceId ? [s.sourceId] : []))}
+              edition={e}
+            />
+            {!!e.capabilities.length && (
+              <details className="panel bulk-settings">
+                <summary>批量调整引用与运行依赖</summary>
+                <BundleCapabilities view={draft} dir={dir} />
+              </details>
+            )}
+          </>
         )}
-        {draft && canEdit && e.capabilities.length > 0 && <BundleCapabilities view={draft} dir={dir} />}
+        <details className="panel source-panel">
+          <summary>项目资料与核验记录</summary>
+          <MaterialsPanel view={view} />
+        </details>
       </div>
     )
   if (tab === '产品资产') return <AssetTable view={view} />
-  if (tab === '产品标准')
-    return (
-      <div className="stack">
-        <Standards view={view} />
-      </div>
-    )
   if (tab === '变更影响') return <Impact view={view} />
   if (tab === '代码与仓库')
     return (
@@ -240,7 +186,7 @@ export function Overview(view: Props) {
   const rows: { tab: Tab; name: string; description: string; icon: typeof Box }[] = [
     {
       tab: '能力与资产',
-      name: '能力与标准',
+      name: '本版功能清单',
       description: e.capabilities.length + ' 项能力，逐项查看资产和验收依据',
       icon: Box,
     },
@@ -268,7 +214,7 @@ export function Overview(view: Props) {
   return (
     <div className="stack">
       <div className="line">
-        <h2>标准产品套餐 {e.version}</h2>
+        <h2>产品套餐 {e.version}</h2>
         {!draft && (
           <a
             download={'manifest-' + e.version + '.json'}
@@ -323,10 +269,6 @@ export function Overview(view: Props) {
           <CapabilityChecks view={draft} dir={dir} />
         </>
       )}
-      <button className="standards-jump" onClick={() => go('产品标准')}>
-        <BookOpen size={17} />
-        六项公共标准 <ChevronRight size={15} />
-      </button>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import {EntryView} from './EntryEditor'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
@@ -135,7 +136,7 @@ export function Reader({ item }: { item: AssetInfo }) {
               type="button"
               className="tool"
               aria-pressed={tab === name}
-              data-tip={hint}
+              data-fn-tip={hint}
               aria-label={name}
               onClick={() => choose(name)}
             >
@@ -147,7 +148,7 @@ export function Reader({ item }: { item: AssetInfo }) {
               type="button"
               className="tool"
               aria-label="按住看原文"
-              data-tip="按住看原文 · 空格"
+              data-fn-tip="按住看原文 · 空格"
               aria-pressed={peek}
               onPointerDown={(e) => {
                 if (e.button === 0) {
@@ -177,7 +178,7 @@ export function Reader({ item }: { item: AssetInfo }) {
           )}
           <Link
             className="tool"
-            data-tip="原件详情"
+            data-fn-tip="原件详情"
             aria-label="原件详情"
             to="/assets/$assetId/$revision"
             params={{ assetId: item.id, revision: item.revision }}
@@ -187,7 +188,7 @@ export function Reader({ item }: { item: AssetInfo }) {
         </div>
       </div>
       <div className="asset-face" hidden={active !== '原文'}>
-        <div className="original-text">{rev.body}</div>
+        <EntryView kind={item.category} value={rev.body}><div className="original-text">{rev.body}</div></EntryView>
         {item.category === 'knowledge' && links.length > 0 && (
           <>
             <h3>产品与原件关系</h3>

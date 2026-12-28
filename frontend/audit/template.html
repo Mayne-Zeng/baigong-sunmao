@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>百工·榫卯　页面与功能核查</title>
+<style>
+:root{--ink:#132f2c;--muted:#5b716b;--line:#dfe8e4;--teal:#006855;--soft:#e1f1eb;--paper:#f6f9f8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;min-width:1000px}
+button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{background:none;border:0;border-radius:6px}
+button:hover{background:#edf5f2}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #71b6a9;outline-offset:2px}
+header{background:#103f37;color:white}
+.wrap{max-width:1780px;margin:auto;padding:0 32px}
+.top,.tools,.heading,.tabs,.statbar,.row{display:flex;align-items:center;gap:12px}
+.top{padding:20px 0 17px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;letter-spacing:.08em;font-size:15px}
+.brand svg{width:26px;height:26px}
+.brand span,.date{font-size:12px;color:#bdd6d0;letter-spacing:.04em}
+.brand span{border-left:1px solid #578078;padding-left:13px;margin-left:4px}
+.heading{justify-content:space-between;padding:6px 0 22px}
+h1{font-size:28px;margin:0 0 5px;letter-spacing:.03em}
+.heading p{margin:0;color:#c3ded7;font-size:13px}
+.statbar{gap:0}
+.stat{min-width:104px;padding:0 21px;border-left:1px solid #38655e}
+.stat:last-child{padding-right:0}
+.stat b{display:block;font-size:25px;line-height:1.3;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:#c3ded7}
+.tabs{gap:24px;background:white;height:54px}
+.tabs button{height:100%;font-size:14px;border-radius:0;padding:0 2px;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--teal);font-weight:600;border-bottom-color:var(--teal)}
+.tabs small{font-size:12px;margin-left:6px;color:var(--muted)}
+.band{background:white;border-bottom:1px solid var(--line)}
+main{padding-top:16px!important}
+.tools{flex-wrap:wrap;padding:14px 15px;background:white;border-bottom:1px solid var(--line);gap:9px}
+.tools input,.tools select,.outline{height:36px;border:1px solid #cddbd6;border-radius:7px;background:white;padding:0 11px;max-width:245px;font-size:13px}
+.tools input{width:248px}
+.tools button{padding:6px 12px;color:var(--teal)}
+.tools .primary{margin-left:auto;background:var(--teal);color:white;height:36px}
+.card{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:white}
+.sub{color:var(--muted);margin:0 0 12px;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sub button{color:var(--teal);white-space:nowrap}
+.scroller{overflow:auto;max-height:calc(100vh - 365px);min-height:265px}
+table{width:100%;border-spacing:0;table-layout:fixed;font-size:13px;line-height:1.65}
+th,td{text-align:left;padding:12px;vertical-align:top;border-bottom:1px solid #e8eeeb;overflow-wrap:anywhere}
+th{position:sticky;top:0;background:#f2f7f4;z-index:2;font-size:12px;color:#4a665e;font-weight:600;vertical-align:middle}
+td:nth-child(1){padding-left:16px}
+thead th:first-child{padding-left:16px}
+tr[data-id]{cursor:pointer}
+tbody tr:hover{background:#f4faf7}
+code,.num{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--teal)}
+small,.muted{color:var(--muted);font-size:12px}
+td small{display:block;margin-top:3px}
+td b{font-weight:600;font-size:14px}
+.pill{display:inline-block;font-size:12px;font-weight:500;color:#286b59;background:#e8f4ee;border-radius:5px;padding:2px 7px;white-space:nowrap}
+.pill.fix{background:#e6effe;color:#2e5fa3}
+.pill.stop{background:#fff2dc;color:#865115}
+.pill.sim{background:#eee9f7;color:#674b98}
+.pill.pending{background:#fde8e7;color:#963529}
+.itemid{color:var(--teal);font:600 12px ui-monospace,Consolas,monospace;padding:3px 0;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
+.foot{border-top:1px solid var(--line);font-size:12px;color:var(--muted);justify-content:space-between;padding:10px 16px}
+.foot a{color:var(--teal);margin-left:12px;text-decoration:none}
+.empty{color:var(--muted);padding:64px;text-align:center}
+dialog{color:var(--ink);position:fixed;margin:0 0 0 auto;inset:0;width:min(620px,63vw);height:100%;max-height:100vh;border:none;padding:0;box-shadow:-12px 0 28px #1d302818}
+dialog::backdrop{background:#0c2d2838}
+dialog .row{position:sticky;top:0;justify-content:space-between;padding:18px 26px;background:white;border-bottom:1px solid var(--line);z-index:3}
+dialog article{padding:14px 26px 60px}
+dialog h2{font-size:22px;margin:5px 0}
+dialog h3{font-size:14px;margin:22px 0 6px}
+dialog p{margin:4px 0 10px;line-height:1.8;overflow-wrap:anywhere}
+dialog button{font-size:13px;color:var(--teal);padding:7px 10px}
+.box{background:var(--paper);border-radius:8px;padding:12px 16px;margin:10px 0;font-size:13px}
+.box p:last-child{margin-bottom:0}
+.note{border-left:3px solid #2b937c;padding:10px 17px;background:#f3f8f5}
+tr.number td:nth-child(n+3), th.center{text-align:center;font-variant-numeric:tabular-nums}
+.zero{color:#9daea9}
+@media(max-width:1150px){.wrap{padding-left:18px;padding-right:18px}.stat{padding:0 13px;min-width:81px}.heading p{max-width:510px}.tabs{gap:20px}.tools input{width:186px}th,td{padding:9px}.tools select{max-width:174px}.scroller{max-height:calc(100vh - 388px)}}
+@media print{.tools,dialog,.foot a,.tabs,.sub button{display:none}body{min-width:auto;background:white}header,.heading p,.brand span,.stat span,.date{background:white;color:var(--ink)}.scroller,.card{max-height:none;overflow:visible}tr{break-inside:avoid}th{position:static}.stat{min-width:64px;padding:0 8px}.wrap{padding:0}table{font-size:11px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="top"><div class="brand"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 3h26v10h-5V8H7v5H2zm0 14h5v5h16v-5h5v10H2z" fill="#c4eee2"/><path d="M9 11h12v3h-4v3h4v3H9v-3h4v-3H9z" fill="#f2b060"/></svg><b>百工 · 榫卯</b><span>产品管理 / 资产中心</span></div><div class="date" id="date"></div></div>
+<div class="heading"><div><h1>页面与功能核查</h1><p>按入口查操作，按编号追踪改动。点击功能编号可查看验证用例和修改记录。</p></div><div class="statbar" id="metrics"></div></div>
+</div></header>
+<div class="band"><nav class="wrap tabs" id="tabs" aria-label="核查视图"></nav></div>
+<main class="wrap">
+<div class="sub"><span id="context"></span><div class="row"><button id="publicHelp">资产操作说明</button><button id="help">核查范围与使用说明 ↗</button></div></div>
+<div class="card">
+<div class="tools"><input id="query" type="search" aria-label="搜索" placeholder="搜索功能、编号、页面或证据"><select aria-label="范围" id="module"></select><select aria-label="分组" id="group"></select><select aria-label="结论" id="state"></select><button id="reset">重置</button><button class="primary" id="csv">导出当前结果 ↓</button></div>
+<div class="scroller" tabindex="0" id="scroller"><table id="grid"></table></div>
+<div class="foot row"><span id="counts" role="status"></span><span id="shots"></span></div>
+</div></main>
+<dialog id="detail"><div class="row"><b id="dtitle">核查详情</b><button id="close">关闭　×</button></div><article id="info"></article></dialog>
+<script type="application/json" id="payload">@@AUDIT@@</script>
+<script>
+const data=JSON.parse(document.getElementById('payload').textContent),$=id=>document.getElementById(id)
+const escapeHTML=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const t=escapeHTML, full=data.rows, logs=data.log, sample=data.sample||{records:[],features:[]}
+const features=sample.features.map(a=>[a.domain,a.name,...a.counts,a.counts.reduce((a,b)=>a+b,0)])
+const assets=sample.records.map(a=>[a.page,a.category,a.name,a.version,a.scope,[a.readable?'正文可读':'内容待核',a.focused?'关闭归焦':'焦点待核',a.editableTarget?'编辑目标一致':'编辑目标待核'].join(' · ')])
+const tests=Object.entries(data.tests).sort(([a],[b])=>a.localeCompare(b)).map(([key,r])=>[key,r.title,r.file+' · '+r.line,r.steps.join(' / ')||'按页面流程验证',r.status==='passed'?'通过':'未通过'])
+const volumes=[full,logs,features,assets,tests]
+const tabs=['功能清单','变更记录','工作台功能','产品原件','回归用例']
+const heads=[['编号','一级','二级','三级功能','页面与入口','应有逻辑','核对结果','证据','结论'],['日期','核查批次','关联功能编号','改动前','改动后','复验方法','证据'],['一级分组','二级功能','知识','模型','规格','规则','技能','测试','智能体','工具','共计'],['页码','类别','原件名称','修订','范围','预览检查'],['用例','核查内容','测试文件和行号','单独记录的步骤','状态']]
+const descriptions=['选择模块或功能分组快速定位。已修复按涉及的功能计数，一次改动可能涉及多个入口。','同一编号可保留多次变更。选择编号查看其最新定义及验证用例。','统一工作台 V1.0　·　逐功能切换八类并核对可见数量，0 表示未关联。共用原件会在多项功能下分别计数。','统一工作台 V1.0　·　按产品资产页序逐份预览。同一原件只列一次。','这里记录隔离样本上实际运行的浏览器用例。一条用例可以连续核对多个操作。']
+if(data.sample){
+  for(const i of [2,3])descriptions[i]='本机走查 '+sample.date+'　·　'+descriptions[i]
+}else descriptions[0]+='　当前副本未随附工作台样本，相关项已列为待复核。'
+let view=0,current=[]
+const uniq=arr=>[...new Set(arr)]
+const pill=v=>'<span class="pill '+({'已修复':'fix','拦截验证':'stop','条件模拟':'sim','待复核':'pending','已记录问题':'pending'}[v]||'')+'">'+t(v)+'</span>'
+const opt=(el,label,values)=>{el.innerHTML='<option value="">'+label+'</option>'+uniq(values).map(v=>'<option>'+t(v)+'</option>').join('');el.hidden=!values.length}
+const idBtn=x=>'<button class="itemid" data-item="'+t(x)+'">'+t(x)+'</button>'
+const ids=x=>x.split(' ').map(idBtn).join(' ')
+const render=()=>{
+ const q=$('query').value.trim().toLowerCase(), m=$('module').value,g=$('group').value,s=$('state').value
+ current=volumes[view].filter(r=>(!q||r.join(' ').toLowerCase().includes(q))&&(!m||r[[1,1,0,1,2][view]]===m)&&(!g||r[2]===g)&&(!s||r[view===3?4:8]===s))
+ const names=view?heads[view]:['编号','一级 / 二级','三级功能与操作入口','应有逻辑','实际做法与核查结果','结论']
+ const widths=[[9,14,21,18,29,9],[10,12,13,18,18,21,8],[14,23,7,7,7,7,7,7,7,7,7],[7,18,30,7,10,28],[9,30,22,31,8]][view]
+ const body=current.map(r=>{
+ if(view===0)return '<tr data-id="'+r[0]+'"><td>'+idBtn(r[0])+'</td><td><small>'+t(r[1])+'</small>'+t(r[2])+'</td><td><b>'+t(r[3])+'</b><small>'+t(r[4])+'</small></td><td>'+t(r[5])+'</td><td>'+t(r[6])+'</td><td>'+pill(r[8])+'</td></tr>'
+ return '<tr class="'+(view===2?'number':'')+'">'+r.map((v,i)=>'<td>'+(view===1&&i===2?ids(v):view===2&&v===0?'<span class="zero">0</span>':view===4&&i===4?pill(v):i===0?'<strong>'+t(v)+'</strong>':t(v))+'</td>').join('')+'</tr>'
+ }).join('')
+ $('grid').innerHTML='<colgroup>'+widths.map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup><thead><tr>'+names.map((n,i)=>'<th scope="col" class="'+(view===2&&i>1?'center':'')+'">'+n+'</th>').join('')+'</tr></thead><tbody>'+(body||'<tr><td class="empty" colspan="'+names.length+'">没有符合条件的记录。请调整条件或重置。</td></tr>')+'</tbody>'
+ $('counts').textContent='显示 '+current.length+' / '+volumes[view].length+' 项'+(view===0?'　·　'+uniq(current.map(r=>r[8])).map(v=>v+' '+current.filter(r=>r[8]===v).length).join('　'):'')
+ $('scroller').scrollTop=0
+}
+function groups(){opt($('group'),'全部二级功能',view===0?full.filter(r=>!$('module').value||r[1]===$('module').value).map(r=>r[2]):[])}
+function change(index){
+ view=index
+ $('tabs').innerHTML=tabs.map((name,i)=>!volumes[i].length?'':'<button aria-selected="'+(view===i)+'" data-n="'+i+'">'+name+'<small>'+volumes[i].length+'</small></button>').join('')
+ $('context').textContent=descriptions[index]
+ $('query').value=''
+ opt($('module'),['全部模块','全部批次','全部分组','全部类别','所有用例'][view],view===4?[]:volumes[view].map(r=>r[[1,1,0,1][view]]))
+ opt($('state'),view===3?'全部范围':'全部结论',view===0?full.map(r=>r[8]):view===3?assets.map(r=>r[4]):[])
+ groups();render()
+}
+function show(title,html){
+ $('dtitle').textContent=title;$('info').innerHTML=html
+ $('detail').showModal();$('detail').scrollTop=0
+}
+function openRow(id){
+ const r=full.find(a=>a[0]===id);if(!r)return
+ const linked=logs.filter(l=>l[2].split(' ').includes(id))
+ const proof=r[7].split(' ').map(key=>{
+ const v=data.tests[key]
+ return '<div class="box"><code>'+t(key)+'</code>　'+t(v?v.title:data.extra[key]||key)+(v?'<small style="display:block">e2e/'+t(v.file)+' · 第 '+v.line+' 行　'+t(v.status)+'</small>':'')+'</div>'
+ }).join('')
+ show(id+'　'+r[1]+' / '+r[2],'<h2>'+t(r[3])+'</h2><p>'+t(r[4])+'</p>'+pill(r[8])+'<h3>应有逻辑</h3><p>'+t(r[5])+'</p><h3>实测结果</h3><p class="note">'+t(r[6])+'</p><h3>变更记录 · '+linked.length+'</h3>'+linked.map(l=>'<div class="box"><small>'+t(l[0])+'　'+t(l[1])+'</small><p>原先　'+t(l[3])+'</p><p>本次　'+t(l[4])+'</p><p>复验　'+t(l[5])+'</p></div>').join('')+'<h3>核查依据</h3>'+proof)
+}
+$('grid').onclick=ev=>{const target=ev.target.closest('[data-item],[data-id]');if(target)openRow(target.dataset.item||target.dataset.id)}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b)change(+b.dataset.n)}
+$('date').textContent='PC 主入口　 / 　本机样本　 / 　'+data.date
+$('metrics').innerHTML=[[full.length,'三级检查项'],[full.filter(r=>r[1]==='产品管理').length,'产品管理'],[full.filter(r=>r[1]==='资产中心').length,'资产中心'],[logs.length,'变更记录']].map(([v,k])=>'<div class="stat"><b>'+v+'</b><span>'+k+'</span></div>').join('')
+$('module').onchange=()=>{groups();render()};$('query').oninput=render;$('group').onchange=render;$('state').onchange=render;$('reset').onclick=()=>change(view)
+$('close').onclick=()=>$('detail').close()
+$('publicHelp').onclick=()=>show('产品经理常用操作','<h2>先选原件，再决定谁能用</h2><p>点名称在产品内阅读，铅笔到资产中心编辑。发布版或工作稿的编辑入口需要产品维护权和本人原件权限，历史发布保持只读。</p><div class="box"><b>已有原件，跨版本共用</b><p>点「选原件设为公共」，或在已有行点「设为公共」。取消公共登记保留原件与现有引用。</p></div><div class="box"><b>还没有原件</b><p>「新建公共资产」创建后直接登记。工作稿中只给本产品保留时，用「新建产品资产」。</p></div><div class="box"><b>只加入本产品</b><p>工作稿中点「从资产中心引入」，在原件行点「加入本产品」。需要时再到功能里关联。</p></div><div class="box"><b>确定交付的修订</b><p>「用于本稿」固定公共原件当前修订。资产中心保存工作稿不会改变封存内容，封存新修订也不会自动升级其他稿件和已发布版。</p></div><p class="note">本机旧演示曾遗漏编辑标识。查看 P12-09、P12-10 与 P14 的权限核对结果。</p>')
+$('help').onclick=()=>show('核查范围与维护','<h2>核对的是页面与操作</h2><p>本次只看产品管理和资产中心。跨模块路径核对到交接位置。工作台的功能和原件页签来自独立的 V1.0 样本，不能与旧服务的数据合并统计。</p><h3>怎样读结论</h3><p>已核对表示实际走过对应的浏览或操作路径。已修复的行可以查看改动前后。拦截验证表示预期的拒绝或限制生效。条件模拟表示通过本机夹具触发条件，只验证控件和页面跳转。</p><p>本机样本中未经历真实的长期观察、外部项目实装或生产权限变更。正文可读检查只核对内容存在和修订匹配，不判断业务准确性。</p><h3>如何继续登记</h3><p>按编号更新 frontend/audit/catalog.md，在 changes.md 追加批次、修改前后和证据，复验后用 build.py 重建此页。搜索和筛选只影响当前页面。</p>')
+$('csv').onclick=()=>{
+ const quote=s=>{let v=String(s);if(/^[=+@-]/.test(v.trim()))v="'"+v;return '"'+v.replaceAll('"','""')+'"'}
+ const csv=[heads[view],...current].map(row=>row.map(quote).join(',')).join('\r\n')
+ const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}))
+ const a=document.createElement('a');a.href=url;a.download=tabs[view]+'-'+data.date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+$('shots').innerHTML=[['form','登记间距'],['library','产品资产'],['reader','只读预览'],['editor','原件编辑'],['center','资产中心']].filter(([key])=>data.shots.includes(key)).map(([key,name])=>'<a href="'+key+'.png" target="_blank" rel="noopener">'+name+' ↗</a>').join('')
+change(0)
+</script>
+</body></html>

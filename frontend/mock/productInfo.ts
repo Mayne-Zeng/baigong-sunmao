@@ -9,11 +9,7 @@ import { check, need, productWork, type Workspace } from './work.ts'
 export function canReadEdition(db: Workspace, actor: Person, e: Edition) {
   if (!actor.writer || e.state === 'discarded') return false
   const p = db.products.find((x) => x.id === e.productId)
-  const r = db.reviews[e.id]
-  // Only a helper on an active batch reads the draft; a sample-path transfer stays limited to its issue.
-  const delegate =
-    r?.delegate === actor.id && r.batchId && db.batches.some((b) => b.id === r.batchId && !b.revoked)
-  return !!p && (e.state === 'published' || p.ownerRef === actor.id || !!delegate)
+  return !!p && (e.state === 'published' || p.ownerRef === actor.id)
 }
 
 export function visibleProduct(db: Workspace, actor: Person, p: Product): Product | undefined {

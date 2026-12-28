@@ -1,3 +1,6 @@
+import { AssetPreview } from './AssetPreview'
+import * as Popover from '@radix-ui/react-popover'
+import { ScanSearch } from 'lucide-react'
 import { Feedback } from '@/components/ui/feedback'
 import { FormArea, FormInput } from '@/components/ui/form'
 import { Select } from '@/components/ui/select'
@@ -16,7 +19,7 @@ import { useRead } from '@/shared/api'
 import { State, Panel } from '@/shared/ui'
 import { useWork } from '@/work/Session'
 import { Act, Input, CommandForm } from '@/work/Forms'
-import { kinds, releaseRequirements, type Directory } from './model'
+import { kinds, type Directory } from './model'
 import type { PackageView, Original } from '@/studio/model'
 
 function SampleDecision({ view }: { view: PackageView }) {
@@ -40,6 +43,7 @@ function SampleDecision({ view }: { view: PackageView }) {
 export function Materials({ view, go }: { view: PackageView; go: (t: Tab) => void }) {
   const { a, w } = useWork()
   const { review: r, edition: e, owner } = view
+  const [importing, setImporting] = useState(false)
   const data = { id: e.id, seq: String(e.seq) }
   if (e.parentRelease && !r.batchId && !r.sources.length) return null
   return (
@@ -53,16 +57,31 @@ export function Materials({ view, go }: { view: PackageView; go: (t: Tab) => voi
         }
         action={<small>{r.decision ?? '人工核对'}</small>}
       >
-        <ImportFiles view={view} />
+        <ImportFiles
+          view={view}
+          working={importing}
+          setWorking={setImporting}
+          onCatalogue={() => go('能力与资产')}
+        />
         {r.batchId && (
-          <BatchReview openCapabilities={() => go('能力与资产')} view={view} batchId={r.batchId} />
+          <BatchReview
+            importing={importing}
+            openCapabilities={() => {
+              const field = document.getElementById('first-proposal-' + e.id)
+              if (!field) return go('能力与资产')
+              field.focus({ preventScroll: true })
+              field.scrollIntoView({ block: 'center' })
+            }}
+            view={view}
+            batchId={r.batchId}
+          />
         )}
         {!r.sources.length && !r.clauses.length && !e.parentRelease && a.id === owner && (
           <>
             <details>
-              <summary>从空白编制标准</summary>
-              <CommandForm op="draftStandard" data={{ ...data, productId: e.productId }} label="建立标准草稿">
-                <Select field name="topic" aria-label="首条标准">
+              <summary>手工补充来源资料</summary>
+              <CommandForm op="draftStandard" data={{ ...data, productId: e.productId }} label="建立资料草稿">
+                <Select field name="topic" aria-label="资料主题">
                   {standardTopics.map((k, i) => (
                     <option key={k} value={k}>
                       {topics[i]}
@@ -72,7 +91,7 @@ export function Materials({ view, go }: { view: PackageView; go: (t: Tab) => voi
                 <FormArea
                   name="text"
                   aria-label="首条原文"
-                  placeholder="填写第一条产品标准，其他条款可分次补充"
+                  placeholder="填写业务说明或依据，可分次补充"
                   required
                 />
               </CommandForm>
@@ -146,7 +165,7 @@ export function ClauseEditor({ view, dir, index: i }: { view: PackageView; dir: 
   const data = { id: e.id, seq: String(e.seq) }
   return (
     <>
-      {c.needsReview && <Feedback tone="warning">来源有变化，请对照建议重新确认人工稿。</Feedback>}
+      {c.needsReview && <Feedback tone="warning">请对照来源与本版范围核对条款，保存后重新确认。</Feedback>}
       {c.suggestion && c.suggestion !== c.text && (
         <details>
           <summary>查看来源建议</summary>
@@ -154,18 +173,16 @@ export function ClauseEditor({ view, dir, index: i }: { view: PackageView; dir: 
         </details>
       )}
       {c.reference && (
-        <Link
-          className="link"
-          to="/assets/$assetId/$revision"
-          params={{ assetId: c.reference.sourceId, revision: c.reference.revision }}
-        >
-          查看固定依据 · {c.reference.revision}
-        </Link>
+        <AssetPreview id={c.reference.sourceId} revision={c.reference.revision} fixed>
+          <button type="button" className="link">
+            查看固定依据 · {c.reference.revision}
+          </button>
+        </AssetPreview>
       )}
       {a.id === owner && !r.membership && (
         <details>
           <summary>引用已封存原件</summary>
-          <p>读取所选修订原文作为标准，保留原件权属。修改条款后需重新确认。</p>
+          <p>引用指定修订的原文，保留原件权属。</p>
           <CommandForm
             op="editStandard"
             data={{ ...data, index: String(i), standardSeq: String(c.seq ?? 1) }}
@@ -230,63 +247,6 @@ export function ClauseEditor({ view, dir, index: i }: { view: PackageView; dir: 
   )
 }
 
-export function ConfirmStandards({ view }: { view: PackageView }) {
-  const { a, w } = useWork()
-  const { review: r, owner, edition: e } = view
-  const data = { id: e.id, seq: String(e.seq) }
-  if (!r.clauses.length) return null
-  return (
-    <Panel title="标准确认" action={<small>{r.clauses.filter((c) => c.approved).length} / 6 已确认</small>}>
-      {r.clauses.every((c) => c.approved) && r.standardBasis ? (
-        <p>标准确认依据　{r.standardBasis}</p>
-      ) : a.id === owner || a.id === r.delegate ? (
-        <CommandForm
-          op="confirmStandard"
-          label="确认六项标准"
-          data={{
-            ...data,
-            revisions: r.clauses.map((c) => c.revision).join('~'),
-            references: JSON.stringify(r.clauses.map((x) => x.reference)),
-          }}
-        >
-          <Input name="basis" label="标准确认依据" />
-          {releaseRequirements[view.mode].map((name, i) => (
-            <label key={name}>
-              <FormInput type="checkbox" name={'confirmed' + i} required /> {name}
-            </label>
-          ))}
-          <Input name="typeBasis" label="分型交付依据" />
-        </CommandForm>
-      ) : null}
-      {a.id === owner && r.batchId && r.sources.some((x) => !x.withdrawn) && (
-        <details>
-          <summary>邀请协助复核（可选）</summary>
-          <p>协助人可查看本批资料和工作稿、确认标准并登记复测。发布仍由你确认。</p>
-          <CommandForm op="assignReview" label="指定协助人" data={data}>
-            <Select field aria-label="协助人" name="delegate" defaultValue={r.delegate ?? ''} required>
-              <option value="">选择协助人</option>
-              {w.people
-                .filter((x) => x.writer && x.enabled && x.id !== owner)
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.displayName}
-                  </option>
-                ))}
-            </Select>
-          </CommandForm>
-          {r.delegate && (
-            <div className="actions">
-              <small>已指定　{w.people.find((x) => x.id === r.delegate)?.displayName ?? '账号不可用'}</small>
-              <Act op="assignReview" data={{ ...data, delegate: '' }}>
-                取消协助复核
-              </Act>
-            </div>
-          )}
-        </details>
-      )}
-    </Panel>
-  )
-}
 export function PinEditor({ id, view }: { id: string; view: PackageView }) {
   const ask = useConfirm()
   const item = useRead<Original>('assets/' + id)
@@ -304,7 +264,7 @@ export function PinEditor({ id, view }: { id: string; view: PackageView }) {
         const changed = pin && (empty || removed.length || pin.revision !== f.revision)
         if (!changed) return true
         const names = pin.uses
-          .map((u) => view.definitions.find((d) => d.id === u.capabilityId)?.name)
+          .map((u) => view.definitions.find((d) => (d.capabilityId ?? d.id) === u.capabilityId)?.name)
           .join('、')
         return ask({
           title: empty ? '从本版移除「' + item.data.name + '」？' : '替换本版资产用途？',
@@ -327,13 +287,23 @@ export function PinEditor({ id, view }: { id: string; view: PackageView }) {
             name={c.capabilityId}
             defaultChecked={!!pin?.uses.some((u) => u.capabilityId === c.capabilityId)}
           />{' '}
-          {view.definitions.find((d) => d.id === c.capabilityId)?.name}
+          {view.definitions.find((d) => (d.capabilityId ?? d.id) === c.capabilityId)?.name}
         </label>
       ))}
     </CommandForm>
   )
 }
-export function Affected({ id, assetId, revision }: { id: string; assetId: string; revision: string }) {
+export function Affected({
+  id,
+  assetId,
+  revision,
+  name,
+}: {
+  id: string
+  assetId: string
+  revision: string
+  name: string
+}) {
   const { s } = useWork()
   const [show, open] = useState(false)
   const q = useLookup<import('@/shared/wire').Page>(
@@ -342,20 +312,36 @@ export function Affected({ id, assetId, revision }: { id: string; assetId: strin
     show ? { origin: { sourceId: assetId, revision, locationRef: assetId }, proposedRef: id } : undefined,
   )
   return (
-    <details onToggle={(e) => open(e.currentTarget.open)}>
-      <summary>影响范围</summary>
-      {q.error ? (
-        <State error={q.error} retry={() => void q.refetch()} />
-      ) : q.data?.items.length === 0 ? (
-        <p>没有直接或间接引用</p>
-      ) : (
-        q.data?.items.map((row) => (
-          <p key={row.id}>
-            {row.label}　·　修订 {row.revision}
-          </p>
-        ))
-      )}
-    </details>
+    <Popover.Root open={show} onOpenChange={open}>
+      <Popover.Trigger className="action-icon" data-fn-tip="核对影响范围" aria-label={'影响范围 · ' + name}>
+        <ScanSearch />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className="product-commands impact-list"
+          aria-label="影响范围"
+          sideOffset={6}
+          align="end"
+          collisionPadding={12}
+        >
+          <b>
+            {name} · {revision}
+          </b>
+          {q.isFetching && !q.data && <small>正在核对…</small>}
+          {q.error ? (
+            <State error={q.error} retry={() => void q.refetch()} />
+          ) : q.data?.items.length === 0 ? (
+            <p>没有直接或间接引用</p>
+          ) : (
+            q.data?.items.map((row) => (
+              <p key={row.id}>
+                {row.label}　·　修订 {row.revision}
+              </p>
+            ))
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 export function BundleCapabilities({ view, dir }: { view: PackageView; dir: Directory }) {
@@ -370,11 +356,13 @@ export function BundleCapabilities({ view, dir }: { view: PackageView; dir: Dire
         <div className="actions command">
           <Select aria-label="选择原件" value={asset} onValueChange={(next) => setAsset(next)}>
             <option value="">选择原件，核对全部用途</option>
-            {dir.assets.map((x) => (
-              <option value={x.id} key={x.id}>
-                {x.name}
-              </option>
-            ))}
+            {dir.assets
+              .filter((x) => x.productIds?.includes(e.productId))
+              .map((x) => (
+                <option value={x.id} key={x.id}>
+                  {x.name}
+                </option>
+              ))}
           </Select>
           {asset && <PinEditor id={asset} key={asset} view={view} />}
         </div>
@@ -385,7 +373,7 @@ export function BundleCapabilities({ view, dir }: { view: PackageView; dir: Dire
             <summary>逐能力核对运行依赖</summary>
             {e.capabilities.map((c) => (
               <div className="line" key={c.capabilityId}>
-                {definitions.find((x) => x.id === c.capabilityId)?.name}
+                {definitions.find((x) => (x.capabilityId ?? x.id) === c.capabilityId)?.name}
                 {['agent', 'tool'].map((k) => (
                   <Act key={k} op="dependency" data={{ ...data, cap: c.capabilityId, kind: k }}>
                     {k === 'agent' ? '智能体' : '工具'} ·{' '}
@@ -448,7 +436,7 @@ export function ReleaseCheck({
   })
   const targets = {
     info: ['完善产品信息', editInfo],
-    standards: ['核对资料与标准', () => go('产品标准')],
+    standards: ['核对来源资料', () => go('能力与资产')],
     capabilities: ['核对能力与依赖', () => go('能力与资产')],
     assets: ['核对资产引用', () => go('产品资产')],
     code: ['同步代码', () => go('代码与仓库')],
@@ -466,8 +454,6 @@ export function ReleaseCheck({
     <>
       <Panel title="发布检查" action={<small>{blockers.length} 项待处理</small>}>
         {a.id === owner && !blockers.length && !r.preview && <p>检查通过，请预览整版。</p>}
-        <p>分型交付　{r.typeBasis ?? '待核对'}</p>
-        <p>标准确认　{r.standardBasis ?? '待确认'}</p>
         {!!blockers.length && (
           <>
             <div className="check-actions">
@@ -529,7 +515,7 @@ export function ReleaseCheck({
                 label="确认发布"
                 data={{ ...data, manifestRef: e.manifestRef, previewId: view.previewId }}
               >
-                <p>发布后将固定本版标准、资产修订与代码，已绑定的项目仍使用原版。</p>
+                <p>发布后将固定本版能力、资产修订与代码，已绑定的项目仍使用原版。</p>
               </CommandForm>
             )}
           </>
@@ -548,7 +534,7 @@ export function CapabilityChecks({ view, dir }: { view: PackageView; dir: Direct
     <>
       <div id="use-checks" className="stack">
         {e.capabilities.map((c) => {
-          const def = view.definitions.find((d) => d.id === c.capabilityId)
+          const def = view.definitions.find((d) => (d.capabilityId ?? d.id) === c.capabilityId)
           // Proof and selection must be renewed if the tested material changed.
           const basis = JSON.stringify([
             c.definitionRef,
@@ -585,7 +571,7 @@ export function CapabilityChecks({ view, dir }: { view: PackageView; dir: Direct
                   </div>
                 ) : null
               })}
-              {(a.id === owner || a.id === r.delegate) &&
+              {a.id === owner &&
                 e.pins.some((p) => p.uses.some((u) => u.capabilityId === c.capabilityId)) && (
                   <CommandForm
                     op="submitAssertion"
@@ -593,7 +579,7 @@ export function CapabilityChecks({ view, dir }: { view: PackageView; dir: Direct
                     label="登记本能力复测"
                   >
                     <small>
-                      标准、引用或代码变化后，请重新勾选实测用途并选择结论。不同能力使用不同的用例编号。
+                      资料、引用或代码变化后，请重新勾选实测用途并选择结论。不同能力使用不同的用例编号。
                     </small>
                     {e.pins.flatMap((p) =>
                       p.uses
@@ -610,7 +596,6 @@ export function CapabilityChecks({ view, dir }: { view: PackageView; dir: Direct
                       <option value="fail">未通过</option>
                       <option value="pass">通过</option>
                     </Select>
-                    <Input name="reason" label="按需项不适用依据" optional />
                     <Input name="expected" label="预期行为" />
                     <Input name="observed" label="实际结果" />
                     <Input

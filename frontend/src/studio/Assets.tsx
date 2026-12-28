@@ -1,3 +1,5 @@
+import { useAssetReturn } from '@/shared/HistoryView'
+import { EntryView } from './EntryEditor'
 import { Button } from '@/components/ui/button'
 import { Feedback } from '@/components/ui/feedback'
 import { useConfirm } from '@/components/ui/confirm'
@@ -7,7 +9,7 @@ import { Select } from '@/components/ui/select'
 import { RunStatus, Usage } from './RunStatus'
 import { Author } from './Author'
 import { Settings2, Sparkles, ArrowUpRight, FileText, ArrowLeft } from 'lucide-react'
-import { useBlocker } from '@tanstack/react-router'
+import { useBlocker, useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useRead, useWire } from '@/shared/api'
@@ -19,15 +21,36 @@ import type { Original, Assistant } from './model'
 
 export { Assets } from './Catalog'
 export function OriginalPage({ id, revision }: { id: string; revision: string }) {
+  const origin = useAssetReturn()
+  const back = origin ? (
+    <div className="editor-return">
+      <Link
+        className="link"
+        {...origin.target}
+        state={(prev) => ({ ...prev, assetFrom: undefined, restoreView: origin.from })}
+      >
+        <ArrowLeft size={15} />
+        返回产品详情
+      </Link>
+      <span>资产中心 · 原件维护</span>
+    </div>
+  ) : (
+    <Link to="/assets" className="link">
+      <ArrowLeft size={15} />
+      资产目录
+    </Link>
+  )
   const item = useRead<Original>('assets/' + id + '/revisions/' + encodeURIComponent(revision))
   const { a } = useWork()
   const save = useAction(),
     restore = useAction()
+  const [editedFiles, editFiles] = useState<import('./model').FileEntry[]>()
   const [input, set] = useState<string>()
   const x = item.data
   const [file, changeFile] = useState({ path: '', body: '' })
   const fileDirty = !!(file.path || file.body)
-  const dirty = fileDirty || (input !== undefined && input !== (x?.draft ?? x?.revisions.at(-1)?.body))
+  const dirty =
+    fileDirty || !!editedFiles || (input !== undefined && input !== (x?.draft ?? x?.revisions.at(-1)?.body))
   const ask = useConfirm()
   useBlocker({
     shouldBlockFn: async () =>
@@ -43,9 +66,12 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
   const r = x?.revisions.find((y) => y.revision === revision)
   if (item.error || !x || x.id !== id || !r)
     return (
-      <State error={item.error} retry={() => void item.refetch()}>
-        {x ? '原件不可用，不能用摘要代替' : '正在读取…'}
-      </State>
+      <div className="stack original-page">
+        {back}
+        <State error={item.error} retry={() => void item.refetch()}>
+          {x ? '原件不可用，不能用摘要代替' : '正在读取…'}
+        </State>
+      </div>
     )
   const latest = revision === x.revision
   const data = {
@@ -56,15 +82,43 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
     draftSeq: String(x.working?.seq ?? 1),
     point: x.working?.points[0]?.id ?? '',
     saved: x.draft ?? r.body,
-    files: JSON.stringify((latest ? x.draftFiles : undefined) ?? r.files ?? []),
+    files: JSON.stringify(editedFiles ?? (latest ? x.draftFiles : undefined) ?? r.files ?? []),
   }
   const body = input ?? x.draft ?? r.body
+  const sealed = (
+    <>
+      <EntryView kind={x.category} value={r.body}>
+        <pre>{r.body}</pre>
+      </EntryView>
+      {r.dependencies?.map((d) => (
+        <Link
+          key={d.assetId}
+          className="link"
+          to="/assets/$assetId/$revision"
+          params={d}
+          state={(prev) => ({ ...prev, assetFrom: origin?.from })}
+        >
+          {d.kind ?? '运行必需'} · {d.revision} →
+        </Link>
+      ))}
+      {r.files?.map((x) => (
+        <details key={x.path}>
+          <summary>
+            {x.path} · {x.fileId}
+          </summary>
+          <pre>{x.body}</pre>
+        </details>
+      ))}
+      {!latest && r.external && (
+        <p>
+          {r.external} · {r.offline ? '位置失联' : '同版同文'}
+        </p>
+      )}
+    </>
+  )
   return (
     <div className="stack original-page">
-      <Link to="/assets" className="link">
-        <ArrowLeft size={15} />
-        资产目录
-      </Link>
+      {back}
       <div className="product-head">
         <span className="tile">
           <FileText />
@@ -89,6 +143,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                 key={v.revision}
                 to="/assets/$assetId/$revision"
                 params={{ assetId: id, revision: v.revision }}
+                state={(prev) => ({ ...prev, assetFrom: origin?.from })}
               >
                 {v.revision}
                 {v.revision === x.revision ? ' 最新' : ''}
@@ -97,24 +152,13 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
           </div>
         }
       >
-        <pre>{r.body}</pre>
-        {r.dependencies?.map((d) => (
-          <Link key={d.assetId} className="link" to="/assets/$assetId/$revision" params={d}>
-            {d.kind ?? '运行必需'} · {d.revision} →
-          </Link>
-        ))}
-        {r.files?.map((x) => (
-          <details key={x.path}>
-            <summary>
-              {x.path} · {x.fileId}
-            </summary>
-            <pre>{x.body}</pre>
+        {origin && latest && a.id === x.owner ? (
+          <details>
+            <summary>查看封存原件 · {revision}</summary>
+            {sealed}
           </details>
-        ))}
-        {!latest && r.external && (
-          <p>
-            {r.external} · {r.offline ? '位置失联' : '同版同文'}
-          </p>
+        ) : (
+          sealed
         )}
       </Panel>
       {a.id === x.owner &&
@@ -122,11 +166,16 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
           <>
             <Panel
               title="编辑工作稿"
-              action={dirty ? <small>输入尚未保存</small> : <small>{x.draft ? '已保存草稿' : '与原件一致'}</small>}
+              action={
+                dirty ? <small>输入尚未保存</small> : <small>{x.draft ? '已保存草稿' : '与原件一致'}</small>
+              }
             >
               <Author
                 key={id}
                 kind={x.category}
+                files={editedFiles ?? x.draftFiles ?? r.files ?? []}
+                original={r.files}
+                changeFiles={editFiles}
                 value={body}
                 change={(next) => {
                   save.clear?.()
@@ -176,9 +225,10 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                   type="button"
                   variant="subtle"
                   onClick={async () => {
-                    await save.run('editAssetDraft', { ...data, body }, () =>
-                      set((current) => (current === body ? undefined : current)),
-                    )
+                    await save.run('editAssetDraft', { ...data, body }, () => {
+                      set((current) => (current === body ? undefined : current))
+                      editFiles((old) => (old === editedFiles ? undefined : old))
+                    })
                   }}
                 >
                   保存工作稿
@@ -199,9 +249,10 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                           action: '放弃并恢复',
                         }))
                       )
-                        await restore.run('restore', data, () =>
-                          set((current) => (current === body ? undefined : current)),
-                        )
+                        await restore.run('restore', data, () => {
+                          set((current) => (current === body ? undefined : current))
+                          editFiles(undefined)
+                        })
                     }}
                   >
                     恢复上次保存前
@@ -209,7 +260,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                 )}
                 {save.notice}
                 {restore.notice}
-                {fileDirty ? (
+                {fileDirty || editedFiles ? (
                   <>
                     <button disabled>封存修订</button>
                     <span role="note">文件尚未保存，请先保存文件或清空其输入。</span>
@@ -264,7 +315,12 @@ function PublicListing({ item }: { item: Original }) {
       </Select>
       <Act
         op="listPublic"
-        data={{ id: item.id, productId: product.id, productSeq: String(product.seq), listed: String(!listed) }}
+        data={{
+          id: item.id,
+          productId: product.id,
+          productSeq: String(product.seq),
+          listed: String(!listed),
+        }}
       >
         {listed ? '取消公共登记' : '登记为公共资产'}
       </Act>
@@ -285,7 +341,8 @@ function ModelSettings({ data }: { data: Assistant }) {
       }
     >
       <p>
-        当前模型　{data.override || data.primary || '未配置'}　·　{data.override ? '单独指定' : '继承默认模型'}
+        当前模型　{data.override || data.primary || '未配置'}　·　
+        {data.override ? '单独指定' : '继承默认模型'}
         　·　备用模型　{data.backup || '未配置'}
       </p>
       <Usage />
@@ -293,16 +350,21 @@ function ModelSettings({ data }: { data: Assistant }) {
   )
 }
 export function AssistantPage() {
+  const requested = useLocation({
+    select: (l) => (l.state as { assistantProduct?: string }).assistantProduct,
+  })
   const { data, error, refetch } = useRead<Assistant>('assistant')
   if (error || !data) return <State error={error} retry={error ? () => void refetch() : undefined} />
-  return <Conversations data={data} />
+  return <Conversations key={requested} data={data} requested={requested} />
 }
-function Conversations({ data }: { data: Assistant }) {
+function Conversations({ data, requested }: { data: Assistant; requested?: string }) {
   const directory = useRead<Directory>('directory')
   const products = useRead<import('@/shared/wire').Page>('products')
-  const [scope, choose] = useState('')
+  const [scope, choose] = useState(requested ?? '')
   const activeId = scope || data?.chats[0]?.productId
-  const productId = products.data?.items.find((p) => p.id === activeId)?.id || products.data?.items[0]?.id || ''
+  const productId =
+    products.data?.items.find((p) => p.id === activeId)?.id ??
+    (scope ? '' : (products.data?.items[0]?.id ?? ''))
   const product = useWire<Product>(productId ? 'products/' + productId : undefined)
   const chats = data?.chats.filter((j) => j.productId === productId) ?? []
   const agent = useRead<import('@/shared/wire').AgentView>('agents/workbench')
@@ -314,16 +376,31 @@ function Conversations({ data }: { data: Assistant }) {
           .filter((d, i, all) => all.findIndex((x) => x.domain === d.domain) === i)
           .slice(0, 3)
           .map((d) => d.name)
-  const [question, write] = useState('')
+  // Unsent text belongs to its product. The keyed form separately resets model consent.
+  const [questions, updateQuestions] = useState(new Map<string, string>())
+  const question = questions.get(productId) ?? ''
+  function write(value: string | ((prev: string) => string)) {
+    updateQuestions((previous) => {
+      const next = new Map(previous)
+      const text = typeof value === 'function' ? value(previous.get(productId) ?? '') : value
+      if (text) next.set(productId, text)
+      else next.delete(productId)
+      return next
+    })
+  }
   const [config, showConfig] = useState(false)
   const [chat, select] = useState('')
   // The form is keyed by product. Do not expose an editable form under a temporary empty key.
   if (!products.data || products.error)
     return <State error={products.error} retry={products.error ? () => void products.refetch() : undefined} />
+  if (scope && !productId) return <State>无法访问所选产品，请核对产品权限。</State>
   if (!productId) return <State>暂无可检索产品，请先核对产品访问权限。</State>
   return (
     <div className="stack assistant-page">
-      <PageHeader title="智能助手" subtitle="检索产品定义，核对原文，随时接续已有的会话。">
+      <PageHeader
+        title="智能助手"
+        subtitle="完整会话按产品检索，包含不同版本的资料。核对指定版本时，请从产品详情打开智能助手。"
+      >
         <button className="pick" onClick={() => showConfig(!config)}>
           <Settings2 size={16} />
           {config ? '收起配置' : '模型与智能体'}
@@ -379,7 +456,7 @@ function Conversations({ data }: { data: Assistant }) {
             <div className="tile">
               <Sparkles />
             </div>
-            <h2>从产品标准中查找答案</h2>
+            <h2>从产品资料中查找答案</h2>
             <p>当前模型　{data.override || data.primary || '未配置'} · 本机模拟</p>
             {agent.data?.effective.state === 'denied' && (
               <Feedback tone="warning">当前模型已失权，请改用人工核对。</Feedback>

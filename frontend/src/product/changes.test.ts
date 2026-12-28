@@ -10,7 +10,7 @@ it('同修订调整引用、条件与适用模块也应标记变化', () => {
   current.code[0]!.module = 'new-module'
   current.standards[0]!.conditionRef = 'new-condition'
   const delta = changes(current, base, dir)
-  expect(delta[0]?.updated[0]).toContain('关联标准')
+  expect(delta[0]?.updated[0]).toContain('业务依据')
   expect(delta[1]?.updated[0]).toContain('适用条件')
   expect(delta[2]?.updated[0]).toContain('引用范围')
   expect(delta[3]?.updated[0]).toContain('适用模块')

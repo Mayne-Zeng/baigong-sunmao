@@ -1,3 +1,4 @@
+import { productHasAsset } from './draftAssets.ts'
 import { draftSnapshot } from '../src/product/changes.ts'
 import { visibleAsset } from './operations.ts'
 import { detail } from './assetHttp.ts'
@@ -39,13 +40,9 @@ function standardView(db: Workspace, a: Person, draft: string) {
   const view = packageView(db, e.id)
   const r = view.review
   const clause = need(r.clauses[i])
-  check(
-    !r.batchId || view.owner === a.id || r.delegate === a.id || clause.approved,
-    '需要资料授权',
-    'ACCESS_DENIED',
-  )
+  check(!r.batchId || view.owner === a.id || clause.approved, '需要资料授权', 'ACCESS_DENIED')
   const sources: W.Source[] =
-    r.batchId && view.owner !== a.id && r.delegate !== a.id
+    r.batchId && view.owner !== a.id
       ? []
       : r.sources
           .filter((x) => x.topic === i && !x.withdrawn && x.sourceId)
@@ -266,9 +263,14 @@ export function writeComposition(db: Workspace, a: Person, c: Call, traceId: str
   } else if (op === 'pin') {
     const f = body as W.PinChange
     const asset = need(visibleAsset(db, a, need(db.assets.find((x) => x.id === f.assetId))))
+    check(productHasAsset(db, e.productId, asset.id), '只能关联本产品原件', 'ACCESS_DENIED')
     if (f.action === 'remove') {
       check(ref('remove', id, f.confirmationRef) === asset.id)
-      reviewEdition(db, a, op, { id, asset: asset.id, revision: asset.revision })
+      reviewEdition(db, a, op, {
+        id,
+        asset: asset.id,
+        revision: need(e.pins.find((x) => x.assetId === asset.id)).revision,
+      })
     } else {
       const caps = f.uses.map((u) => u.capabilityId)
       check(

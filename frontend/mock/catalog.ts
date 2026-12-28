@@ -77,8 +77,18 @@ export function catalog() {
       domain: '订单管理',
       statement: '查单为空时先核实受理回执，禁止直接重提。',
     },
-    { id: 'client-read', name: '客户识别', domain: '客户服务', statement: '通过已核实的客户标识定位业务对象。' },
-    { id: 'client-write', name: '业务受理', domain: '客户服务', statement: '核验客户与业务范围，保留受理凭据。' },
+    {
+      id: 'client-read',
+      name: '客户识别',
+      domain: '客户服务',
+      statement: '通过已核实的客户标识定位业务对象。',
+    },
+    {
+      id: 'client-write',
+      name: '业务受理',
+      domain: '客户服务',
+      statement: '核验客户与业务范围，保留受理凭据。',
+    },
   ]
   product.capabilityIds = definitions.map((d) => d.id)
   const assets: Asset[] = [],
@@ -96,35 +106,51 @@ export function catalog() {
     for (const d of selected) {
       const c: Edition['capabilities'][number] = scope(d.id)
       e.capabilities.push(c)
-      c.checks = categories.map((category) => {
-        const shared = ['model', 'rule', 'knowledge', 'spec'].includes(category)
-        const id = (shared ? d.id.split('-')[0] : d.id) + '-' + category
-        const name = (shared ? d.domain : d.name) + (category === 'model' ? '数据字典' : kinds[category])
-        const body = shared
-          ? selected
-              .filter((x) => x.domain === d.domain)
-              .map((x) => x.statement)
-              .join('\n')
-          : d.statement
-        let a = assets.find((x) => x.id === id)
-        if (!a) {
-          a = asset(id, name, category, name + '\n' + body)
-          assets.push(a)
-        }
-        if (n === 2 && id === 'order-retry-test') {
-          a.revision = '1.1'
-          a.revisions.push({ revision: a.revision, body: body + '\n补充中断后再次查单。' })
-        }
-        let pin = e.pins.find((p) => p.assetId === id)
-        if (!pin) {
-          pin = { assetId: id, revision: a.revision, uses: [] }
-          e.pins.push(pin)
-        }
-        const u = useOf(d.id, category, id)
-        u.assertionIds = [releaseId + '.' + u.useId]
-        pin.uses.push(u)
-        return { category, kind: 'required', evidenceRefs: u.assertionIds }
-      })
+      c.checks = categories
+        .filter(
+          (category) =>
+            !(category === 'skill' && d.domain === '客户服务') &&
+            !(category === 'rule' && d.domain === '客户服务'),
+        )
+        .map((category) => {
+          const skill =
+            d.domain === '群组管理'
+              ? 'group-read-skill'
+              : d.domain === '订单管理'
+                ? 'order-retry-skill'
+                : undefined
+          const shared = ['model', 'rule', 'knowledge', 'spec'].includes(category)
+          const id =
+            category === 'skill' && skill ? skill : (shared ? d.id.split('-')[0] : d.id) + '-' + category
+          const name =
+            category === 'skill'
+              ? d.domain + '办理核对'
+              : (shared ? d.domain : d.name) + (category === 'model' ? '数据字典' : kinds[category])
+          const body = shared
+            ? selected
+                .filter((x) => x.domain === d.domain)
+                .map((x) => x.statement)
+                .join('\n')
+            : d.statement
+          let a = assets.find((x) => x.id === id)
+          if (!a) {
+            a = asset(id, name, category, name + '\n' + body)
+            assets.push(a)
+          }
+          if (n === 2 && id === 'order-retry-test') {
+            a.revision = '1.1'
+            a.revisions.push({ revision: a.revision, body: body + '\n补充中断后再次查单。' })
+          }
+          let pin = e.pins.find((p) => p.assetId === id)
+          if (!pin) {
+            pin = { assetId: id, revision: a.revision, uses: [] }
+            e.pins.push(pin)
+          }
+          const u = useOf(d.id, category, id)
+          u.assertionIds = [releaseId + '.' + u.useId]
+          pin.uses.push(u)
+          return { category, kind: 'required', evidenceRefs: u.assertionIds }
+        })
     }
     e.standards = topics.map((_, i) => ({
       standardId: 'standard-' + i,
@@ -159,6 +185,10 @@ export function catalog() {
       .filter((pin) => assets.some((asset) => asset.id === pin.assetId && asset.category === 'knowledge'))
       .map((pin) => pin.assetId)
   }
+  for (const item of assets)
+    if (item.category === 'knowledge') {
+      item.listedIn = [product.id]
+    }
   return {
     publicByEdition,
     products: [product, createProduct('p-2', '规则中心', 'product')],

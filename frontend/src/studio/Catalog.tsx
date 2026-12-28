@@ -1,3 +1,5 @@
+import { useDiscard } from '@/components/ui/use-discard'
+import { useConfirm } from '@/components/ui/confirm'
 import { Search } from '@/shared/ui'
 import { Pagination, paginate, firstPage } from '@/components/ui/pagination'
 import { PageHeader } from '@/shared/ui'
@@ -38,9 +40,18 @@ export function Assets(): React.JSX.Element {
     [scope, setScope] = useView('catalog-setScope', '')
   const [type, filter] = useView<Kind | ''>('catalog-filter', 'knowledge')
   const [open, set] = useState(false)
+  const [files, setFiles] = useState<import('./model').FileEntry[]>([])
   const [value, change] = useState('')
   const [category, chooseKind] = useState<Kind>()
   const [dependency, depend] = useState('')
+  const [dirty, mark] = useState(false)
+  const [authorDirty, markAuthor] = useState(false)
+  const ask = useConfirm()
+  useDiscard(
+    dirty || !!value || !!files.length || !!dependency,
+    '离开资产登记？',
+    '尚未封存的名称、正文、文件和依赖会丢失。',
+  )
   const [selection, select] = useView('catalog-select', '')
   const [paging, turn] = useView('catalog-page', firstPage)
   const [all, listAll] = useView('catalog-listAll', false)
@@ -81,6 +92,7 @@ export function Assets(): React.JSX.Element {
     (x) =>
       (group === '资产目录' || ids?.includes(x.id)) &&
       (!product ||
+        x.productIds?.includes(product) ||
         x.listedIn?.includes(product) ||
         info?.products
           .find((p) => p.id === product)
@@ -96,74 +108,116 @@ export function Assets(): React.JSX.Element {
   return (
     <>
       <PageHeader title="资产中心" subtitle="默认查看最新封存修订，历史内容和每次变更都可追溯。">
-        <Button variant="outline" onClick={() => set(!open)}>
+        <Button
+          variant="outline"
+          data-fn-tip={
+            open ? '收起登记表，保留本页输入' : category ? '继续上次未完成的登记' : '新建资产中心原件'
+          }
+          onClick={() => {
+            if (!category) chooseKind(type || 'knowledge')
+            set(!open)
+          }}
+        >
           <FilePlus2 />
-          {open ? '收起登记' : '登记资产'}
+          {open ? '收起登记' : category && dirty ? '继续登记' : '登记资产'}
         </Button>
       </PageHeader>
-      {open && (
-        <Panel title="登记原件">
-          <CommandForm
-            op="registerAsset"
-            data={{ dependencyRev: data.assets.find((x) => x.id === dependency)?.revision ?? '' }}
-            label="封存并登记"
-            clear
-            onSaved={(f) => {
-              change('')
-              depend('')
-              filter(f.category as Kind)
-              search('')
-              bind('')
-              setScope('')
-              choose('资产目录')
-              select('')
-              set(false)
-              turn(firstPage)
-              listAll(true)
-            }}
-          >
-            <Input name="name" label="资产名称" />
-            <Select
-              field
-              name="category"
-              aria-label="登记类别"
-              value={category || type || 'knowledge'}
-              onValueChange={(next) => chooseKind(next as Kind)}
+      {category && (
+        <div
+          hidden={!open}
+          onChangeCapture={(event) => {
+            mark(true)
+            if ((event.target as HTMLElement).closest('.asset-author')) markAuthor(true)
+          }}
+        >
+          <Panel title="登记原件">
+            <CommandForm
+              op="registerAsset"
+              data={{
+                files: JSON.stringify(files),
+                dependencyRev: data.assets.find((x) => x.id === dependency)?.revision ?? '',
+              }}
+              label="封存并登记"
+              clear
+              onSaved={(f) => {
+                mark(false)
+                markAuthor(false)
+                chooseKind(undefined)
+                change('')
+                setFiles([])
+                depend('')
+                filter(f.category as Kind)
+                search('')
+                bind('')
+                setScope('')
+                choose('资产目录')
+                select('')
+                set(false)
+                turn(firstPage)
+                listAll(true)
+              }}
             >
-              {categories.map((k) => (
-                <option value={k} key={k}>
-                  {kinds[k]}
-                </option>
-              ))}
-            </Select>
-            <Select field name="kind" aria-label="依赖类型">
-              <option>运行必需</option>
-              <option>验证必需</option>
-              <option>说明引用</option>
-            </Select>
-            <Select
-              field
-              name="dependency"
-              aria-label="依赖原件"
-              value={dependency}
-              onValueChange={(next) => depend(next)}
-            >
-              <option value="">无依赖</option>
-              {data.assets.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name} · {x.revision}
-                </option>
-              ))}
-            </Select>
-            <Author
-              key={category || type}
-              register
-              kind={category || type || 'knowledge'}
-              value={value}
-              change={change}
-            />
-          </CommandForm>
-        </Panel>
+              <Input name="name" label="资产名称" />
+              <Select
+                field
+                name="category"
+                aria-label="登记类别"
+                value={category}
+                onValueChange={async (next) => {
+                  if (next === category) return
+                  if (
+                    (value || files.length || authorDirty) &&
+                    !(await ask({
+                      title: '更换登记类别？',
+                      detail: '保留名称和依赖，清除原类别的正文、条目和文件。',
+                      action: '更换类别',
+                      cancel: '继续编辑',
+                    }))
+                  )
+                    return
+                  markAuthor(false)
+                  chooseKind(next as Kind)
+                  setFiles([])
+                  change('')
+                }}
+              >
+                {categories.map((k) => (
+                  <option value={k} key={k}>
+                    {kinds[k]}
+                  </option>
+                ))}
+              </Select>
+              <Select field name="kind" aria-label="依赖类型">
+                <option>运行必需</option>
+                <option>验证必需</option>
+                <option>说明引用</option>
+              </Select>
+              <Select
+                field
+                name="dependency"
+                aria-label="依赖原件"
+                value={dependency}
+                onValueChange={(next) => depend(next)}
+              >
+                <option value="">无依赖</option>
+                {data.assets.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} · {x.revision}
+                  </option>
+                ))}
+              </Select>
+              <Author
+                key={category}
+                register
+                files={files}
+                changeFiles={setFiles}
+                kind={category}
+                value={value}
+                change={change}
+              />
+            </CommandForm>
+          </Panel>
+        </div>
       )}
       <div className="tabs">
         {tabs.map(([t, values]) => (
@@ -185,7 +239,6 @@ export function Assets(): React.JSX.Element {
       <div className="filters catalog-filters">
         <Search
           icon
-
           value={q}
           label="搜索原件"
           placeholder="跨八类搜索资产名称或类别"
@@ -265,7 +318,7 @@ export function Assets(): React.JSX.Element {
               <Layers size={16} />
               全部资产<span>{pool.length}</span>
             </button>
-            <p>每项能力核对八类。智能体角色和工具与组件按需提供或引用。</p>
+            <p>按类别查看原件。知识、核心模型与业务规格说明功能，工程资产按需共用。</p>
           </div>
           <div>
             <div className="line">
@@ -274,7 +327,7 @@ export function Assets(): React.JSX.Element {
                   {type ? kindNames[type] : '全部资产'}{' '}
                   {type && (
                     <span className="chip green">
-                      {type === 'agent' || type === 'tool' ? '按需' : '必交'}
+                      {['knowledge', 'model', 'spec'].includes(type) ? '基础资料' : '按需'}
                     </span>
                   )}
                 </h2>

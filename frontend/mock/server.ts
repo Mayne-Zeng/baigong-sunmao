@@ -1,3 +1,4 @@
+import { projectDelivery } from './projectDelivery.ts'
 import { suggestions, historical } from './modelRegistry.ts'
 import { settingsOps } from './settings.ts'
 import { localPasswords } from './localAccounts.ts'
@@ -130,10 +131,10 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
     }
     if (a.id !== pkg.owner && pkg.edition.state === 'published') {
       pkg.definitions = pkg.definitions.filter((d) =>
-        pkg.edition.capabilities.some((c) => c.capabilityId === d.id),
+        pkg.edition.capabilities.some((c) => c.definitionRef === d.id),
       )
     }
-    if (batch && a.id !== pkg.owner && pkg.review.delegate !== a.id) {
+    if (batch && a.id !== pkg.owner) {
       return {
         ...pkg,
         delegatedIssues: pkg.review.conflicts?.filter((x) => x.recipient === a.id),
@@ -173,11 +174,27 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
   if (group === 'directory') {
     const products = visibleProducts(data, a)
     const allowed = new Set(products.flatMap((p) => p.capabilityIds))
+    for (const e of data.editions)
+      if (canReadEdition(data, a, e)) for (const c of e.capabilities) allowed.add(c.definitionRef)
     return {
       titles: topics.map((name, i) => ({ id: 'standard-' + i, name })),
       definitions: data.definitions.filter((d) => allowed.has(d.id)),
       summaries: data.summaries.filter((s) => products.some((p) => p.id === s.id)),
-      assets: readableAssets(data, a).map(({ id, name, category, revision, shared, listedIn }) => ({
+      assets: readableAssets(data, a).map(({ id, name, category, revision, shared, listedIn, owner }) => ({
+        editable: owner === a.id,
+        productIds: products
+          .filter(
+            (p) =>
+              listedIn?.includes(p.id) ||
+              (p.ownerRef === a.id && data.productAssets.some((x) => x.product === p.id && x.asset === id)) ||
+              data.editions.some(
+                (e) =>
+                  e.productId === p.id &&
+                  canReadEdition(data, a, e) &&
+                  e.pins.some((pin) => pin.assetId === id),
+              ),
+          )
+          .map((p) => p.id),
         id,
         name,
         category,
@@ -291,6 +308,10 @@ export function createHandler(): Connect.NextHandleFunction {
           Object.values(input).every((v) => typeof v === 'string'),
       )
       const f = input as Fields
+      if (group === 'project-delivery') {
+        res.end(JSON.stringify(projectDelivery(db, actor, need(id), f)))
+        return
+      }
       if (group === 'simulation') {
         simulate(db, actor, f)
         res.end('{}')
@@ -321,8 +342,12 @@ export function createHandler(): Connect.NextHandleFunction {
           (x) => x.actor === actor.id && x.key === f.key && x.op === f.op && x.target === f.target,
         )
         check(settingsOps.includes(f.op ?? '') ? actor.admin : actor.writer, '没有访问权限', 'ACCESS_DENIED')
-        if (old && ['createProduct', 'editProduct'].includes(old.op))
-          check(replayAllowed(db, actor, old.op, old.target), '产品已移交', 'ACCESS_DENIED')
+        if (old)
+          check(
+            replayAllowed(db, actor, old.op, old.target, old.sources),
+            '产品已移交或来源权限已变化',
+            'ACCESS_DENIED',
+          )
         res.end(JSON.stringify(old?.outcome ?? { state: 'unknown' }))
         return
       }

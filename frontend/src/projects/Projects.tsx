@@ -6,12 +6,12 @@ import { types, policyKey, allowed, type OutputKind } from './returnPolicy'
 import { RelatedItems, ReceiptTrace } from './Trace'
 import { Scope } from './Scope'
 import { InstanceSettings } from './Settings'
+import { ProjectActions } from './ProjectActions'
 import {
   ChevronRight,
   Folder,
   Plus,
   ArrowLeft,
-  SquareTerminal,
   ClipboardCheck,
   ArrowRight,
   Sparkles,
@@ -509,10 +509,11 @@ export function Detail({ id }: { id: string }) {
             </p>
           </div>
         </div>
-        <Button onClick={() => open(matches ? '交付智能体' : '接入与实装')}>
-          <SquareTerminal />
-          ProjectKit
-        </Button>
+        <ProjectActions
+          key={[a.id, p.id, p.instanceId, ...p.refs].join('~')}
+          project={p}
+          connect={() => open(matches ? '交付智能体' : '接入与实装')}
+        />
       </div>
       <div className="facts-strip">
         <div>

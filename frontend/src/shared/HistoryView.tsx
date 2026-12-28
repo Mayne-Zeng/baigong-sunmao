@@ -1,4 +1,5 @@
 import { useLocation } from '@tanstack/react-router'
+import { versionTarget } from '@/location'
 import { useCallback, createContext, type ReactNode, useContext, useLayoutEffect, useState } from 'react'
 
 // Keep only viewport controls in the current authenticated tree, never business snapshots or draft bodies.
@@ -22,9 +23,36 @@ export function ViewMemory({ children }: { children: ReactNode }) {
     </HistoryView.Provider>
   )
 }
+// A round trip through the original editor can span multiple revision routes.
+// Only carry a route and an opaque view key. All controls stay in this session's map.
+type ViewOrigin = { path: string; key: string }
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    assetFrom?: ViewOrigin
+    restoreView?: ViewOrigin
+  }
+}
+export function useViewKey() {
+  return useLocation({
+    select: ({ pathname, state }) => {
+      const resume = state.restoreView
+      return resume?.path === pathname && typeof resume.key === 'string'
+        ? resume.key
+        : String(state.__TSR_key ?? state.__TSR_index)
+    },
+  })
+}
+export function useAssetReturn() {
+  const from = useLocation({ select: (l) => l.state.assetFrom })
+  if (!from || typeof from.path !== 'string' || typeof from.key !== 'string' || !from.path.startsWith('/'))
+    return
+  const target = versionTarget(from.path, location.origin)
+  if (target) return { from, target }
+}
 export function useView<T>(name: string, initial: T) {
   const entries = useContext(HistoryView)
-  const route = useLocation({ select: (l) => l.pathname + '@' + (l.state.__TSR_key ?? l.state.__TSR_index) })
+  const path = useLocation({ select: (l) => l.pathname })
+  const route = path + '@' + useViewKey()
   const key = route + ':' + name
   // A new version inherits current controls. Back/forward restores the destination's own values.
   const read = (fallback: T) => (entries?.has(key) ? (entries.get(key) as T) : fallback)

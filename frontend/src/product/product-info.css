@@ -25,25 +25,6 @@
 .product-title:hover {
   color: var(--jade);
 }
-.product-more {
-  position: relative;
-}
-.product-more > summary {
-  list-style: none;
-}
-.product-more > summary::after {
-  content: '⌄';
-}
-.manage-product {
-  position: absolute;
-  z-index: 15;
-  top: calc(100% + 6px);
-  left: 0;
-  width: min(480px, 50vw);
-  padding: 16px;
-  background: white;
-  box-shadow: 0 6px 24px #24413c1a;
-}
 .draft-guidance {
   display: flex;
   align-items: center;
@@ -68,9 +49,7 @@
 #use-checks:empty {
   display: none;
 }
-.product-more > summary {
-  cursor: pointer;
-}
+
 .draft-guidance .link {
   flex-shrink: 0;
 }

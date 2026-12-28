@@ -51,7 +51,7 @@ export function Panel({
 }) {
   return (
     <section className="panel">
-      <div className="bar">
+      <div className="bar" data-fn>
         <h2>{title}</h2>
         {action}
       </div>
@@ -114,7 +114,11 @@ export function PageHeader({
         )}
         <p>{subtitle}</p>
       </div>
-      {children && <div className="page-head-actions">{children}</div>}
+      {children && (
+        <div className="page-head-actions" data-fn>
+          {children}
+        </div>
+      )}
     </div>
   )
 }

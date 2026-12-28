@@ -1,0 +1,161 @@
+.entry-editor,
+.skill-dir {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.entry-editor section,
+.skill-dir {
+  border: 1px solid var(--line, #dce5e1);
+  border-radius: 10px;
+  padding: 12px;
+  background: white;
+}
+.entry-editor .line,
+.skill-dir .line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.entry-scroll {
+  overflow: auto;
+  margin-top: 8px;
+}
+.entry-editor table {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.entry-editor th,
+.entry-editor td {
+  padding: 6px 4px;
+  white-space: nowrap;
+}
+.entry-editor input {
+  width: 100%;
+  min-width: 110px;
+}
+.skill-layout {
+  display: grid;
+  grid-template-columns: minmax(160px, 23%) minmax(0, 1fr);
+  border-top: 1px solid #dde6e3;
+}
+.skill-paths {
+  display: flex;
+  flex-direction: column;
+  gap: var(--item-gap);
+  padding: 10px 8px 0 0;
+  border-right: 1px solid #dde6e3;
+  overflow: auto;
+}
+.skill-paths button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.skill-paths button[aria-pressed='true'] {
+  color: #006c59;
+  background: #e4f3ee;
+}
+.skill-paths input {
+  width: 100%;
+  min-width: 0;
+}
+.skill-main {
+  min-width: 0;
+  padding: 10px;
+}
+.skill-split {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.skill-split > * {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+.skill-split textarea,
+.skill-preview {
+  min-height: 260px;
+  padding: 12px;
+  max-height: 450px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.skill-preview {
+  background: #f6faf8;
+  border-radius: 8px;
+}
+.skill-preview h2,
+.skill-preview h3 {
+  margin: 12px 0 6px;
+}
+.entry-editor tbody td {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.entry-editor tr + tr td {
+  border-top: 1px solid var(--color-line);
+}
+.entry-editor .entry-scroll small {
+  white-space: nowrap;
+}
+.asset-author > details {
+  margin-top: 10px;
+  color: var(--quiet);
+}
+.asset-author > details pre {
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.asset-author .entry-editor > label textarea {
+  width: 100%;
+  min-height: 54px;
+}
+.skill-folder {
+  display: grid;
+  gap: var(--item-gap);
+}
+.skill-folder b {
+  color: var(--quiet);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  font-size: 12px;
+}
+.skill-preview th,
+.skill-preview td {
+  border: 1px solid var(--color-line);
+  padding: 5px 8px;
+  white-space: pre-wrap;
+}
+.skill-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.skill-preview code,
+.skill-preview pre {
+  background: #edf1ef;
+  white-space: pre-wrap;
+}
+
+.asset-author
+  > :is(.entry-editor, .skill-dir, .asset-fields)
+  + :is(textarea, details, .asset-fields, .feedback) {
+  margin-top: var(--field-gap, 12px);
+}
+.asset-author > .entry-editor:empty {
+  display: none;
+}

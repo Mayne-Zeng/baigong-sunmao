@@ -1,3 +1,4 @@
+import { freezePublic, maintain, receiptSources, mayReadReceipt } from './draftAssets.ts'
 import { versionHint, versionPattern } from '../src/product/model.ts'
 import { initialRegistry, settingsOps, configure } from './settings.ts'
 import { canOwnProduct, roles } from '../src/work/types.ts'
@@ -72,6 +73,8 @@ export function workspace(passwords?: InitialPasswords) {
   const registry = initialRegistry(defaults.primary, defaults.backup)
   return {
     ...catalog(),
+    productAssets: [] as { product: string; asset: string }[],
+    deliveryFiles: [] as import('../src/projects/model.ts').ProjectFile[],
     closedDrafts: [] as import('../src/shared/wire.ts').AssetDraft[],
     scopeReviews: [] as import('./scopeHttp.ts').ScopeReview[],
     operationJobs: [] as import('./improvements.ts').OperationJob[],
@@ -126,6 +129,7 @@ export function workspace(passwords?: InitialPasswords) {
     log: [] as Log[],
     proposals: [] as Work['proposals'],
     results: [] as {
+      sources?: import('../src/product/daily.ts').ItemRef[]
       key: string
       actor: string
       op: string
@@ -387,6 +391,7 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
           parentRelease: parent.releaseId,
         })
       } else e.capabilities = p.capabilityIds.map(scope)
+      freezePublic(db, p, a, e)
       db.editions.push(e)
       p.drafts.unshift({ id: e.id, label: e.version, state: 'editing' })
       return '已建立版本工作稿'
@@ -401,6 +406,7 @@ export function apply(db: Workspace, a: Person, op: string, f: Fields): string {
   if (op === 'saveAgent') return chat(db, a, op, f)
   if (['startIntake', 'editIntake', 'actIntake'].includes(op)) return intake(db, a, op, f)
   check(a.writer, '没有访问权限', 'ACCESS_DENIED')
+  if (op === 'maintainProduct') return maintain(db, a, f)
   if (op === 'createProduct' || op === 'editProduct') return saveProduct(db, a, f, op === 'createProduct')
   if (
     [
@@ -421,7 +427,6 @@ export function apply(db: Workspace, a: Person, op: string, f: Fields): string {
     return chat(db, a, op, f)
   if (
     [
-      'assignReview',
       'importMaterials',
       'supplement',
       'sourcePermission',
@@ -491,7 +496,14 @@ export function audit(db: Workspace, op: string, key: string, result: string, ta
   db.log.unshift({ target, key, actor: db.actorId, op, result, when: new Date().toISOString() })
 }
 // A replayed local command must still be allowed for its target after a handover.
-export function replayAllowed(db: Workspace, a: Person, op: string, target: string) {
+export function replayAllowed(
+  db: Workspace,
+  a: Person,
+  op: string,
+  target: string,
+  sources?: import('../src/product/daily.ts').ItemRef[],
+) {
+  if (op === 'maintainProduct') return mayReadReceipt(db, a, target, sources)
   if (['createProduct', 'editProduct', 'listPublic'].includes(op))
     return db.products.some((p) => p.id === target && p.ownerRef === a.id)
   if (op === 'support')
@@ -519,7 +531,7 @@ export function execute(db: Workspace, a: Person, op: string, f: Fields, key: st
       '访问已受限',
       'ACCESS_DENIED',
     )
-    check(replayAllowed(db, a, op, target), '产品已移交', 'ACCESS_DENIED')
+    check(replayAllowed(db, a, op, target, prev.sources), '产品已移交或来源权限已变化', 'ACCESS_DENIED')
     check(prev.fingerprint === fingerprint, '命令键与原文不符', 'KEY_CONFLICT')
     return prev.outcome
   }
@@ -527,7 +539,16 @@ export function execute(db: Workspace, a: Person, op: string, f: Fields, key: st
   const copy = structuredClone(db)
   const message = apply(copy, a, op, f)
   const outcome = { message, key }
-  if (!sensitive(op)) copy.results.push({ key, actor: a.id, target, op, fingerprint, outcome })
+  if (!sensitive(op))
+    copy.results.push({
+      key,
+      actor: a.id,
+      target,
+      op,
+      fingerprint,
+      outcome,
+      sources: op === 'maintainProduct' ? receiptSources(copy, f) : undefined,
+    })
   audit(copy, op, key, message, settingsOps.includes(op) ? f.id : undefined)
   copy.seq++
   Object.assign(db, copy)

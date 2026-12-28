@@ -1,3 +1,6 @@
+import * as Popover from '@radix-ui/react-popover'
+import * as Dialog from '@radix-ui/react-dialog'
+import { Ellipsis, UserRoundCog, PackageCheck, X } from 'lucide-react'
 import { Logs } from '@/settings/History'
 import { Feedback } from '@/components/ui/feedback'
 import { Form, FormArea, FormInput } from '@/components/ui/form'
@@ -20,7 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Panel, State } from '@/shared/ui'
 import { fields, useAction, useWork } from './Session'
 import { canOwnProduct, type Fields, type Note } from './types'
-import type { Product, Directory, Release } from '@/product/model'
+import type { Product, Release } from '@/product/model'
 import { useRead } from '@/shared/api'
 
 export function CommandForm({
@@ -28,6 +31,7 @@ export function CommandForm({
   data = {},
   children,
   label,
+  tip,
   clear = false,
   disabled = false,
   onSaved,
@@ -46,6 +50,7 @@ export function CommandForm({
   data?: Fields
   children?: ReactNode
   label: string
+  tip?: string
   clear?: boolean
   disabled?: boolean
   onSaved?: (submitted: Fields) => void
@@ -120,6 +125,7 @@ export function CommandForm({
       ) : (
         <Button
           {...button}
+          data-fn-tip={tip}
           type="submit"
           disabled={busy || disabled}
           variant={primary ? 'primary' : 'outline'}
@@ -447,7 +453,7 @@ export function useOpenEdition(productId: string) {
   }
 }
 
-export function FirstEdition({ p, dir }: { p: Product; dir: Directory }) {
+export function FirstEdition({ p }: { p: Product }) {
   const [create, setCreate] = useState(false)
   const { open, recovery } = useOpenEdition(p.id)
   return (
@@ -460,7 +466,7 @@ export function FirstEdition({ p, dir }: { p: Product; dir: Directory }) {
           </button>
         }
       >
-        <p>尚无版本。建立首版后，可在产品详情完善标准、资产和代码。</p>
+        <p>尚无版本。建立首版后，可在产品详情选择功能、整理资产和固定代码。</p>
         {create && !recovery && (
           <CommandForm
             op="createEdition"
@@ -473,7 +479,6 @@ export function FirstEdition({ p, dir }: { p: Product; dir: Directory }) {
         )}
         {recovery}
       </Panel>
-      <CapabilityCatalog p={p} dir={dir} />
     </div>
   )
 }
@@ -481,113 +486,167 @@ export function FirstEdition({ p, dir }: { p: Product; dir: Directory }) {
 export function ProductManagement({ p }: { p: Product }) {
   const { a, w, s } = useWork()
   const ask = useConfirm()
+  const [mode, setMode] = useState<'scope' | 'transfer'>()
+  const [menu, setMenu] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const people = w.people.filter((x) => canOwnProduct(x, s.presetEnabled) && x.id !== a.id)
   if (a.id !== p.ownerRef || (!people.length && !p.releases.length)) return null
+  const support = mode === 'scope'
   return (
-    <details className="product-more">
-      <summary className="link">更多</summary>
-      <div className="panel manage-product stack">
-        {p.releases.length > 0 && (
-          <details>
-            <summary>发布支持范围</summary>
-            {p.releases.map((x) => (
-              <Support key={x.id} id={x.id} productId={p.id} />
-            ))}
-          </details>
-        )}
-        {people.length > 0 && (
-          <details>
-            <summary>移交维护责任</summary>
-            <CommandForm
-              op="handover"
-              label="确认移交"
-              data={{ productId: p.id, seq: String(p.seq) }}
-              confirm={(f) =>
-                ask({
-                  title:
-                    '移交「' + p.name + '」给' + people.find((x) => x.id === f.owner)?.displayName + '？',
-                  detail: '工作稿、在途回流和未完成的跟进事项将由接任人维护。原预览失效，你将失去维护权限。',
-                  action: '移交产品',
-                  cancel: '取消',
-                })
-              }
-            >
-              <Select field name="owner" aria-label="接任人" defaultValue="" required>
-                <option value="">请选择接任人</option>
-                {people.map((x) => (
-                  <option value={x.id} key={x.id}>
-                    {x.displayName}
-                  </option>
-                ))}
-              </Select>
-              <Input name="basis" label="交接依据" />
-            </CommandForm>
-          </details>
-        )}
-      </div>
-    </details>
+    <>
+      <Popover.Root open={menu} onOpenChange={setMenu}>
+        <Popover.Trigger ref={trigger} className="product-more" aria-label="更多" data-fn-tip="更多产品操作">
+          <Ellipsis size={17} aria-hidden />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            className="product-commands"
+            data-fn
+            align="end"
+            sideOffset={6}
+            collisionPadding={12}
+            onCloseAutoFocus={(e) => {
+              if (mode) e.preventDefault()
+            }}
+          >
+            {p.releases.length > 0 && (
+              <Popover.Close asChild>
+                <button onClick={() => setMode('scope')}>
+                  <PackageCheck />
+                  发布支持范围
+                </button>
+              </Popover.Close>
+            )}
+            {people.length > 0 && (
+              <Popover.Close asChild>
+                <button onClick={() => setMode('transfer')}>
+                  <UserRoundCog />
+                  移交维护责任
+                </button>
+              </Popover.Close>
+            )}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <Dialog.Root
+        open={!!mode}
+        onOpenChange={(open) => {
+          if (!open) setMode(undefined)
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="overlay" />
+          <Dialog.Content
+            className="dialog product-info product-info-drawer product-admin"
+            onCloseAutoFocus={(ev) => {
+              ev.preventDefault()
+              trigger.current?.focus()
+            }}
+          >
+            <Dialog.Title>{support ? '发布支持范围' : '移交维护责任'}</Dialog.Title>
+            <Dialog.Description>
+              {p.name} ·{' '}
+              {support
+                ? '管理各版本是否允许新项目采用，已绑定项目保持原版。'
+                : '移交后，由接任人负责草稿、发布和项目回流。'}
+            </Dialog.Description>
+            <Dialog.Close className="tool" aria-label="关闭">
+              <X />
+            </Dialog.Close>
+            {support ? (
+              p.releases.map((x) => (
+                <section key={x.id}>
+                  <h3>{x.label}</h3>
+                  <Support id={x.id} productId={p.id} />
+                </section>
+              ))
+            ) : (
+              <CommandForm
+                op="handover"
+                label="确认移交"
+                cancel={() => setMode(undefined)}
+                data={{ productId: p.id, seq: String(p.seq) }}
+                confirm={(f) =>
+                  ask({
+                    title:
+                      '移交「' + p.name + '」给' + people.find((x) => x.id === f.owner)?.displayName + '？',
+                    detail:
+                      '工作稿、在途回流和未完成的跟进事项将由接任人维护。原预览失效，你将失去维护权限。',
+                    action: '移交产品',
+                    cancel: '取消',
+                  })
+                }
+              >
+                <Select field name="owner" aria-label="接任人" defaultValue="" required>
+                  <option value="">请选择接任人</option>
+                  {people.map((x) => (
+                    <option value={x.id} key={x.id}>
+                      {x.displayName}
+                    </option>
+                  ))}
+                </Select>
+                <Input name="basis" label="交接依据" />
+              </CommandForm>
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   )
 }
 
-export function CapabilityCatalog({ p, dir, edition }: { p: Product; dir: Directory; edition?: Edition }) {
+export function CapabilityCatalog({
+  p,
+  edition,
+  sources,
+}: {
+  p: Product
+  edition: Edition
+  sources: string[]
+}) {
   const { w } = useWork()
   const [inputs, setInputs] = useState<Fields>({})
-  const data = { productId: p.id, seq: String(p.seq) }
+  const data = {
+    productId: p.id,
+    productSeq: String(p.seq),
+    draft: edition.id,
+    draftSeq: String(edition.seq),
+  }
+  const proposals = w.proposals.filter(
+    (c) => c.productId === p.id && !!c.source && sources.includes(c.source),
+  )
+  if (!proposals.length) return null
   return (
-    <Panel title={edition ? '定义与纳入能力' : '产品能力目录'}>
-      {dir.definitions
-        .filter(
-          (d) =>
-            p.capabilityIds.includes(d.id) && !edition?.capabilities.some((c) => c.capabilityId === d.id),
-        )
-        .map((d) => (
-          <div className="line" key={d.id}>
-            {d.name}
-            <small>{d.statement}</small>
-            {edition && (
-              <>
-                <span className="chip">未纳入本版</span>
-                <Act op="editEdition" data={{ id: edition.id, seq: String(edition.seq), cap: d.id }}>
-                  纳入 {d.name}
-                </Act>
-              </>
-            )}
-          </div>
-        ))}
-      <CommandForm op="startCapability" label="起草能力" data={data} clear>
-        <Input name="statement" label="一句话描述能力" />
-      </CommandForm>
-      {w.proposals
-        .filter((c) => c.productId === p.id)
-        .map((c) => (
-          <div key={c.id}>
-            <CommandForm op="editCapability" label="更新定义" data={{ ...data, id: c.id }}>
-              <FormInput
-                required
-                name="statement"
-                aria-label="工作定义"
-                value={inputs[c.id] ?? c.statement}
-                onChange={(e) => setInputs({ ...inputs, [c.id]: e.target.value })}
-              />
+    <Panel title="资料中待确认的功能">
+      {proposals.map((c, index) => (
+        <div key={c.id}>
+          <CommandForm
+            op="maintainProduct"
+            label="更新定义"
+            data={{ ...data, action: 'proposal-edit', proposal: c.id, proposalSeq: String(c.seq) }}
+          >
+            <FormInput
+              required
+              name="statement"
+              aria-label="工作定义"
+              id={index === 0 ? 'first-proposal-' + edition.id : undefined}
+              value={inputs[c.id] ?? c.statement}
+              onChange={(e) => setInputs({ ...inputs, [c.id]: e.target.value })}
+            />
+          </CommandForm>
+          {(inputs[c.id] ?? c.statement) !== c.statement ? (
+            <Feedback tone="warning">请先更新定义。已保存　{c.statement}</Feedback>
+          ) : (
+            <CommandForm
+              op="maintainProduct"
+              data={{ ...data, action: 'proposal', proposal: c.id, proposalSeq: String(c.seq) }}
+              label="确认并纳入本版"
+            >
+              <Input name="name" label="能力名称" />
             </CommandForm>
-            {(inputs[c.id] ?? c.statement) !== c.statement ? (
-              <Feedback tone="warning">请先更新定义。已保存　{c.statement}</Feedback>
-            ) : (
-              <CommandForm
-                op="confirmCapability"
-                data={{
-                  ...data,
-                  id: c.id,
-                  ...(edition ? { edition: edition.id, editionSeq: String(edition.seq) } : {}),
-                }}
-                label={edition ? '确认并纳入本版' : '确认能力'}
-                secondary={edition ? { label: '仅存入产品目录', data: { edition: '' } } : undefined}
-              >
-                <Input name="name" label="能力名称" />
-              </CommandForm>
-            )}
-          </div>
-        ))}
+          )}
+        </div>
+      ))}
     </Panel>
   )
 }

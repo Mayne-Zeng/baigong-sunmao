@@ -129,7 +129,22 @@ export async function code(path: string, signal: AbortSignal) {
 
 // Extra view labels come from the local directory. Check all actionable references against typed reads.
 export async function projectInfo(t: import('@/projects/model').TaskView, signal: AbortSignal) {
-  const { project: p, connection: c } = t
+  const { project: p } = t
+  // A project can be received before this user has connected a task. An unconfirmed
+  // connection must never expose task content, even if the sample includes it.
+  const missingGrant = t.connection.read && !t.connection.grantId
+  const c: typeof t.connection = missingGrant
+    ? {
+        project: t.connection.project,
+        person: t.connection.person,
+        epoch: t.connection.epoch,
+        read: false,
+        write: false,
+        model: false,
+        paused: false,
+        memory: '',
+      }
+    : t.connection
   const read = <T>(path: string) => request<T>(path, { signal })
   const root = 'projects/' + p.id
   const [receipts, links, load, grant, setting, memory] = await Promise.all([
@@ -164,12 +179,31 @@ export async function projectInfo(t: import('@/projects/model').TaskView, signal
       memory.seq !== c.memorySeq)
   )
     unavailable()
-  const visible = receipts.items.map(
-    (row) =>
-      t.receipts.find((r) => r.id === row.id && r.event === row.label && r.seq === row.seq) ?? unavailable(),
-  )
+  const visible = receipts.items.map((row) => {
+    const r = t.receipts.find((r) => r.id === row.id && r.event === row.label && r.seq === row.seq)
+    if (!r) unavailable()
+    if (!missingGrant) return r
+    const { id, event, project, owner, task, target, share, withdrawn, seq, state, time } = r
+    return {
+      id,
+      event,
+      project,
+      owner,
+      task,
+      target,
+      share,
+      withdrawn,
+      seq,
+      state,
+      time,
+      body: '',
+      corrections: [],
+    }
+  })
   return {
     ...t,
+    items: c.read ? t.items : [],
+    pendingReviews: c.read ? t.pendingReviews : undefined,
     receipts: visible,
     connection: {
       ...c,

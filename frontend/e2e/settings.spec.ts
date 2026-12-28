@@ -133,7 +133,7 @@ test('LDAP 目录同步幂等，企业账号隐藏生命周期操作，只能调
   await logout(p)
   await login(p, 'product')
   await p.goto('/products/p-2')
-  await p.locator('.product-more > summary').click()
+  await p.getByRole('button', { name: '更多', exact: true }).click()
   await p.getByText('移交维护责任').click()
   await p.getByLabel('接任人').click()
   await expect(p.getByRole('option').filter({ hasText: '项目负责人' })).toBeVisible()
@@ -225,7 +225,8 @@ test('新增个人账号首次改密后可登录，撤销账号后历史登录�
 
 test('协作成员可在助手查看本人用量，不能修改系统模型策略', async ({ page }) => {
   await login(page, 'member')
-  await page.getByRole('link', { name: '智能助手', exact: true }).click()
+  await page.getByRole('button', { name: '智能助手', exact: true }).click()
+  await page.getByRole('link', { name: '完整会话' }).click()
   const usage = page.waitForResponse((r) => r.url().endsWith('/api/v1/models/usage'))
   await page.getByRole('button', { name: '模型与智能体' }).click()
   expect((await usage).status()).toBe(200)

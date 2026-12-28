@@ -173,7 +173,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
         <Feedback
           className="notice"
           actions={
-            <button type="button" className="feedback-close" aria-label="关闭提示" onClick={() => setError('')}>
+            <button
+              type="button"
+              className="feedback-close"
+              aria-label="关闭提示"
+              onClick={() => setError('')}
+            >
               <X size={15} />
             </button>
           }
@@ -255,7 +260,7 @@ function Workspace({
       void client.invalidateQueries({
         queryKey: ['workspace'],
         predicate: (q) =>
-          /^(projects|instances|assistant|packages|imports|operations|issues|agents|models|memories)(\/|$)/.test(
+          /^(directory|products|projects|instances|assistant|packages|imports|operations|issues|agents|models|memories)(\/|$)/.test(
             String(q.queryKey[1]),
           ),
       })
@@ -334,7 +339,8 @@ function Workspace({
           'remember',
           'editMemory',
           'resolveIssue',
-          'assignReview',
+          'maintainProduct',
+          'handover',
         ].includes(op)
       ) {
         const changes = new BroadcastChannel('sunmao-scope')

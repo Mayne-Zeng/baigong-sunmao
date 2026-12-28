@@ -38,7 +38,13 @@ export type Project = {
   loadId: string
   module?: string
   instanceId: string
-  configuration?: { seq: number; ref: string; tools?: string[]; instruction?: string; instructionRef?: string }
+  configuration?: {
+    seq: number
+    ref: string
+    tools?: string[]
+    instruction?: string
+    instructionRef?: string
+  }
   id: string
   name: string
   mode: '整版' | '首建' | '单借'
@@ -124,4 +130,26 @@ export type TaskView = {
   matches: boolean
   receipts: Receipt[]
   items: { id: string; revision: string; name: string; body: string }[]
+}
+
+// Engineering files are separate from a revision's free-form text and private drafts.
+export type ProjectFile = {
+  assetId: string
+  revision: string
+  projectPath: string
+  sourceRef: string
+  sha256: string
+  executable: boolean
+  content: string
+}
+export type DeliveryOriginal = Pick<
+  import('../studio/model').Original,
+  'id' | 'name' | 'category' | 'revision' | 'revisions'
+>
+export type DeliverySnapshot = {
+  projectId: string
+  instance: string
+  refs: string[]
+  originals: DeliveryOriginal[]
+  files: ProjectFile[]
 }

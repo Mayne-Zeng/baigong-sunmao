@@ -64,7 +64,6 @@ function find(db: Workspace, a: Person, id: string, issueId?: string) {
   const view = packageView(db, batch.draft)
   check(
     view.owner === a.id ||
-      view.review.delegate === a.id ||
       (issueId && view.review.conflicts?.some((x) => x.id === issueId && x.recipient === a.id)),
     '需要产品授权',
     'ACCESS_DENIED',

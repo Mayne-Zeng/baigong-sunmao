@@ -1,3 +1,7 @@
+import { appendDescription, readEntries } from './entries'
+import { EntryEditor } from './EntryEditor'
+import { SkillDirectory } from './SkillDirectory'
+import type { FileEntry } from './model'
 import { Feedback } from '@/components/ui/feedback'
 import { FormArea } from '@/components/ui/form'
 import { useState } from 'react'
@@ -19,24 +23,37 @@ export function Author({
   value,
   change,
   register = false,
+  files = [],
+  original,
+  changeFiles,
 }: {
   kind: Kind
   value: string
   change: (s: string) => void
   register?: boolean
+  files?: FileEntry[]
+  original?: FileEntry[]
+  changeFiles?: (files: FileEntry[]) => void
 }) {
   const [open, expand] = useState(false)
   const [draft, set] = useState<Record<string, string>>({})
   const [error, fail] = useState('')
   const fields = templates[kind]
   const labels = fields.filter((field) => draft[field]?.trim())
-  const add = (text: string) => change(value + (value ? '\n\n' : '') + text)
+  const add = (text: string) => {
+    const next = appendDescription(kind, value, text)
+    change(next)
+    if (mirror) changeFiles?.(files.map((f) => (f === entry ? { ...f, body: next } : f)))
+  }
+  const structured = readEntries(kind, value)
+  const entry = kind === 'skill' && files.find((f) => f.path === 'SKILL.md')
+  const mirror = entry && entry.body === value
   const label = register ? '原件内容' : '编辑原文'
   return (
     <section className="asset-author">
       <div className="line">
         <div className="actions">
-          <b>{label}</b>
+          <b>{structured.rows.length ? '分条维护' : kind === 'skill' ? '文件与说明' : label}</b>
           <small>{value.length.toLocaleString()} 字符</small>
         </div>
         <div className="actions">
@@ -69,13 +86,29 @@ export function Author({
           </button>
         </div>
       </div>
+      {kind === 'skill' && changeFiles ? (
+        <SkillDirectory
+          files={files}
+          change={(next) => {
+            changeFiles(next)
+            const entry = next.find((f) => f.path === 'SKILL.md')
+            if (entry && (!value || mirror)) change(entry.body)
+          }}
+          original={original}
+        />
+      ) : (
+        <EntryEditor kind={kind} value={value} change={change} />
+      )}
       {error && <Feedback>{error}</Feedback>}
       {open && (
         <div className="asset-fields">
           {fields.map((field) => (
             <label key={field}>
               {field}
-              <FormArea value={draft[field] ?? ''} onChange={(e) => set({ ...draft, [field]: e.target.value })} />
+              <FormArea
+                value={draft[field] ?? ''}
+                onChange={(e) => set({ ...draft, [field]: e.target.value })}
+              />
             </label>
           ))}
           <div className="actions">
@@ -90,18 +123,30 @@ export function Author({
             >
               追加到原文
             </button>
-            <small>只保存下方原文，字段可分次追加。</small>
+            <small>追加为文字说明。需要逐条维护时，请使用上方表格。</small>
           </div>
         </div>
       )}
-      <FormArea
-        required={register}
-        name={register ? 'body' : undefined}
-        aria-label={label}
-        value={value}
-        onChange={(e) => change(e.target.value)}
-        placeholder={'填写' + kinds[kind] + '原文，或按字段分条录入'}
-      />
+      {structured.rows.length || mirror ? (
+        <>
+          <input type="hidden" name={register ? 'body' : undefined} value={value} />
+          {!!structured.rows.length && (
+            <details>
+              <summary>查看当前原文</summary>
+              <pre>{value}</pre>
+            </details>
+          )}
+        </>
+      ) : (
+        <FormArea
+          required={register}
+          name={register ? 'body' : undefined}
+          aria-label={label}
+          value={value}
+          onChange={(e) => change(e.target.value)}
+          placeholder={'填写' + kinds[kind] + '原文，或按字段分条录入'}
+        />
+      )}
     </section>
   )
 }

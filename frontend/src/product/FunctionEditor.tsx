@@ -1,0 +1,342 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import { useState } from 'react'
+import { X } from 'lucide-react'
+import { FormArea, FormInput } from '@/components/ui/form'
+import { Button } from '@/components/ui/button'
+import { Feedback } from '@/components/ui/feedback'
+import { Search } from '@/shared/ui'
+import { useWork } from '@/work/Session'
+import { useRead } from '@/shared/api'
+import { useDiscard } from '@/components/ui/use-discard'
+import { useConfirm } from '@/components/ui/confirm'
+import { Author } from '@/studio/Author'
+import type { FileEntry, Original } from '@/studio/model'
+import { CommandForm, Input } from '@/work/Forms'
+import { AssetPreview, EditOriginal } from './AssetPreview'
+import { Candidates } from './Candidates'
+import { projectEdition, kindNames, type Props, type Focus } from './views'
+import { type DraftFunction } from './daily'
+import type { AssetInfo } from './model'
+import './daily.css'
+
+function OriginalForm({
+  data,
+  asset,
+  save,
+  cancel,
+  used,
+}: {
+  data: Record<string, string>
+  asset: AssetInfo
+  save: () => void
+  cancel: () => void
+  used: string[]
+}) {
+  const { a } = useWork()
+  const q = useRead<Original>('assets/' + asset.id)
+  const item = q.data,
+    rev = item?.revisions.find((x) => x.revision === asset.revision)
+  const [input, change] = useState<string>(),
+    [files, set] = useState<FileEntry[]>()
+  const ask = useConfirm()
+  if (q.isLoading) return <p>正在核对原件修订…</p>
+  if (q.error || !item || !rev) return <Feedback>当前修订不可读，请返回重新选择。</Feedback>
+  if (!asset.editable || item.owner !== a.id)
+    return <Feedback>当前账号只能查看这份原件，请联系原件维护人。</Feedback>
+  if (item.revision !== asset.revision)
+    return (
+      <Feedback>
+        本稿固定修订 {asset.revision}，最新修订为 {item.revision}
+        。请关闭弹窗，核对原件后选择「采用最新修订」。
+      </Feedback>
+    )
+  if (item.working || item.draft !== undefined)
+    return (
+      <Feedback>
+        资产中心有未完成的工作稿，请先完成原件编辑。
+        {asset.editable && <EditOriginal id={asset.id} revision={asset.revision} name={asset.name} />}
+      </Feedback>
+    )
+  return (
+    <CommandForm
+      op="maintainProduct"
+      data={{
+        ...data,
+        action: 'revise',
+        asset: asset.id,
+        revision: asset.revision,
+        files: JSON.stringify(files ?? rev.files ?? []),
+        assetSeq: String(item.seq ?? 1),
+      }}
+      label="保存修订并用于本稿"
+      cancel={cancel}
+      onSaved={save}
+      confirm={() =>
+        ask({
+          title: '将新修订用于当前版本草稿？',
+          detail:
+            '本稿以下功能将使用同一修订并重新核验：' + used.join('、') + '。其他草稿和发布版保持原修订。',
+          action: '确认修订',
+        })
+      }
+    >
+      <div className="feature-note">
+        {asset.name} · {asset.revision}　{used.length} 项功能正在使用
+      </div>
+      <Author
+        kind={asset.category}
+        value={input ?? rev.body}
+        change={change}
+        files={files ?? rev.files ?? []}
+        changeFiles={set}
+        original={rev.files}
+        register
+      />
+    </CommandForm>
+  )
+}
+
+export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
+  const { product: p, edition: e, dir } = view
+  const [seq] = useState(() => ({
+    draft: e.id,
+    draftSeq: String(e.seq),
+    productId: p.id,
+    productSeq: String(p.seq),
+  }))
+  const [dirty, mark] = useState(false),
+    [query, search] = useState(''),
+    [body, setBody] = useState(''),
+    [files, edit] = useState<FileEntry[]>([])
+  const discard = useDiscard(
+    (dirty && focus.task !== '关联资产') || !!body || !!files.length,
+    '放弃未保存的内容？',
+    '离开后，本次尚未保存的输入会丢失。',
+    '放弃并返回',
+  )
+  const close = () => view.requestEdit(undefined)
+  const cancel = async () => {
+    if (await discard()) close()
+  }
+  const { caps, pins } = projectEdition(view)
+  const items: DraftFunction[] = caps.flatMap((c) =>
+    c.name
+      ? [
+          {
+            id: c.capabilityId,
+            name: c.name,
+            domain: c.domain ?? '未分组',
+            statement: c.statement ?? '',
+            requirement: c.requirement,
+            variation: c.variation,
+            assets: pins
+              .filter((pin) => pin.uses.some((u) => u.capabilityId === c.capabilityId))
+              .map((pin) => ({ id: pin.assetId, revision: pin.revision })),
+          },
+        ]
+      : [],
+  )
+  const current = items.find((x) => x.id === focus.cap)
+  const { task, category } = focus
+  const data = { ...seq, cap: focus.cap ?? '', category }
+  const matched = dir.assets.filter(
+    (x) =>
+      x.productIds?.includes(p.id) &&
+      x.category === category &&
+      x.name.toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  const batch = task === '新建能力' || task === '导入功能清单' || task === '从资产提炼'
+  const asset = dir.assets.find((x) => x.id === focus.asset)
+  const used = items.filter((c) => c.assets.some((x) => x.id === focus.asset))
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(value) => {
+        if (!value) void cancel()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="overlay" />
+        <Dialog.Content
+          className={'dialog feature-editor ' + (task === '编辑功能' ? 'feature-narrow' : '')}
+          onPointerDownOutside={(ev) => ev.preventDefault()}
+        >
+          <div className="heading">
+            <Dialog.Title>{task}</Dialog.Title>
+            <Dialog.Close className="tool" aria-label="关闭">
+              <X />
+            </Dialog.Close>
+          </div>
+          <Dialog.Description>
+            {p.name} / {e.version} 工作稿{current ? ' / ' + current.name : ''}
+            {!batch && task !== '编辑功能' ? ' / ' + kindNames[category] : ''}
+          </Dialog.Description>
+          <div
+            className="feature-editor-body"
+            onChangeCapture={(ev) => {
+              if ((ev.target as HTMLInputElement).type !== 'search') mark(true)
+            }}
+          >
+            {batch ? (
+              <Candidates
+                mode={task}
+                data={seq}
+                caps={items}
+                assets={dir.assets}
+                close={cancel}
+                done={(name) => {
+                  close()
+                  view.selectCap(name)
+                }}
+              />
+            ) : !current ? (
+              <Feedback>所选草稿没有这项功能，请关闭后核对功能清单。</Feedback>
+            ) : task === '编辑功能' ? (
+              <CommandForm
+                op="maintainProduct"
+                label="保存到本稿"
+                data={{ ...data, action: 'define' }}
+                cancel={cancel}
+                onSaved={close}
+              >
+                <div className="daily-fields">
+                  <label>
+                    一级分组
+                    <FormInput
+                      aria-label="一级分组"
+                      name="domain"
+                      defaultValue={current.domain}
+                      required
+                      maxLength={80}
+                    />
+                  </label>
+                  <label>
+                    功能名称
+                    <FormInput
+                      aria-label="功能名称"
+                      name="name"
+                      defaultValue={current.name}
+                      required
+                      maxLength={120}
+                    />
+                  </label>
+                  <label>
+                    业务定义
+                    <FormArea
+                      aria-label="业务定义"
+                      name="statement"
+                      defaultValue={current.statement}
+                      required
+                      maxLength={2000}
+                    />
+                  </label>
+                  <label>
+                    统一要求
+                    <FormArea
+                      aria-label="统一要求"
+                      name="requirement"
+                      defaultValue={current.requirement}
+                      placeholder="例如，主号不可删除"
+                    />
+                  </label>
+                  <label>
+                    地方可调整范围
+                    <FormArea
+                      aria-label="地方可调整范围"
+                      name="variation"
+                      defaultValue={current.variation}
+                      placeholder="例如，群组人数上限按业务配置确定"
+                    />
+                  </label>
+                </div>
+              </CommandForm>
+            ) : task === '关联资产' ? (
+              <>
+                <Search
+                  icon
+                  label="搜索可关联原件"
+                  placeholder={'搜索本产品的' + kindNames[category]}
+                  value={query}
+                  onChange={search}
+                />
+                <div className="link-sources">
+                  {matched.map((item) => {
+                    const pin = pins.find((x) => x.assetId === item.id)
+                    const linked = current.assets.some((x) => x.id === item.id)
+                    return (
+                      <div className="feature-library-row" key={item.id}>
+                        <div>
+                          <AssetPreview id={item.id} revision={pin?.revision ?? item.revision} fixed={!!pin}>
+                            <button type="button" className="candidate-name" data-fn-tip="预览将关联的修订">
+                              <b>{item.name}</b>
+                            </button>
+                          </AssetPreview>
+                          <small>
+                            {pin ? '本稿固定 ' + pin.revision : '原件修订 ' + item.revision}
+                            {item.listedIn?.includes(p.id) ? ' · 公共资产' : ''}
+                          </small>
+                        </div>
+                        {linked ? (
+                          <span className="chip">已关联</span>
+                        ) : (
+                          <CommandForm
+                            op="maintainProduct"
+                            label="关联此原件"
+                            data={{
+                              ...data,
+                              action: 'link',
+                              asset: item.id,
+                              revision: pin?.revision ?? item.revision,
+                            }}
+                            onSaved={close}
+                          >
+                            <></>
+                          </CommandForm>
+                        )}
+                      </div>
+                    )
+                  })}
+                  {!matched.length && <p>本产品当前分类没有匹配的原件。</p>}
+                </div>
+                <div className="modal-footer">
+                  <Button variant="outline" onClick={cancel}>
+                    取消
+                  </Button>
+                  <Button onClick={() => view.requestEdit({ ...focus, task: '新增资产' })}>新增并关联</Button>
+                </div>
+              </>
+            ) : task === '新增资产' ? (
+              <CommandForm
+                op="maintainProduct"
+                label="新建并关联本稿"
+                data={{ ...data, action: 'create', files: JSON.stringify(files) }}
+                onSaved={close}
+                cancel={cancel}
+              >
+                <Input name="name" label="资产名称" />
+                <Author
+                  kind={category}
+                  value={body}
+                  change={setBody}
+                  register
+                  files={files}
+                  changeFiles={edit}
+                />
+              </CommandForm>
+            ) : asset && used.some((c) => c.id === current.id) ? (
+              <OriginalForm
+                data={data}
+                asset={{ ...asset, revision: current.assets.find((x) => x.id === asset.id)!.revision }}
+                used={used.map((c) => c.name)}
+                save={close}
+                cancel={cancel}
+              />
+            ) : (
+              <Feedback>当前草稿中找不到该原件，请核对实际引用。</Feedback>
+            )}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

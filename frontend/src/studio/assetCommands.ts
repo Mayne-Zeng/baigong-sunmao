@@ -42,7 +42,7 @@ export async function prepareAsset(
   ) => ({ operationId, path, body, message, scope, version })
   switch (op) {
     case 'registerAsset': {
-      const sourceKey = await stage(headers, body, [])
+      const sourceKey = await stage(headers, body, JSON.parse(f.files??'[]'))
       const dependency = f.dependency ?? ''
       const ownershipRef = await ref(
         'ownership',

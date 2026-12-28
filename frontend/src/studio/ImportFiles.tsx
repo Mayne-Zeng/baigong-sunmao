@@ -5,9 +5,12 @@ import { useId, useContext, useEffect, useState, useRef } from 'react'
 import { FileUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAction, useWork } from '@/work/Session'
-import { request } from '@/shared/api'
+import { Candidates } from '@/product/Candidates'
+import { listCandidates, type Candidate } from '@/product/daily'
+import { State } from '@/shared/ui'
+import { request, useRead } from '@/shared/api'
 import type { FileToken } from '@/shared/wire'
-import { topics } from '@/product/model'
+import { topics, type Product } from '@/product/model'
 import type { PackageView } from './model'
 import { extract, type Excerpt } from './extract'
 
@@ -15,17 +18,68 @@ type Choice = {
   id: string
   file: File
   rows: Excerpt[]
+  candidates?: Candidate[]
   topic: number
   capability: string
   allowed: boolean
   error?: string
   token?: FileToken
 }
-export function ImportFiles({ view }: { view: PackageView }) {
+function SheetCandidates({
+  view,
+  initial,
+  close,
+  done,
+}: {
+  view: PackageView
+  initial: Candidate[]
+  close: () => void
+  done: () => void
+}) {
+  const product = view.edition.productId
+  const q = useRead<Product>('products/' + product)
+  const [seq, remember] = useState<number>()
+  const [version] = useState(view.edition.seq)
+  useEffect(() => {
+    if (seq === undefined && q.data) remember(q.data.seq)
+  }, [q.data, seq])
+  if (!q.data || q.error || seq === undefined) return <State error={q.error} retry={() => void q.refetch()} />
+  const caps = view.edition.capabilities.flatMap((c) =>
+    view.definitions
+      .filter((d) => d.id === c.definitionRef)
+      .map((d) => ({ ...d, id: c.capabilityId, assets: [] })),
+  )
+  return (
+    <Candidates
+      mode="导入功能清单"
+      initial={initial}
+      caps={caps}
+      assets={[]}
+      data={{
+        productId: product,
+        productSeq: String(seq),
+        draft: view.edition.id,
+        draftSeq: String(version),
+      }}
+      close={close}
+      done={done}
+    />
+  )
+}
+export function ImportFiles({
+  view,
+  onCatalogue,
+  working,
+  setWorking: set,
+}: {
+  view: PackageView
+  onCatalogue?: () => void
+  working: boolean
+  setWorking: (working: boolean) => void
+}) {
   const { a, s } = useWork()
   const { button, notice, run, busy, clear } = useAction()
   const [files, choose] = useState<Choice[]>([])
-  const [working, set] = useState(false)
   const [error, fail] = useState('')
   const track = useContext(DraftEdits)
   const fieldId = useId()
@@ -67,6 +121,13 @@ export function ImportFiles({ view }: { view: PackageView }) {
         }
         try {
           item.rows = await extract(file)
+          if (
+            /\.(xlsx|csv|tsv)$/i.test(file.name) &&
+            /(功能名称|能力名称|功能点|业务能力)/.test(item.rows[0]?.text ?? '')
+          ) {
+            const rows = listCandidates(item.rows, file.name)
+            if (rows.length && rows.length < item.rows.length) item.candidates = rows
+          }
         } catch (e) {
           item.error = (e as Error).message
         }
@@ -83,7 +144,7 @@ export function ImportFiles({ view }: { view: PackageView }) {
     set(true)
     clear?.()
     fail('')
-    const selected = files.filter((f) => !f.error)
+    const selected = files.filter((f) => !f.error && !f.candidates)
     try {
       const sources = []
       for (const item of selected) {
@@ -135,7 +196,10 @@ export function ImportFiles({ view }: { view: PackageView }) {
       <div className="line">
         <div>
           <h3>{current ? '补传资料' : '从项目资料整理'}</h3>
-          <p>支持 DOCX、XLSX、文字 PDF 和 UTF-8 文本。选择后先核对出处，未勾选的文件仅供人工处理。</p>
+          <p>
+            支持 DOCX、XLSX、文字 PDF 和 UTF-8 文本。此处保留业务资料与出处。功能表请用「能力与资产 →
+            导入功能清单」。未勾选的文件仅供人工处理。
+          </p>
         </div>
         <label className="pick">
           <FileUp size={16} />
@@ -166,14 +230,24 @@ export function ImportFiles({ view }: { view: PackageView }) {
               <X />
             </button>
           </div>
-          {item.error ? (
+          {item.candidates ? (
+            <SheetCandidates
+              view={view}
+              initial={item.candidates}
+              close={() => choose((old) => old.filter((x) => x.id !== item.id))}
+              done={() => {
+                choose((old) => old.filter((x) => x.id !== item.id))
+                onCatalogue?.()
+              }}
+            />
+          ) : item.error ? (
             <Feedback tone="warning">待补传 · {item.error}</Feedback>
           ) : (
             <>
               <div className="actions">
                 <Select
                   disabled={working}
-                  aria-label={item.file.name + ' 对应标准'}
+                  aria-label={item.file.name + ' 资料主题'}
                   value={item.topic}
                   onValueChange={(next) => change(item.id, { topic: Number(next) })}
                 >
@@ -187,7 +261,7 @@ export function ImportFiles({ view }: { view: PackageView }) {
                   disabled={working}
                   value={item.capability}
                   aria-label={item.file.name + ' 能力名称'}
-                  placeholder="新能力名称，留空仅作标准依据"
+                  placeholder="新能力名称，留空仅作资料依据"
                   onChange={(ev) => change(item.id, { capability: ev.target.value })}
                 />
                 <label>
@@ -210,16 +284,16 @@ export function ImportFiles({ view }: { view: PackageView }) {
       ))}
       {notice}
       {error && <Feedback>{error}</Feedback>}
-      {!!files.length && (
+      {files.some((f) => !f.candidates) && (
         <Button
           {...button}
           loading={working || button.loading}
           failed={button.failed || !!error}
-          disabled={working || busy || !files.some((x) => !x.error)}
+          disabled={working || busy || !files.some((x) => !x.error && !x.candidates)}
           onClick={upload}
         >
-          {working ? '正在处理…' : current ? '确认补传' : '确认导入'} · {files.filter((f) => !f.error).length}{' '}
-          份
+          {working ? '正在处理…' : current ? '确认补传' : '确认导入'} ·{' '}
+          {files.filter((f) => !f.error && !f.candidates).length} 份
         </Button>
       )}
     </div>

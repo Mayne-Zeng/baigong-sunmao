@@ -82,8 +82,19 @@ export type Edition = {
   }[]
   edges: { fromCap: string; toCap: string; conditionRef: string; locatorRef: string }[]
 }
-export type Definition = { id: string; name: string; domain: string; statement: string }
+export type Definition = {
+  capabilityId?: string
+  requirement?: string
+  variation?: string
+  sources?: string[]
+  id: string
+  name: string
+  domain: string
+  statement: string
+}
 export type AssetInfo = {
+  productIds?: string[]
+  editable?: boolean
   id: string
   name: string
   category: Kind

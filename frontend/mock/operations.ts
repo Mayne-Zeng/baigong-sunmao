@@ -1,3 +1,6 @@
+import { refreshSummary } from './summary.ts'
+import { packageView } from './edition.ts'
+import { appendDescription } from '../src/studio/entries.ts'
 import { receiptText } from './receipt.ts'
 import { taskView } from './projects.ts'
 import { independent } from './work.ts'
@@ -565,7 +568,7 @@ function improve(db: Workspace, a: Person, op: string, f: Fields) {
   const base = need(source.revisions.find((x) => x.revision === pin.revision && !x.blocked))
   const accepted = c.parts.filter((_, i) => f['exclude' + i] !== 'on')
   check(accepted.length, '请至少保留一项改进')
-  const body = base.body + '\n' + accepted.map((x) => x.text).join('\n')
+  const body = appendDescription(source.category, base.body, accepted.map((x) => x.text).join('\n'))
   if (owned) {
     check(pin.revision === source.revision, '原件已有新修订，请重新比较', 'CANDIDATE_STALE')
     revise(source, body)
@@ -597,6 +600,11 @@ function improve(db: Workspace, a: Person, op: string, f: Fields) {
     pin.assetId = id
     pin.revision = revision
     pin.uses = pin.uses.map((u) => useOf(u.capabilityId, source.category, id))
+  }
+  const review = packageView(db, draft.id).review
+  if (review.fromCatalogue) {
+    refreshSummary(db, draft, review)
+    db.reviews[draft.id] = review
   }
   c.draft = draft.id
   c.revision = pin.revision

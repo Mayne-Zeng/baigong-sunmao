@@ -1,16 +1,13 @@
-import { Select } from '@/components/ui/select'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import {
   ArrowRight,
-  BookOpen,
   Box,
   Check,
   ChevronDown,
   ChevronRight,
   CodeXml,
   Folder,
-  Grid2x2,
   Layers,
   Package,
 } from 'lucide-react'
@@ -19,13 +16,13 @@ import { categories, kinds } from './model'
 import { changes } from './changes'
 import { State } from '@/shared/ui'
 import { useManifest } from './useManifest'
-import { scopes, domainIcons, projectEdition, type Props, type Tab } from './views'
+import { domainIcons, projectEdition, type Props, type Tab } from './views'
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   const [expanded, set] = useState(true)
   return (
     <section className="panel board-block">
-      <div className="bar">
+      <div className="bar" data-fn>
         <h2>
           <button className="fold" aria-expanded={expanded} onClick={() => set(!expanded)}>
             {title}
@@ -71,6 +68,15 @@ export function VersionChanges({ view }: { view: Props }) {
   const activeRelease = navigation.data?.products
     .find((x) => x.id === p.id)
     ?.releases.find((x) => x.id === releaseId)
+  const previousPublic = navigation.data?.products
+    .find((x) => x.id === p.id)
+    ?.releases.find((r) => r.id === e.parentRelease)?.publicAssets
+  if (previousPublic && view.publicAssets) {
+    const label = (id: string) => dir.assets.find((x) => x.id === id)?.name ?? '原件'
+    const added = view.publicAssets.filter((id) => !previousPublic.includes(id)).map(label)
+    const removed = previousPublic.filter((id) => !view.publicAssets!.includes(id)).map(label)
+    if (added.length || removed.length) delta.push({ label: '公共范围', added, removed, updated: [] })
+  }
   if (view.draft?.dependencyChanged ?? activeRelease?.dependencyChanged)
     delta.push({ label: '运行依赖', added: [], removed: [], updated: ['按需项要求'] })
   return (
@@ -104,7 +110,7 @@ export function VersionChanges({ view }: { view: Props }) {
                       ? [d.label + '变化 ' + (d.added.length + d.updated.length + d.removed.length) + ' 项']
                       : [],
                   )
-                  .join('，') || '能力、标准、资产引用和仓库与来源版一致。'
+                  .join('，') || '能力、资产引用和仓库与来源版一致。'
               : e.parentRelease
                 ? '来源版待核'
                 : view.draft
@@ -134,7 +140,7 @@ export function VersionChanges({ view }: { view: Props }) {
     </Section>
   )
 }
-export function Board({ view, standards }: { view: Props; standards: ReactNode }) {
+export function Board({ view }: { view: Props }) {
   const { product: p, edition: e, go, selectCap, setKind, setScope, setFilter } = view
   const { caps, pins, domains } = projectEdition(view)
   const { releaseId } = useParams({ strict: false })
@@ -146,23 +152,29 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
   const projects = projectsFor(releaseId)
   const pending = projects?.reduce((n, x) => n + x.pending, 0)
   const parent = summary?.releases.find((r) => r.id === e.parentRelease)
-  const [byType, changeType] = useState(false)
-  const [byStandard, setStandard] = useState(false)
+  const [expandedDomain, expandDomain] = useState<string | null>()
+  const compact = caps.length > 8
+  const activeDomain = expandedDomain === undefined ? domains[0] : expandedDomain
+  const [allFeedback, showFeedback] = useState(false)
+  const feedback =
+    projects?.flatMap((project) =>
+      (project.feedback ?? []).map((row) => ({ ...row, project: project.name })),
+    ) ?? []
+
   const colors = ['#126e5a', '#69a797', '#b2cbe1', '#d69f6e', '#748c8a', '#738ebc', '#b48979', '#a4c26d']
   let offset = 0
-  const portions = (byType ? categories : scopes).map((key, i) => {
-    const count = pins.filter((x) => (byType ? x.asset?.category : x.scope) === key).length
+  const portions = categories.map((key, i) => {
+    const count = pins.filter((x) => x.asset?.category === key).length
     const from = offset
     offset += (count * 100) / (pins.length || 1)
     return {
       key,
-      label: byType ? kinds[key as keyof typeof kinds] : key,
+      label: kinds[key],
       count,
       segment: colors[i] + ' ' + from + '% ' + offset + '%',
     }
   })
-  function assets(scope = '', kind = '', inclusion = 'included') {
-    view.setTable({ page: 0, all: false, matrix: false, inclusion })
+  function assets(scope = '', kind = '') {
     setKind(kind)
     setFilter('')
     setScope(scope)
@@ -215,7 +227,7 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
               >
                 <b>{r.label}</b> {r.state === 'current' ? '当前发布' : '历史发布'}
                 {stats && <span>{stats.capabilities.length} 项能力</span>}
-                {!!todo && <em>{todo} 待办</em>}
+                {!!todo && <em>{todo} 项回流</em>}
                 {r.id === releaseId && <Check size={15} />}
               </Link>
             )
@@ -268,29 +280,14 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
           ))}
         </div>
       </div>
-      <button className="standards-jump" onClick={() => go('产品标准')}>
-        <BookOpen size={18} />
-        <b>六项公共标准</b>
-        <small>
-          {view.draft
-            ? view.draft.review.clauses.filter((c) => c.approved).length + ' / 6 已确认'
-            : caps.length + ' 项能力 · 标准随版本固定'}
-        </small>
-        <span className="ml-auto">查看标准</span>
-        <ChevronRight size={16} />
-      </button>
       <div className="columns">
         <div className="stack">
           <Section
             title="能力全景"
             action={
-              <div className="switch">
-                {['按能力', '按标准'].map((s, i) => (
-                  <button key={s} aria-pressed={byStandard === !!i} onClick={() => setStandard(!!i)}>
-                    {s}
-                  </button>
-                ))}
-              </div>
+              <button className="link" onClick={() => go('能力与资产')}>
+                查看功能清单 <ChevronRight size={15} />
+              </button>
             }
           >
             {!caps.length && (
@@ -303,78 +300,70 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
                 )}
               </div>
             )}
-            <div className="domain-list">
-              {byStandard
-                ? standards
-                : domains.map((domain, i) => {
-                    const Icon = domainIcons[i % 3] ?? Box
-                    const members = caps.filter((c) => (c.domain ?? '未分组') === domain)
-                    const added =
-                      parent && members.every((c) => !parent.capabilities.includes(c.capabilityId))
-                    return (
-                      <div className="domain" key={domain}>
-                        <span className="actions">
-                          <span className={'tile hue-' + (i % 3)}>
-                            <Icon />
-                          </span>
-                          <span>
-                            {domain}
-                            <small>{added ? '本版新增' : members.length + ' 项能力'}</small>
-                          </span>
-                        </span>
-                        <div>
-                          {members.map((c) => (
-                            <button
-                              className="pick"
-                              key={c.capabilityId}
-                              onClick={() => {
-                                selectCap(c.capabilityId)
-                                go('能力与资产')
-                              }}
-                            >
-                              <div>
-                                <b>{c.name ?? c.capabilityId}</b>
-                                <small>
-                                  {
-                                    pins.filter((pin) =>
-                                      pin.uses.some((u) => u.capabilityId === c.capabilityId),
-                                    ).length
-                                  }{' '}
-                                  份资产
-                                </small>
-                              </div>
-                              <ChevronRight size={15} />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  })}
-            </div>
-            <div className="board-foot">
-              <button className="link" onClick={() => go('能力与资产')}>
-                产品能力目录 <ArrowRight size={15} />
-              </button>
-              <button className="link" onClick={() => go('能力与资产')}>
-                <Grid2x2 size={15} />
-                八类核对
-              </button>
+            <div className="panorama">
+              {domains.map((domain, i) => {
+                const Icon = domainIcons[i % 3] ?? Box
+                const members = caps.filter((c) => (c.domain ?? '未分组') === domain)
+                const open = !compact || domain === activeDomain
+                return (
+                  <div className="domain panorama-domain" key={domain}>
+                    <button
+                      type="button"
+                      className="domain-trigger"
+                      aria-expanded={open}
+                      onClick={() => {
+                        if (compact) expandDomain(open ? null : domain)
+                        else {
+                          selectCap(members[0]!.capabilityId)
+                          go('能力与资产')
+                        }
+                      }}
+                    >
+                      <span className={'tile hue-' + (i % 3)}>
+                        <Icon size={16} />
+                      </span>
+                      <b>{domain}</b>
+                      <small>{members.length} 项功能</small>
+                      {compact && open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                    </button>
+                    <div className="domain-features" hidden={!open}>
+                      {members.map((c) => (
+                        <button
+                          className="pick"
+                          key={c.capabilityId}
+                          onClick={() => {
+                            selectCap(c.capabilityId)
+                            go('能力与资产')
+                          }}
+                        >
+                          <div>
+                            <b>{c.name ?? c.capabilityId}</b>
+                            <small>
+                              {
+                                pins.filter((pin) => pin.uses.some((u) => u.capabilityId === c.capabilityId))
+                                  .length
+                              }{' '}
+                              份资产
+                            </small>
+                          </div>
+                          <ChevronRight size={15} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </Section>
           <VersionChanges view={view} />
         </div>
         <div className="stack">
           <Section
-            title="资产构成"
+            title="本版资产"
             action={
-              <Select
-                aria-label="资产构成口径"
-                value={byType ? 'type' : 'scope'}
-                onValueChange={(next) => changeType(next === 'type')}
-              >
-                <option value="scope">引用范围</option>
-                <option value="type">八类用途</option>
-              </Select>
+              <button className="link" onClick={() => assets()}>
+                查看原件 <ArrowRight size={15} />
+              </button>
             }
           >
             <div className="chart">
@@ -392,7 +381,7 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
               </div>
               <div>
                 {portions.map(({ key, label, count }, i) => (
-                  <button key={key} onClick={() => assets(byType ? '' : key, byType ? key : '')}>
+                  <button key={key} onClick={() => assets('', key)}>
                     <i style={{ background: colors[i] }} />
                     {label}
                     <b>{count}</b>
@@ -402,9 +391,9 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
               </div>
             </div>
             <div className="board-foot">
-              <small>同版引用只计一份</small>
-              <button className="link" onClick={() => assets('产品公共', '', 'all')}>
-                查看公共资产 <ArrowRight size={15} />
+              <small>本版交付快照 · 共用原件只计一次</small>
+              <button className="link" onClick={() => assets('产品公共')}>
+                公共资产 <span>· {view.publicAssets?.length ?? 0}</span> <ArrowRight size={15} />
               </button>
             </div>
           </Section>
@@ -421,29 +410,40 @@ export function Board({ view, standards }: { view: Props; standards: ReactNode }
             ) : (
               <>
                 <RelatedProjects projects={projects} />
-                <div className="board-foot">
-                  <b>本版待办</b>
-                  <span className="count">{pending ?? '待核'}</span>
-                </div>
-                {pending ? (
-                  projects?.flatMap((project) =>
-                    project.pendingIds.map((id, i) => (
+                <div className="feedback-inbox">
+                  <div className="feedback-heading">
+                    <b>待处理的项目回流</b>
+                    <span className="count">{pending ?? '待核'}</span>
+                  </div>
+                  {feedback.length ? (
+                    feedback.slice(0, allFeedback ? feedback.length : 3).map((item) => (
                       <Link
-                        key={id}
+                        className="feedback-row"
+                        key={item.id}
                         to="/operations/$receiptId"
-                        params={{ receiptId: id }}
-                        className="link pending-link"
+                        params={{ receiptId: item.id }}
+                        aria-label={'核对回流差异 · ' + item.asset + ' · ' + item.receipt}
                       >
-                        核对回流差异 {pending > 1 ? project.name + ' · ' + (i + 1) : ''}
-                        <ArrowRight size={15} />
+                        <div>
+                          <b>{item.asset}</b>
+                          <small>
+                            {item.project} · {item.receipt}
+                          </small>
+                        </div>
+                        <span>{item.action}</span>
+                        <ChevronRight size={15} />
                       </Link>
-                    )),
-                  )
-                ) : (
-                  <small className="pending-link">
-                    {pending === 0 ? '当前版本没有待处理事项。' : '待办读取中…'}
-                  </small>
-                )}
+                    ))
+                  ) : (
+                    <p>{pending === 0 ? '暂无需要处理的回流' : '正在核对回流记录…'}</p>
+                  )}
+                  {feedback.length > 3 && (
+                    <button className="link" onClick={() => showFeedback(!allFeedback)}>
+                      {allFeedback ? '收起回流' : '查看全部 ' + feedback.length + ' 条回流'}{' '}
+                      <ChevronDown size={14} />
+                    </button>
+                  )}
+                </div>
               </>
             )}
           </Section>

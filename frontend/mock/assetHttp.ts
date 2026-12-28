@@ -75,22 +75,21 @@ export function assetRead(db: Workspace, a: Person, c: Call) {
     check(!p.filterRef && (!body || body.scopeRef === 'workspace'))
     const rows = readableAssets(db, a).filter(
       (x) =>
-        x.revisions.some((r) => !r.blocked) && (!body || x.name.toLowerCase().includes(body.term.toLowerCase())),
+        x.revisions.some((r) => !r.blocked) &&
+        (!body || x.name.toLowerCase().includes(body.term.toLowerCase())),
     )
     const cursor = body?.cursor ?? p.cursor
     const i = cursor ? rows.findIndex((x) => x.id === cursor) : 0
     check(i >= 0)
     const end = i + Number(body?.limit ?? p.limit ?? 50)
     return {
-      items: rows
-        .slice(i, end)
-        .map((x) => ({
-          id: x.id,
-          label: x.name,
-          state: x.category,
-          seq: x.seq ?? 1,
-          revision: x.revisions.findLast((r) => !r.blocked)?.revision,
-        })),
+      items: rows.slice(i, end).map((x) => ({
+        id: x.id,
+        label: x.name,
+        state: x.category,
+        seq: x.seq ?? 1,
+        revision: x.revisions.findLast((r) => !r.blocked)?.revision,
+      })),
       next: rows[end]?.id,
     }
   }
@@ -123,7 +122,11 @@ export function assetRead(db: Workspace, a: Person, c: Call) {
   if (op === 'revision') return detail(item, r)
   const ids = files(item, r).map((f) => f.fileId)
   const entryRef = need(ids[0])
-  return { entryRef, original: { sourceId: item.id, revision: r.revision, locationRef: entryRef }, fileRefs: ids }
+  return {
+    entryRef,
+    original: { sourceId: item.id, revision: r.revision, locationRef: entryRef },
+    fileRefs: ids,
+  }
 }
 function contents(db: Workspace, a: Person, plan: W.ManifestPlan) {
   const paths = new Set<string>()
@@ -174,7 +177,9 @@ export function assetWrite(db: Workspace, a: Person, c: Call, traceId: string) {
     check(f.sourceNamespace === 'local')
     const origin = content(db, a, f.sourceKey)
     const metadata = JSON.parse(resolveReference(db, a, 'ownership', f.sourceKey, f.ownershipRef))
-    check(metadata.owner === a.id && typeof metadata.dependency === 'string' && typeof metadata.kind === 'string')
+    check(
+      metadata.owner === a.id && typeof metadata.dependency === 'string' && typeof metadata.kind === 'string',
+    )
     if (metadata.dependency)
       check(
         readableAssets(db, a).some(
@@ -203,7 +208,11 @@ export function assetWrite(db: Workspace, a: Person, c: Call, traceId: string) {
       : need(
           db.assets.find(
             (x) =>
-              x.id === (op === 'listPublic' ? (body as W.PublicListing).assetId : p.assetId) && x.owner === a.id,
+              x.id === (op === 'listPublic' ? (body as W.PublicListing).assetId : p.assetId) &&
+              (x.owner === a.id ||
+                (op === 'listPublic' &&
+                  !(body as W.PublicListing).listed &&
+                  x.listedIn?.includes(need(p.productId)))),
           ),
         )
   const id = item.id

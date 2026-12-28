@@ -274,14 +274,8 @@ aside > nav,
 .draft-leaf {
   padding-left: 27px;
 }
-.bottom {
-  margin-top: auto;
-  padding-top: 12px;
-}
-.bottom .nav {
-  height: 30px;
-  font-size: 13px;
-  color: var(--color-muted);
+.shell > aside > .tree {
+  flex: 1;
 }
 .desk {
   min-width: 0;
@@ -340,7 +334,11 @@ header .collapse:focus-visible,
   height: 32px;
   padding: 0 12px;
 }
-.ask-trigger:hover {
+.ask-trigger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.ask-trigger:enabled:hover {
   background: var(--soft);
 }
 .source {
@@ -681,6 +679,17 @@ main a.bg-primary:hover {
 }
 .project-detail > .page-head {
   margin-top: 15px;
+  flex-wrap: wrap;
+}
+.project-actions {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  max-width: 360px;
+  margin-left: auto;
+}
+.project-actions > .page-head-actions {
+  justify-content: flex-end;
 }
 .project-detail .page-head p {
   margin-top: 3px;
@@ -1322,25 +1331,6 @@ main a.bg-primary:hover {
   padding-block: 10px 14px;
   border-bottom: 1px solid var(--faint);
 }
-.reader-tools .tool {
-  position: relative;
-}
-.reader-tools [data-tip]:is(:hover, :focus-visible)::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  right: 0;
-  background: #1a3530;
-  color: white;
-  box-shadow: var(--menu-shadow);
-  font-weight: 400;
-  padding: 5px 9px;
-  border-radius: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 2;
-}
 .asset-face {
   max-height: clamp(300px, 52vh, 680px);
   overflow: auto;
@@ -1576,4 +1566,60 @@ button.op-measure {
   background: var(--paper);
   border-radius: 6px;
   padding: 9px 12px;
+}
+
+/* FN controls in scrollable panels and dialogs share a single unclipped hint. */
+.action-tip {
+  position: fixed;
+  z-index: 1200;
+  pointer-events: none;
+  max-width: min(320px, calc(100vw - 16px));
+  background: #18352f;
+  color: white;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  box-shadow: 0 3px 10px #132e2826;
+}
+.version-link .current-address {
+  padding: 12px 14px;
+  background: var(--tint);
+  border-radius: 9px;
+  margin: 18px 0;
+}
+.version-link .current-address p {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: var(--quiet);
+  margin-top: 6px;
+}
+.version-link .current-address [role='status'] {
+  color: var(--jade);
+  font-size: 13px;
+}
+.version-link label {
+  display: block;
+  margin-top: 16px;
+  font-size: 14px;
+}
+
+.editor-return {
+  position: sticky;
+  top: 57px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  background: white;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.editor-return > span {
+  padding-left: 14px;
+  border-left: 1px solid var(--color-line);
 }
