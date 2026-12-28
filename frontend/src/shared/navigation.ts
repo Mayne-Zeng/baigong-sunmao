@@ -37,11 +37,11 @@ export type ProjectSummary = {
   name: string
   task: string
   owner?: string
-  bindings: { productId: string; releaseId: string; version: string }[]
+  bindings: { productId: string; releaseId: string; version: string; receipts?: number }[]
   receipts: number
   pending: number
   pendingIds: string[]
-  feedback?: {id:string;asset:string;action:string;receipt:string}[]
+  feedback?: { id: string; productId?: string; asset: string; action: string; receipt: string }[]
   last?: string
 }
 export type Navigation = {
@@ -53,6 +53,28 @@ export type Navigation = {
   tasks: { id: string; name: string; receipt: string }[]
 }
 export const currentVersion = (p: ProductSummary) => p.releases.find((r) => r.state === 'current')
+// A project can receive more than one product. Its inbox is not the inbox for each product.
+export function projectsForRelease(
+  projects: ProjectSummary[] | undefined,
+  productId: string,
+  releaseId?: string,
+) {
+  return projects?.flatMap((project) => {
+    const bound = project.bindings.find((b) => b.productId === productId && b.releaseId === releaseId)
+    if (!bound) return []
+    if (project.bindings.length === 1) return [project]
+    const feedback = project.feedback?.filter((row) => row.productId === productId) ?? []
+    return [
+      {
+        ...project,
+        feedback,
+        receipts: bound.receipts ?? 0,
+        pending: feedback.length,
+        pendingIds: feedback.map((row) => row.id),
+      },
+    ]
+  })
+}
 export function useDestination() {
   const { selected } = useVersions()
   return (p: ProductSummary) => destination(p, selected.get(p.id))

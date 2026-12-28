@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Feedback } from '@/components/ui/feedback'
 import { useConfirm } from '@/components/ui/confirm'
 import { FormArea, FormInput } from '@/components/ui/form'
-import { PageHeader } from '@/shared/ui'
+import { PageHeader, Search } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { RunStatus, Usage } from './RunStatus'
 import { Author } from './Author'
@@ -390,6 +390,11 @@ function Conversations({ data, requested }: { data: Assistant; requested?: strin
   }
   const [config, showConfig] = useState(false)
   const [chat, select] = useState('')
+  const [query, search] = useState('')
+  const visible = chats.filter((j) =>
+    j.question.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+  )
+  const ask = useConfirm()
   // The form is keyed by product. Do not expose an editable form under a temporary empty key.
   if (!products.data || products.error)
     return <State error={products.error} retry={products.error ? () => void products.refetch() : undefined} />
@@ -415,6 +420,7 @@ function Conversations({ data, requested }: { data: Assistant; requested?: strin
             value={productId}
             onValueChange={(next) => {
               choose(next)
+              search('')
               select('')
             }}
           >
@@ -424,32 +430,58 @@ function Conversations({ data, requested }: { data: Assistant; requested?: strin
               </option>
             ))}
           </Select>
-          <div className="line">
-            <b>会话记录</b>
-            <span className="count">{chats.length}</span>
-          </div>
-          <button
-            className="pick"
-            onClick={() => {
-              select('new')
-              write('')
-            }}
-          >
-            ＋ 新建会话
-          </button>
-          {chats.map((j) => (
+          <div className="line" data-fn>
+            <b>会话记录　{chats.length}</b>
             <button
-              key={j.id}
-              onClick={() => select(j.id)}
-              className="thread"
-              aria-pressed={j.id === (chat || chats[0]?.id)}
+              type="button"
+              className="link"
+              data-fn-tip="在当前产品中开始新的提问"
+              onClick={async () => {
+                if (
+                  question.trim() &&
+                  !(await ask({
+                    title: '新建会话？',
+                    detail: '将清空本次未发送的问题。已保存的会话仍可查看。',
+                    action: '新建会话',
+                    cancel: '继续编辑',
+                  }))
+                )
+                  return
+                search('')
+                select('new')
+                write('')
+                document.querySelector<HTMLTextAreaElement>('.question-start textarea')?.focus()
+              }}
             >
-              {j.question}
-              <small>
-                {j.model} · {j.state}
-              </small>
+              新建会话
             </button>
-          ))}
+          </div>
+          {!!chats.length && (
+            <Search label="查找会话" placeholder="按问题查找" value={query} onChange={search} />
+          )}
+          <div className="chat-history">
+            {!visible.length &&
+              (query ? (
+                <button type="button" className="link" onClick={() => search('')}>
+                  没有匹配会话，清空搜索
+                </button>
+              ) : (
+                <small>提问后可在此继续会话</small>
+              ))}
+            {visible.map((j) => (
+              <button
+                key={j.id}
+                onClick={() => select(j.id)}
+                className="thread"
+                aria-pressed={j.id === (chat || chats[0]?.id)}
+              >
+                {j.question}
+                <small>
+                  {j.model} · {j.state}
+                </small>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="stack">
           <div className="question-start">

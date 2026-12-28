@@ -95,6 +95,7 @@ export function navigation(db: Workspace, actor: Person): Navigation {
             const candidate = db.ops.candidates.find((c) => c.sources.includes(item.id))
             return {
               id: item.id,
+              productId: item.productId,
               asset: item.asset,
               receipt: item.receipt,
               action:
@@ -112,7 +113,12 @@ export function navigation(db: Workspace, actor: Person): Navigation {
             ? p.refs.flatMap((id) =>
                 db.releases
                   .filter((r) => r.releaseId === id)
-                  .map(({ releaseId, productId, version }) => ({ releaseId, productId, version })),
+                  .map(({ releaseId, productId, version }) => ({
+                    releaseId,
+                    productId,
+                    version,
+                    receipts: entries.filter((r) => r.releaseId === releaseId).length,
+                  })),
               )
             : [],
       }

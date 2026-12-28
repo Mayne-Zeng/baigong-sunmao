@@ -72,7 +72,7 @@ export function Inventory({ data, ai }: Props) {
   }
   return (
     <>
-      <div className="settings-heading">
+      <div className="settings-heading" data-fn>
         <div>
           <h2>供应商与模型</h2>
           <small>本机模拟，不连接外部服务。</small>
@@ -136,7 +136,7 @@ export function Inventory({ data, ai }: Props) {
                   {provider.enabled ? '已启用' : '已停用'}
                 </span>
                 {provider.id !== 'local' && (
-                  <div className="actions ml-auto">
+                  <div className="actions ml-auto" data-fn>
                     <button className="link" onClick={() => void move(provider.code, 'edit')}>
                       <PencilLine size={14} />
                       编辑供应商

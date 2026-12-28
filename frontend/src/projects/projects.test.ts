@@ -117,3 +117,20 @@ it('整版任务错装一个模块就阻断，单借依赖封存后可按相同�
   act('submit_confirmed_result', { ...post, id: loan.id, target: loan.target, asset: asset.id })
   expect(db.projects.receipts[0]!.asset).toBe(asset.id)
 })
+
+it('增员答复按授权原文核算，当前、申请、未决口径和固定版本分开', async () => {
+  const { answerFromPin } = await import('../../mock/retrieval')
+  const q = (number: string) => '群组当前' + number + '人，可以新增1名副号吗'
+  expect(answerFromPin(q('3'), '一主三副')).toContain('允许新增')
+  expect(answerFromPin(q('四'), '一主三副')).toContain('拒绝新增')
+  expect(answerFromPin(q('4'), '一主四副')).toContain('允许新增')
+  expect(answerFromPin('群组现有三人，再加两人', '一主三副')).toContain('拒绝新增')
+  expect(answerFromPin('群组当前3人，新增副号2个可以吗', '一主三副')).toContain('拒绝新增')
+  expect(answerFromPin('群组当前3人，能再加两位副号吗', '一主三副')).toContain('拒绝新增')
+  expect(answerFromPin('群组当前3人，人数上限是多少', '一主三副')).not.toContain('允许新增')
+  expect(answerFromPin('群组当前3人，申请增加副号', '一主三副')).toContain('请先核实')
+  expect(answerFromPin('群组申请新增3人', '一主三副')).toContain('请先说明')
+  expect(answerFromPin(q('3'), '一主三副或一主四副')).toContain('待核实')
+  expect(answerFromPin(q('3'), '一主三副，待核定')).toContain('待核实')
+  expect(answerFromPin('查单为空', '禁止重提')).toBe('禁止重提')
+})

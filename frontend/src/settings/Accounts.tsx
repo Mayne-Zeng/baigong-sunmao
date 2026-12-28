@@ -46,7 +46,7 @@ export default function Accounts() {
   const active = w.people.filter((x) => x.enabled).length
   return (
     <section className="account-page" aria-label="账号管理">
-      <div className="settings-heading">
+      <div className="settings-heading" data-fn>
         <div>
           <h2>
             成员账号 <span>{w.people.length}</span>
@@ -180,7 +180,7 @@ export default function Accounts() {
                     </span>
                   </td>
                   <td>
-                    <div className="row-actions">
+                    <div className="row-actions" data-fn>
                       {p.source === 'personal' ? (
                         <button className="link" onClick={() => open('edit')}>
                           编辑

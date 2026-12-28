@@ -18,7 +18,7 @@ export function ModelCatalog({ count, disabled, unavailable, ...props }: Catalog
   const [open, toggle] = useState(false)
   return (
     <>
-      <div className="model-toolbar catalog-bar">
+      <div className="model-toolbar catalog-bar" data-fn>
         <h3>
           模型 <span>{count}</span>
         </h3>

@@ -120,7 +120,7 @@ export function ProductPage({
   const { suspended, a, s } = useWork()
   const [tab, setTab] = useView<Tab>('tab', '产品首页')
   const next = useLocation({
-    select: (l) => (l.state as { draftFocus?: { id: string; product: string; focus: Focus } }).draftFocus,
+    select: (l) => l.state.draftFocus,
   })
   const [consumed, consume] = useView('draft-focus-consumed', false)
   const [focus, requestEdit] = useState<Focus>()

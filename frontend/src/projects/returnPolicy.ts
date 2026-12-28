@@ -1,5 +1,5 @@
 // Local simulation of the project-side return filter. Only non-content switches are stored.
-export const types = { design: '设计', rule: '规则', test: '用例', other: '其他成果' } as const
+export const types = { design: '设计', spec: '规格', rule: '规则', test: '用例', other: '其他成果' } as const
 export type OutputKind = keyof typeof types
 export type HostPolicy = { installed: boolean; enabled: boolean; allow: boolean; blocked: OutputKind[] }
 export const defaults: HostPolicy = { installed: true, enabled: true, allow: true, blocked: [] }

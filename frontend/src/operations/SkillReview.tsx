@@ -65,6 +65,12 @@ export function SkillReview({
               </div>
             ))}
           </div>
+          <details className="skill-criteria">
+            <summary>查看评分与共享条件</summary>
+            <p>每项 0 至 4 分。正确性占 40%，稳定性占 20%，复用和成本各占 15%，维护占 10%。</p>
+            <p>共享要求总分达到 80，前两项各不少于 3 分，同版至少有一个外部项目独立验收，并有权属批准。</p>
+            <p>推荐还需达到 90 分、三个不同外部项目和两段连续观察期。试用后同一项目的正式采用只计一次。</p>
+          </details>
           {q.uses.map((u) => (
             <div className="line" key={u.project + ':' + u.task}>
               <b>
@@ -127,6 +133,7 @@ export function SkillReview({
             <p key={i}>
               {t.project}　{w.people.find((x) => x.id === t.person)?.displayName}　{t.scope} · 有效至{' '}
               {t.expires.slice(0, 10)}
+              {Date.parse(t.expires) <= Date.now() ? ' · 已过期' : ''}
             </p>
           ))}
           {owner ? (

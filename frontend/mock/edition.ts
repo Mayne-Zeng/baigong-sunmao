@@ -1,3 +1,4 @@
+import { definitionFor } from '../src/product/model.ts'
 import { essential } from '../src/product/daily.ts'
 import { refreshSummary, summaryGap } from './summary.ts'
 import { changes, draftSnapshot } from '../src/product/changes.ts'
@@ -321,7 +322,10 @@ export function packageView(db: Workspace, id: string): PackageView {
     impact: edition.pins.flatMap((pin) =>
       pin.uses.flatMap((u) =>
         [...dependencies(db.assets, [pin]).paths.values()].map(
-          (d) => (db.definitions.find((x) => x.id === u.capabilityId)?.name ?? '待核对能力') + ' → ' + d.path,
+          (d) =>
+            (definitionFor(db.definitions, edition.capabilities, u.capabilityId)?.name ?? '待核对能力') +
+            ' → ' +
+            d.path,
         ),
       ),
     ),
@@ -477,6 +481,32 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
         const [name, body] = line.split('|')
         return { name: need(name), body: need(body), allowed: f.permission === 'on', withdrawn: false }
       })
+      r.initial = {
+        time: new Date().toISOString(),
+        product: need(db.products.find((p) => p.id === e.productId)).name,
+        version: e.version,
+        sources: r.sources.map((s) => s.name),
+        capabilities: ['群组成员查询', '群组成员变更'],
+        sections: [
+          { title: '功能范围', text: '查询群组现有成员，变更前先核对可用名额。', source: '需求第 2 段' },
+          {
+            title: '共用模型',
+            text: '两项功能共用群组数据字典，主号 1 名，副号最多 3 名。',
+            source: '字典第 4 行',
+          },
+          {
+            title: '查询用例草稿',
+            text: '查询已有一主三副的群组，核对成员名单和总人数。',
+            source: '字典第 4 行',
+          },
+          {
+            title: '变更用例草稿',
+            text: '满员时再加一名副号，应拒绝并保留原名单。',
+            source: '验收用例第 3 行',
+          },
+        ],
+        gaps: ['四人上限是否包含主号', '待核对固定代码和两项用途的自测结果'],
+      }
       r.sample = true
       return '已归集两项能力的一处争议'
     case 'supplement':
@@ -498,6 +528,7 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       check(r.sample)
       const source = need(r.sources[Number(f.index)])
       source.withdrawn = true
+      delete r.initial
       source.body = ''
       source.allowed = false
       revoke(r, e)
@@ -573,13 +604,19 @@ export function reviewEdition(db: Workspace, a: Person, op: string, f: Fields) {
       const previous = e.pins.find((x) => x.assetId === item.id)
       const caps = e.capabilities.filter((c) => f[c.capabilityId] === 'on')
       check(caps.length || previous, '请选择引用能力')
-      for (const u of previous?.uses ?? []) delete r.checks[u.capabilityId]
+      const kept = new Map(
+        previous && previous.revision === f.revision
+          ? previous.uses.filter((u) => f[u.capabilityId] === 'on').map((u) => [u.capabilityId, u])
+          : [],
+      )
+      for (const row of [...(previous?.uses ?? []), ...caps])
+        if (!kept.has(row.capabilityId)) delete r.checks[row.capabilityId]
       e.pins = e.pins.filter((p) => p.assetId !== item.id)
       if (caps.length || db.publicByEdition[e.id]?.includes(item.id))
         e.pins.push({
           assetId: item.id,
           revision: need(f.revision),
-          uses: caps.map((c) => useOf(c.capabilityId, item.category, item.id)),
+          uses: caps.map((c) => kept.get(c.capabilityId) ?? useOf(c.capabilityId, item.category, item.id)),
         })
       refreshSummary(db, e, r)
       return '已替换整版用途，变更引用需复核'

@@ -278,3 +278,45 @@ it('采纳后的来源暂停会阻止发布，恢复授权后重新核对', () =
   act('grantMcp', grant)
   expect(blocked()).toBe(false)
 })
+
+it('费用与工时不混算，分摊按同源账单，缺费用、零分母和质量退化不推断提效', async () => {
+  const { costSummary } = await import('./model')
+  const { db, act } = setup()
+  const common = { period: '2026-01', source: 'T-05', saved: '2', maintenance: '3', share: '50', bill: '200' }
+  act('registerCost', { ...common, project: 'west', quality: '质量退化' })
+  const summary = () => costSummary(db.ops, 'west', common.period)
+  expect(summary()).toMatchObject({ passed: 0, unit: undefined, amount: 100, comparable: false })
+  expect(() => act('registerCost', { ...common, project: 'east', bill: '210' })).toThrow()
+  act('registerCost', { ...common, project: 'east' })
+  act('recordFirst', { project: 'west', period: common.period, task: 'T1', result: '通过', proof: 'verify' })
+  expect(summary().unit).toBe(100)
+  act('registerCost', { ...common, project: 'west', source: 'T-06', bill: '' })
+  expect(summary().unit).toBeUndefined()
+})
+
+it('跨账号只读取明确共享片段的首次比对，暂停不可见，重新核权保留原时间', () => {
+  const { db, act } = setup()
+  act('grantMcp', grant, 1)
+  act('submit_confirmed_result', { ...post, excerpt: '共享核实条件' }, 1)
+  const read = () => inbox(db, db.people[0]!).items.find((item) => item.receipt === post.event)
+  const first = read()?.firstAnalysis
+  expect(first).toMatchObject({ shared: true, actual: 'V1.0', target: 'V2.0', match: 'proposed' })
+  expect(first?.suggestion).toBeUndefined()
+  expect(JSON.stringify(read())).not.toContain('991')
+  act('pause', { id: 'west' }, 1)
+  expect(read()).toBeUndefined()
+  act('grantMcp', grant, 1)
+  expect(read()?.firstAnalysis).toEqual(first)
+  act('submit_confirmed_result', { ...post, event: 'no-share' }, 1)
+  expect(inbox(db, db.people[0]!).items.some((i) => i.receipt === 'no-share')).toBe(false)
+})
+
+it('首次处理已包含本地适用条件，不把地方要求判作通用候选', () => {
+  const { db, act } = setup()
+  act('grantMcp', grant)
+  act('submit_confirmed_result', { ...post, condition: '仅限本省', excerpt: '本地要求' })
+  const item = inbox(db, db.people[0]!).items.find((x) => x.receipt === post.event)
+  expect(item?.firstAnalysis?.match).toBe('review')
+  expect(item?.firstAnalysis?.suggestion).toBeUndefined()
+  expect(item?.match).toBe('review')
+})

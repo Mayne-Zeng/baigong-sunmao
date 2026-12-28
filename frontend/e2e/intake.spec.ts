@@ -31,6 +31,11 @@ test('非群组资料按出处准备、暂缓、裁定、补传和撤回', async
   await p.getByLabel('报修工单.docx 能力名称').fill('报修受理')
   await click('确认导入 · 2 份')
   await expect(p.getByText('存在分歧')).toBeVisible()
+  const first = p.locator('.initial-outline')
+  await first.locator('summary').click()
+  await expect(first).toContainText('报修受理')
+  await expect(first).toContainText('待核实保留时长')
+  await first.locator('summary').click()
   await p.getByText('暂缓或转交核实').click()
   await p.getByLabel('暂缓原因').fill('待查版本')
   await click('暂缓')
@@ -211,4 +216,34 @@ test('转交一项争议不扩大到整批或其他争议，撤回后原命令�
     data: original.postDataJSON(),
   })
   expect(replay.status()).toBe(403)
+})
+
+test('资料中声明的两项功能同用一份字典，首次整理保留两条用例和引用，不替人采用', async ({ page: p }) => {
+  await login(p)
+  await p.goto('/products/new')
+  await p.getByLabel('产品名称').fill('库存核对')
+  await p.getByLabel('业务范围').fill('门店收货与盘点')
+  const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
+  await click('创建产品')
+  await openMaterials(p)
+  await p
+    .getByLabel('选择资料', { exact: true })
+    .setInputFiles([
+      file('入库.txt', '功能名称：门店收货\n引用字典：库存 1.2\n用例：扫码后库存加一'),
+      file('清点.txt', '功能名称：门店盘点\n引用字典：库存 1.2\n用例：差额为零时不调整'),
+    ])
+  await expect(p.getByLabel('清点.txt 能力名称')).toHaveValue('门店盘点')
+  for (const label of await p.getByLabel('允许本次模型使用', { exact: true }).all()) await label.check()
+  await click('确认导入 · 2 份')
+  const first = p.locator('.initial-outline')
+  await first.locator('summary').click()
+  await expect(first.getByText('待核引用 · 库存 1.2')).toHaveCount(1)
+  await expect(first.getByText('门店收货、门店盘点', { exact: true })).toBeVisible()
+  await expect(first.getByText(/用例草稿/)).toHaveCount(2)
+  await expect(p.getByLabel('工作定义', { exact: true })).toHaveCount(2)
+  await p.reload()
+  await openMaterials(p)
+  await first.locator('summary').click()
+  await expect(first).toContainText('尚未固定到本稿')
+  await expect(first).toContainText('差额为零时不调整')
 })

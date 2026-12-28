@@ -1,21 +1,17 @@
+import { useView } from '@/shared/HistoryView'
+import { Pagination, paginate, firstPage } from '@/components/ui/pagination'
+import { useDiscard } from '@/components/ui/use-discard'
 import { FormArea, FormInput } from '@/components/ui/form'
 import { PageHeader } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { HostControls, useHost } from './HostControls'
 import { types, policyKey, allowed, type OutputKind } from './returnPolicy'
+import { TaskReview, Adaptation } from './TaskReview'
 import { RelatedItems, ReceiptTrace } from './Trace'
 import { Scope } from './Scope'
 import { InstanceSettings } from './Settings'
 import { ProjectActions } from './ProjectActions'
-import {
-  ChevronRight,
-  Folder,
-  Plus,
-  ArrowLeft,
-  ClipboardCheck,
-  ArrowRight,
-  Sparkles,
-} from 'lucide-react'
+import { ChevronRight, Folder, Plus, ArrowLeft, ClipboardCheck, ArrowRight, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useNavigation, currentVersion } from '@/shared/navigation'
 import { useState, useEffect } from 'react'
@@ -25,14 +21,23 @@ import { State, Panel, Search } from '@/shared/ui'
 import { useWork } from '@/work/Session'
 import { Act, CommandForm, Input } from '@/work/Forms'
 import type { Projects, TaskView } from './model'
-export function List() {
+export function List(): React.ReactElement {
   const { data, error, refetch } = useRead<Projects>('projects')
   const [mode, set] = useState('整版')
   const [show, display] = useState(false)
-  const [tab, change] = useState(0)
-  const [method, filter] = useState('')
-  const [productId, productFilter] = useState('')
-  const [query, search] = useState('')
+  const [tab, change] = useView('project-tab', 0)
+  const [method, filter] = useView('project-mode', '')
+  const [productId, productFilter] = useView('project-product', '')
+  const [query, search] = useView('project-query', '')
+  const [position, turn] = useView('project-page', firstPage)
+  const [dirty, mark] = useState(false)
+  const discard = useDiscard(dirty, '放弃登记项目？', '填写的项目信息、组合和范围将一并清除。')
+  function close() {
+    display(false)
+    mark(false)
+    choose('')
+    set('整版')
+  }
   const nav = useNavigation()
 
   const [template, choose] = useState('')
@@ -44,17 +49,20 @@ export function List() {
         {x.name}
       </option>
     ))
-  const records = data.list.map((p) => ({
-    p,
-    meta: nav.data?.projects.find((x) => x.id === p.id),
-    name:
-      p.mode === '整版'
-        ? data.releases
-            .filter((x) => p.refs.includes(x.id))
-            .map((x) => x.name)
-            .join(' + ')
-        : p.target,
-  }))
+  const records = data.list
+    .slice()
+    .reverse()
+    .map((p) => ({
+      p,
+      meta: nav.data?.projects.find((x) => x.id === p.id),
+      name:
+        p.mode === '整版'
+          ? data.releases
+              .filter((x) => p.refs.includes(x.id))
+              .map((x) => x.name)
+              .join(' + ')
+          : p.target,
+    }))
   const matches = records.filter(
     (x) =>
       (!productId ||
@@ -62,7 +70,20 @@ export function List() {
           ? x.meta?.bindings.length === 0
           : x.meta?.bindings.some((b) => b.productId === productId))) &&
       (!method || x.p.mode === method) &&
-      [x.p.name, x.name, x.meta?.owner, x.p.task].join(' ').includes(query.trim()),
+      [
+        x.p.name,
+        x.name,
+        x.meta?.owner,
+        x.p.task,
+        x.p.phase,
+        x.p.code,
+        x.p.department,
+        x.p.recipient,
+        x.p.engineering,
+      ]
+        .join(' ')
+        .toLocaleLowerCase()
+        .includes(query.trim().toLocaleLowerCase()),
   )
   const groups = [
     matches,
@@ -70,7 +91,9 @@ export function List() {
     matches.filter((x) => x.meta?.receipts === 0),
   ]
   const visible = groups[tab] ?? []
+  const { rows, info } = paginate(visible, position)
   function reset() {
+    turn(firstPage)
     change(0)
     search('')
     filter('')
@@ -79,80 +102,117 @@ export function List() {
   return (
     <>
       <PageHeader title="项目管理" subtitle="查看项目引用的产品版本、回流成果和待处理差异。">
-        <Button onClick={() => display(!show)}>
-          <Plus />
+        <Button
+          variant={show ? 'outline' : 'primary'}
+          onClick={async () => {
+            if (!show) display(true)
+            else if (await discard()) close()
+          }}
+        >
+          {!show && <Plus />}
           {show ? '取消创建' : '创建项目'}
         </Button>
       </PageHeader>
       {show && (
-        <Panel title="登记项目">
-          <CommandForm
-            op="registerProject"
-            label="核对并登记"
-            clear
-            onSaved={() => {
-              display(false)
-              reset()
-              choose('')
-            }}
-          >
-            <Input name="name" label="项目名称" />
-            <Input name="phase" label="本期范围" />
-            <Select field aria-label="采用方式" name="mode" value={mode} onValueChange={(next) => set(next)}>
-              {['整版', '首建', '单借'].map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </Select>
-            {mode === '整版' ? (
-              <>
-                <Select
-                  field
-                  aria-label="组合模板"
-                  name="template"
-                  value={template}
-                  onValueChange={(next) => choose(next)}
-                >
-                  <option value="">手动组合</option>
-                  {data.templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} · {t.refs.join(' + ')}
-                    </option>
-                  ))}
-                </Select>
-                <Select field name="release" disabled={!!template} aria-label="接收整版">
-                  {versions}
-                </Select>
-                <Select field name="extra" disabled={!!template} aria-label="组合版本">
-                  <option value="">不组合</option>
-                  {versions}
-                </Select>
-              </>
-            ) : mode === '首建' ? (
-              <Input name="origin" label="首建来源及制品" />
-            ) : (
-              <>
-                <Select field name="main" aria-label="单借主件">
-                  <option value="">选择公共主件</option>
-                  {data.assets.map((x) => (
-                    <option value={x.id} key={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </Select>
-                <Input name="basis" label="独立使用依据" />
-              </>
-            )}
-          </CommandForm>
-        </Panel>
+        <div className="project-create" onInput={() => mark(true)} onChange={() => mark(true)}>
+          <Panel title="登记项目" action={<small>登记人为项目负责人</small>}>
+            <CommandForm
+              op="registerProject"
+              label="核对并登记"
+              clear
+              onSaved={() => {
+                close()
+                reset()
+              }}
+            >
+              <Input name="name" label="项目名称" />
+              <Input name="phase" label="本期范围" />
+              <Select
+                field
+                aria-label="采用方式"
+                name="mode"
+                value={mode}
+                onValueChange={(next) => set(next)}
+              >
+                {['整版', '首建', '单借'].map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </Select>
+              {mode === '整版' ? (
+                <>
+                  <Select
+                    field
+                    aria-label="组合模板"
+                    name="template"
+                    value={template}
+                    onValueChange={(next) => choose(next)}
+                  >
+                    <option value="">手动组合</option>
+                    {data.templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} · {t.refs.join(' + ')}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select field name="release" disabled={!!template} aria-label="接收整版">
+                    {versions}
+                  </Select>
+                  <Select field name="extra" disabled={!!template} aria-label="组合版本">
+                    <option value="">不组合</option>
+                    {versions}
+                  </Select>
+                </>
+              ) : mode === '首建' ? (
+                <Input name="origin" label="首建来源及制品" />
+              ) : (
+                <>
+                  <Select field name="main" aria-label="单借主件">
+                    <option value="">选择公共主件</option>
+                    {data.assets.map((x) => (
+                      <option value={x.id} key={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Input name="basis" label="独立使用依据" />
+                </>
+              )}
+              <details className="project-identifiers">
+                <summary>项目编号、归属与工程来源（选填）</summary>
+                <div className="registration-fields">
+                  <Input optional name="code" label="项目编号" />
+                  <Input optional name="department" label="归属单位" />
+                  <Input optional name="recipient" label="接收单位" />
+                  <Input optional name="engineering" label="工程来源" />
+                </div>
+                <small>同名项目请填写独立编号、归属和接收单位，核对本期范围后再登记。</small>
+              </details>
+            </CommandForm>
+          </Panel>
+        </div>
       )}
       <div className="tabs project-filters">
         {['全部项目', '有待处理', '暂无回流'].map((label, i) => (
-          <button key={i} aria-pressed={tab === i} onClick={() => change(i)}>
+          <button
+            key={i}
+            aria-pressed={tab === i}
+            onClick={() => {
+              change(i)
+              turn(firstPage)
+            }}
+          >
             {label} {groups[i]?.length}
           </button>
         ))}
         <div className="actions ml-auto">
-          <Select aria-label="关联产品筛选" value={productId} onValueChange={productFilter}>
+          <Select
+            aria-label="关联产品筛选"
+            value={productId}
+            onValueChange={(next) => {
+              productFilter(next)
+              turn(firstPage)
+            }}
+          >
             <option value="">全部产品</option>
             {nav.data?.products.map((p) => (
               <option key={p.id} value={p.id}>
@@ -161,7 +221,14 @@ export function List() {
             ))}
             <option value="unbound">未绑定整版</option>
           </Select>
-          <Select aria-label="采用方式筛选" value={method} onValueChange={(next) => filter(next)}>
+          <Select
+            aria-label="采用方式筛选"
+            value={method}
+            onValueChange={(next) => {
+              filter(next)
+              turn(firstPage)
+            }}
+          >
             <option value="">全部方式</option>
             {['整版', '首建', '单借'].map((v) => (
               <option key={v}>{v}</option>
@@ -169,11 +236,13 @@ export function List() {
           </Select>
           <Search
             icon
-
             placeholder="查找项目、产品或负责人"
             label="查找项目"
             value={query}
-            onChange={(text) => search(text)}
+            onChange={(text) => {
+              search(text)
+              turn(firstPage)
+            }}
           />
         </div>
       </div>
@@ -185,7 +254,7 @@ export function List() {
           <span>回执</span>
           <span>回流任务</span>
         </div>
-        {visible.map(({ p, meta, name }) => (
+        {rows.map(({ p, meta, name }) => (
           <Link className="project-row" key={p.id} to="/projects/$projectId" params={{ projectId: p.id }}>
             <div className="identity">
               <span className={'tile ' + (meta?.pending ? 'hue-2' : '')}>
@@ -193,7 +262,7 @@ export function List() {
               </span>
               <div>
                 <b>{p.name}</b>
-                <small>{meta?.owner ?? '待核'}</small>
+                <small>{[meta?.owner ?? '待核', p.phase, p.code].filter(Boolean).join(' · ')}</small>
               </div>
             </div>
             <div>
@@ -221,12 +290,33 @@ export function List() {
           </State>
         )}
       </div>
+      {info.pages > 1 && <Pagination info={info} change={turn} />}
     </>
   )
 }
 function Task({ task }: { task: TaskView }) {
   const { a, w } = useWork()
   const { project: p, connection: c, items } = task
+  const nav = useNavigation()
+  const targets = nav.data?.projects.find((row) => row.id === p.id)?.bindings ?? []
+  const composite = p.mode === '整版' && p.refs.length > 1
+  const [destination, choose] = useState('')
+  const [selectedAsset, selectAsset] = useState<string>()
+  const [sharing, share] = useState(false)
+  const [excerpt, redact] = useState('')
+  const [audience, setAudience] = useState('product')
+  const resetShare = () => {
+    choose('')
+    selectAsset(undefined)
+    share(false)
+    redact('')
+    setAudience('product')
+  }
+  const eligible = composite ? items.filter((x) => x.releaseIds?.includes(destination)) : items
+  const selectedVersion = targets.find((target) => target.releaseId === destination)
+  const receiver = nav.data?.products.find((product) => product.id === selectedVersion?.productId)
+  const asset = eligible.find((x) => x.id === (selectedAsset ??
+    (!composite && c.accepted ? c.source?.sourceId : eligible.length === 1 ? eligible[0]?.id : '')))
   const data = {
     id: p.id,
     linkId: p.linkId,
@@ -242,6 +332,7 @@ function Task({ task }: { task: TaskView }) {
   const [drafts, update] = useState<Partial<Record<OutputKind, string>>>({})
   const [kind, selectKind] = useState<OutputKind>('design')
   const draft = drafts[kind]
+  const returning = draft ?? (c.accepted && kind === 'design' ? c.advice : '') ?? ''
   const edit = (value: string | undefined | ((old: string | undefined) => string | undefined)) =>
     update((prev) => ({ ...prev, [kind]: typeof value === 'function' ? value(prev[kind]) : value }))
   const storageKey = policyKey(p.instanceId, a.id)
@@ -262,6 +353,7 @@ function Task({ task }: { task: TaskView }) {
         <details>
           <summary>查看实装清单 · {items.length}</summary>
           <Search label="检索任务资产" value={q} onChange={search} />
+          {!filtered.length && <State>未找到匹配的实装原件。</State>}
           {filtered.map((x) => (
             <details key={x.id + ':' + x.revision}>
               <summary>
@@ -292,6 +384,8 @@ function Task({ task }: { task: TaskView }) {
             <pre>{c.advice}</pre>
             <p>引用　{c.citation}</p>
             <RelatedItems key={c.adviceId} connection={c} task={task} />
+            <TaskReview key={'review-' + c.adviceId} task={task} />
+            <Adaptation key={'adapt-' + c.adviceId} task={task} data={data} apply={edit} />
             {!c.accepted && (
               <details key={'actions-' + c.adviceId}>
                 <summary>修订建议或转交核实</summary>
@@ -374,7 +468,10 @@ function Task({ task }: { task: TaskView }) {
             key={kind + String(c.accepted)}
             op="submit_confirmed_result"
             disabled={!mayReturn}
-            onSaved={(submitted) => edit((current) => (current === submitted.body ? undefined : current))}
+            onSaved={(submitted) => {
+              edit((current) => (current === submitted.body ? undefined : current))
+              resetShare()
+            }}
             data={{ ...data, target: p.target, kind, storageKey }}
             label="确认回传成果"
             clear
@@ -383,7 +480,10 @@ function Task({ task }: { task: TaskView }) {
               field
               aria-label="成果类型"
               value={kind}
-              onValueChange={(next) => selectKind(next as OutputKind)}
+              onValueChange={(next) => {
+                resetShare()
+                selectKind(next as OutputKind)
+              }}
             >
               {Object.entries(types).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -398,43 +498,108 @@ function Task({ task }: { task: TaskView }) {
               aria-label="回传正文"
               placeholder="只填写允许回传的内容"
               required
-              value={draft ?? (c.accepted && kind === 'design' ? c.advice : '') ?? ''}
+              value={returning}
               onChange={(e) => edit(e.target.value)}
             />
             <Input name="event" label="原任务事件号" />
             <Input optional name="previous" label="前序回传事件号" />
-            <Select field name="audience" aria-label="共享稿受众">
+            <Select
+              field
+              name="audience"
+              aria-label="共享稿受众"
+              value={audience}
+              onValueChange={setAudience}
+            >
               <option value="product">本产品协作者</option>
               <option value="maintainer">仅产品维护人</option>
             </Select>
-            <Input name="condition" optional label="适用条件" />
+            <Input key={'condition:' + destination} name="condition" optional label="适用条件" />
+            {composite && (
+              <Select
+                field
+                required
+                name="releaseId"
+                aria-label="回传产品版本"
+                value={destination}
+                onValueChange={(next) => {
+                  if (next === destination) return
+                  resetShare()
+                  choose(next)
+                }}
+              >
+                <option value="">选择本次回传的产品版本</option>
+                {targets.map((b) => (
+                  <option key={b.releaseId} value={b.releaseId}>
+                    {nav.data?.products.find((x) => x.id === b.productId)?.name} · {b.version}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Select
+              key={'asset:' + destination}
               field
               name="asset"
               aria-label="涉及原件"
               required
-              defaultValue={c.accepted ? c.source?.sourceId : items.length === 1 ? items[0]?.id : ''}
+              value={asset?.id ?? ''}
+              onValueChange={(next) => {
+                if (asset?.id && asset.id !== next) {
+                  share(false)
+                  redact('')
+                  setAudience('product')
+                }
+                selectAsset(next)
+              }}
             >
               <option value="">选择实际使用的原件</option>
-              {items.map((x) => (
+              {eligible.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
                 </option>
               ))}
             </Select>
             <label>
-              <input name="share" type="checkbox" /> 允许提炼共享稿
+              <input
+                name="share"
+                type="checkbox"
+                checked={sharing}
+                onChange={(e) => share(e.target.checked)}
+              />{' '}
+              允许提炼共享稿
             </label>
             <label>
               允许共享的片段（选填）
               <FormArea
                 name="excerpt"
+                value={excerpt}
+                onChange={(event) => redact(event.target.value)}
                 aria-label="允许共享的片段"
                 placeholder="勾选共享后，仅这段文字可交给产品负责人。请先去掉客户信息。"
               />
             </label>
+            {mayReturn && (
+              <details className="project-identifiers return-preview">
+                <summary>预览回传与共享范围</summary>
+                <small>
+                  {p.name} · {p.task} · {types[kind]} · {composite
+                    ? receiver && selectedVersion ? receiver.name + ' ' + selectedVersion.version : '请选择回传产品版本'
+                    : p.target}
+                  {' · '}{asset ? asset.name + ' · 修订 ' + asset.revision : '请选择原件'}
+                </small>
+                <p>项目回执正文</p>
+                <pre>{returning || '还未填写正文'}</pre>
+                <p>
+                  {sharing
+                    ? '共享稿受众 · ' + (audience === 'product' ? '本产品协作者' : '仅产品维护人')
+                    : '不提炼共享稿'}
+                </p>
+                {sharing && (
+                  <pre>{excerpt.trim() || '尚未指定可直接共享的片段，其他维护人不能查看回执正文。'}</pre>
+                )}
+              </details>
+            )}
             <label>
-              <FormInput name="confirm" type="checkbox" required /> 已在原任务确认
+              <FormInput key={destination + '/' + asset?.id} name="confirm" type="checkbox" required /> 已在原任务确认
             </label>
           </CommandForm>
         </Panel>
@@ -448,7 +613,7 @@ export function Detail({ id }: { id: string }) {
   const { a } = useWork()
   const { data: t, error, refetch } = useRead<TaskView>('projects/' + id)
   const nav = useNavigation()
-  const [part, open] = useState<string>()
+  const [part, open] = useView<string | undefined>('project-section', undefined)
   const expiry = t?.connection.expiresAt
   const [expired, expire] = useState('')
   useEffect(() => {
@@ -485,8 +650,10 @@ export function Detail({ id }: { id: string }) {
     epoch: String(c.epoch),
   }
   const meta = nav.data?.projects.find((x) => x.id === id)
-  const binding = meta?.bindings[0]
-  const product = nav.data?.products.find((x) => x.id === binding?.productId)
+  const bindings = (meta?.bindings ?? []).map((b) => ({
+    ...b,
+    product: nav.data?.products.find((x) => x.id === b.productId),
+  }))
   const records = t.receipts.filter((r) => !r.withdrawn)
   const tasks = records.filter((r) => meta?.pendingIds.includes(r.id))
   const active = part ?? (matches ? '成果回流' : '接入与实装')
@@ -515,25 +682,46 @@ export function Detail({ id }: { id: string }) {
           connect={() => open(matches ? '交付智能体' : '接入与实装')}
         />
       </div>
+      {(p.code || p.department || p.recipient || p.engineering) && (
+        <p className="project-info">
+          {[p.code, p.department, p.recipient, p.engineering, p.phase].filter(Boolean).join(' · ')}
+        </p>
+      )}
       <div className="facts-strip">
         <div>
           <small>项目引用的产品版本</small>
-          {binding && product ? (
-            <Link
-              className="link"
-              to="/products/$productId/releases/$releaseId"
-              params={{ productId: product.id, releaseId: binding.releaseId }}
-            >
-              {product.name} {binding.version}
-              <ArrowRight size={14} />
-            </Link>
+          {bindings.length ? (
+            bindings.map(({ product, releaseId, version }) =>
+              product ? (
+                <Link
+                  key={releaseId}
+                  className="link"
+                  to="/products/$productId/releases/$releaseId"
+                  params={{ productId: product.id, releaseId }}
+                >
+                  {product.name} {version}
+                  <ArrowRight size={14} />
+                </Link>
+              ) : (
+                <b key={releaseId}>{version} · 待核</b>
+              ),
+            )
           ) : (
             <b>{p.target}</b>
           )}
         </div>
         <div>
           <small>产品当前发布</small>
-          <b>{product ? (currentVersion(product)?.label ?? '待核') : '—'}</b>
+          {bindings.length ? (
+            bindings.map(({ product, releaseId }) => (
+              <b key={releaseId}>
+                {bindings.length > 1 && product && product.name + ' · '}
+                {product ? (currentVersion(product)?.label ?? '待核') : '待核'}
+              </b>
+            ))
+          ) : (
+            <b>—</b>
+          )}
         </div>
         <div>
           <small>最近回流</small>
@@ -567,7 +755,7 @@ export function Detail({ id }: { id: string }) {
       </div>
       {active === '成果回流' && (
         <>
-          <div className="line">
+          <div className="line" data-fn>
             <div>
               <h2 className="actions">
                 <Sparkles size={16} />
@@ -730,7 +918,7 @@ export function Detail({ id }: { id: string }) {
             )}
           </Panel>
         )}
-        {matches && c.read && <Task task={t} key={id} />}
+        {matches && c.read && <Task task={t} key={[id, p.loadId, c.grantId].join('~')} />}
         <InstanceSettings project={p} />
       </div>
       <div hidden={active !== '回流记录'}>
@@ -742,12 +930,24 @@ export function Detail({ id }: { id: string }) {
               <div key={r.id}>
                 <div className="line">
                   <b>
-                    {r.event} · {r.target} · 第 {r.seq} 次记录
+                    {r.event} ·{' '}
+                    {bindings.length > 1 && r.releaseId
+                      ? bindings
+                          .filter((b) => b.releaseId === r.releaseId)
+                          .map((b) => [b.product?.name, b.version].join(' · '))
+                          .join('') || '待核'
+                      : r.target}{' '}
+                    · 第 {r.seq} 次记录
                   </b>
                   <span>{r.state}</span>
                 </div>
                 <pre>{r.body}</pre>
                 <ReceiptTrace receipt={r} />
+                {r.confirmedExample && r.inclusionId && (
+                  <p>
+                    已核实新版反例　{r.confirmedExample} · 固定修订 {r.sourceRev}
+                  </p>
+                )}
                 {r.execution && (
                   <p>
                     原执行　{r.execution} · {r.environment} · {r.participants}

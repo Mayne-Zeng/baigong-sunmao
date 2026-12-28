@@ -30,7 +30,7 @@ export function HostControls({ storageKey, kind }: { storageKey: string; kind: O
     <details className="review-source">
       <summary>工程回传设置　{config.installed ? (config.enabled ? '已启用' : '已停用') : '未安装'}</summary>
       <p>仅模拟当前人员和当前实例的宿主开关，不修改实际插件。停用和卸载保留既有规则，重新安装时继续使用。</p>
-      <div className="actions">
+      <div className="actions" data-fn>
         {config.installed ? (
           <>
             <Button variant="outline" onClick={() => save({ enabled: !config.enabled })}>

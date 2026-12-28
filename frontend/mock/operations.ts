@@ -1,3 +1,4 @@
+import { definitionFor } from '../src/product/model.ts'
 import { refreshSummary } from './summary.ts'
 import { packageView } from './edition.ts'
 import { appendDescription } from '../src/studio/entries.ts'
@@ -25,8 +26,12 @@ export function findings(db: Workspace, a: Person) {
     const verified = !!r.auditor && ['独立核证通过', '恢复已核证'].includes(r.state)
     if (!verified && (!r.state.startsWith('已收件') || !r.loadRef || !r.sourceRev)) continue
     const p = db.projects.list.find((x) => x.id === r.project)
-    if (!p || p.mode !== '整版' || p.refs.length !== 1 || p.task !== r.task || p.target !== r.target) continue
-    const actual = db.releases.find((x) => x.releaseId === p.refs[0] && x.version === r.target)
+    if (!p || p.mode !== '整版' || p.task !== r.task || p.target !== r.target) continue
+    const releaseId = r.releaseId ?? (p.refs.length === 1 ? p.refs[0] : undefined)
+    if (!releaseId || !p.refs.includes(releaseId)) continue
+    const actual = db.releases.find(
+      (x) => x.releaseId === releaseId && (p.refs.length > 1 || x.version === r.target),
+    )
     const product = db.products.find((x) => x.id === actual?.productId)
     if (!actual || !product?.ownerRef) continue
     const author = a.id === r.owner
@@ -62,7 +67,7 @@ export function findings(db: Workspace, a: Person) {
       ?.pins.find((x) => x.assetId === r.asset)
     const targetRevision = asset.revisions.find((x) => x.revision === goal?.revision && !x.blocked)
     const excerpt = owner ? r.sharedExcerpt : undefined
-    const fragment = excerpt || (author ? receiptText(db, r).trim() : '')
+    const fragment = r.sharedExcerpt || (author ? receiptText(db, r).trim() : '')
     const lines = uniqueLines(fragment)
     const present =
       !!targetRevision &&
@@ -72,6 +77,14 @@ export function findings(db: Workspace, a: Person) {
     const match = !targetRevision ? 'pending' : present ? 'existing' : ruleConflict ? 'review' : 'proposed'
     items.push({
       verified,
+      firstAnalysis:
+        owner && (author || r.firstAnalysis?.shared) && r.firstAnalysis
+          ? {
+              ...r.firstAnalysis,
+              suggestion:
+                author && session?.connection.model && r.modelAllowed ? r.firstAnalysis.suggestion : undefined,
+            }
+          : undefined,
       canPrepare: owner && !!fragment,
       excerpt,
       assetId: asset.id,
@@ -87,7 +100,7 @@ export function findings(db: Workspace, a: Person) {
       projectId: p.id,
       productId: product.id,
       receipt: r.event,
-      name: p.name + ' · ' + r.task,
+      name: [p.name, r.task, ...(p.refs.length > 1 ? [product.name] : [])].join(' · '),
       body: author ? receiptText(db, r) : '仅来源提交人可核对原文',
       actual: actual.version,
       target: target?.version ?? '待定',
@@ -182,7 +195,7 @@ export function inbox(db: Workspace, a: Person): Inbox {
             )
           return {
             id: ref + '~' + c.capabilityId,
-            name: need(db.definitions.find((x) => x.id === c.capabilityId)).name,
+            name: need(definitionFor(db.definitions, edition.capabilities, c.capabilityId)).name,
             manifest: supplied ? edition.manifestRef : undefined,
             approval: decision?.action === 'build' ? receipt?.approval : undefined,
             acceptance: decision?.action === 'build' && supplied ? decision.test : undefined,
@@ -622,7 +635,7 @@ function improve(db: Workspace, a: Person, op: string, f: Fields) {
     for (const use of other.uses) if (affected.has(use.capabilityId)) use.assertionIds = []
   c.paths = [...affected].map((id) => ({
     id: uid(),
-    name: need(db.definitions.find((d) => d.id === id)).name,
+    name: need(definitionFor(db.definitions, draft.capabilities, id)).name,
     basis: direct.has(id) ? '直接引用' : '间接引用',
     owner: a.id,
     stage: '待通知',
@@ -640,6 +653,7 @@ function improve(db: Workspace, a: Person, op: string, f: Fields) {
           basis: db.projects.receipts.some(
             (r) =>
               r.project === p.id &&
+              (r.releaseId ? r.releaseId === ref : p.refs.length === 1) &&
               r.asset === source.id &&
               r.share &&
               !r.withdrawn &&
@@ -833,6 +847,18 @@ export function operate(db: Workspace, a: Person, op: string, f: Fields) {
         (maintenance === undefined || (Number.isFinite(maintenance) && maintenance >= 0)),
       '请核对工时与分摊',
     )
+    const optional = (s?: string) => (s?.trim() ? Number(s) : undefined)
+    const bill = optional(f.bill),
+      waiting = optional(f.waiting),
+      retry = optional(f.retry)
+    const comparison = f.comparison?.trim() || undefined
+    const quality = f.quality || '待核'
+    check(
+      [bill, waiting, retry].every((n) => n === undefined || (Number.isFinite(n) && n >= 0)) &&
+        ['待核', '质量相当', '质量退化', '样本不可比'].includes(quality),
+      '请核对账单、等待、重试与质量结论',
+    )
+    check(quality !== '质量相当' || comparison, '请填写同类任务与质量依据')
     const prior = db.ops.costs.filter((c) => c.source === f.source)
     check(
       !prior.some(
@@ -840,11 +866,26 @@ export function operate(db: Workspace, a: Person, op: string, f: Fields) {
           c.project === f.project ||
           c.period !== f.period ||
           c.maintenance !== maintenance ||
+          c.bill !== bill ||
+          c.waiting !== waiting ||
+          c.retry !== retry ||
           c.saved !== saved,
       ) && prior.reduce((sum, c) => sum + c.share, 0) + share <= 100,
       '同源费用重复或累计分摊超过 100%',
     )
-    db.ops.costs.push({ source: f.source, project: f.project, period: f.period, saved, maintenance, share })
+    db.ops.costs.push({
+      source: f.source,
+      project: f.project,
+      period: f.period,
+      saved,
+      maintenance,
+      share,
+      bill,
+      waiting,
+      retry,
+      comparison,
+      quality,
+    })
     return '已记录分摊'
   }
   if (op === 'reviewMaturity') {

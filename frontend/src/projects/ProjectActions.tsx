@@ -50,7 +50,7 @@ export function ProjectActions({ project, connect }: { project: Project; connect
 
   return (
     <div className="project-actions">
-      <div className="page-head-actions">
+      <div className="page-head-actions" data-fn>
         {project.mode === '整版' && (
           <Button
             type="button"
@@ -58,14 +58,14 @@ export function ProjectActions({ project, connect }: { project: Project; connect
             loading={!!progress}
             failed={!!error}
             aria-describedby={error ? notice : undefined}
-            title="下载可还原到项目的资产、清单和安装脚本（ZIP）"
+            data-fn-tip="下载可还原到项目的资产、清单和安装脚本（ZIP）"
             onClick={download}
           >
             {!progress && <Download />}
             {progress || '下载资产包'}
           </Button>
         )}
-        <Button type="button" onClick={connect}>
+        <Button type="button" onClick={connect} data-fn-tip="查看当前项目的 ProjectKit 接入与本人连接">
           <SquareTerminal />
           ProjectKit
         </Button>

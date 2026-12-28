@@ -92,6 +92,15 @@ export type Definition = {
   domain: string
   statement: string
 }
+// The capability ID survives renames. Only the manifest chooses which definition applies.
+export function definitionFor(
+  definitions: Definition[],
+  capabilities: { capabilityId: string; definitionRef: string }[],
+  id: string,
+) {
+  const ref = capabilities.find((c) => c.capabilityId === id)?.definitionRef
+  return definitions.find((d) => d.id === ref && (d.capabilityId ?? d.id) === id)
+}
 export type AssetInfo = {
   productIds?: string[]
   editable?: boolean

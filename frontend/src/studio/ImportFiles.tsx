@@ -121,6 +121,14 @@ export function ImportFiles({
         }
         try {
           item.rows = await extract(file)
+          // Use explicit source labels only. Clearing the suggestion keeps the file as evidence only.
+          const names = new Set(
+            item.rows.flatMap(({ text }) => {
+              const match = text.match(/^\s*(?:功能名称|能力名称)\s*[:：]\s*(.{1,120}?)\s*$/)
+              return match?.[1] ? [match[1]] : []
+            }),
+          )
+          if (names.size === 1) item.capability = [...names][0]!
           if (
             /\.(xlsx|csv|tsv)$/i.test(file.name) &&
             /(功能名称|能力名称|功能点|业务能力)/.test(item.rows[0]?.text ?? '')

@@ -141,22 +141,26 @@ function perform(db: Workspace, a: Person, grantId: string, name: Name, input: u
       (x) => x.id === asset && x.revision === f.loadedRevision && x.revision === f.sourceRev,
     )
     if (!pin) return hold('mismatch')
+    const destination =
+      f.kind === 'package' && p.mode === '整版'
+        ? db.releases.find(
+            (r) =>
+              r.productId === f.pid &&
+              r.version === f.productVersion &&
+              p.refs.includes(r.releaseId) &&
+              db.editions.some(
+                (e) =>
+                  e.id === r.draftId &&
+                  e.pins.some((x) => x.assetId === pin.id && x.revision === pin.revision),
+              ),
+          )
+        : undefined
     const matches =
       f.kind === 'initial'
         ? p.mode === '首建' && f.artifactRef === p.refs[0]
         : f.kind === 'loan'
           ? p.mode === '单借' && f.loanRef === p.id
-          : p.mode === '整版' &&
-            db.releases.some(
-              (r) =>
-                r.productId === f.pid &&
-                r.version === f.productVersion &&
-                p.refs.includes(r.releaseId) &&
-                db.editions.some(
-                  (e) =>
-                    e.id === r.draftId && e.pins.some((x) => x.assetId === pin.id && x.revision === pin.revision),
-                ),
-            )
+          : !!destination
     if (!matches) return hold('mismatch')
     const segment =
       f.segmentRef === pin.id || (f.kind === 'initial' && f.segmentRef === p.id)
@@ -172,6 +176,7 @@ function perform(db: Workspace, a: Person, grantId: string, name: Name, input: u
           x.project === p.id &&
           x.owner === a.id &&
           x.event === segment.previous &&
+          x.releaseId === destination?.releaseId &&
           !x.withdrawn &&
           !x.hold &&
           x.task === p.task &&
@@ -221,12 +226,14 @@ function perform(db: Workspace, a: Person, grantId: string, name: Name, input: u
     projectAction(db, a, name, {
       id: p.id,
       body: f.content,
+      releaseId: destination?.releaseId ?? '',
       target: p.target,
       confirm: 'on',
       event: f.eventId,
       asset: pin.id,
       share: f.shareAllowed ? 'on' : '',
       audience: segment.audience,
+      condition: segment.condition,
       excerpt: segment.excerpt ?? '',
     })
     const r = need(
@@ -235,7 +242,6 @@ function perform(db: Workspace, a: Person, grantId: string, name: Name, input: u
     attachSnapshot(db, r, pin.revision)
     r.loadRef = p.loadId
     r.audience = segment.audience
-    r.condition = segment.condition
     r.fingerprint = fingerprint
     r.scopeDigest = scopeDigest
     r.modelAllowed = f.modelAllowed

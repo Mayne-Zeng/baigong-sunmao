@@ -19,6 +19,24 @@ export function FindingTrace({ item }: { item: Inbox['items'][number] }) {
   return (
     <details onToggle={(e) => set(e.currentTarget.open)}>
       <summary>核对处理依据</summary>
+      {show && verified && item.firstAnalysis && (
+        <div className="initial-outline">
+          <h3>首次分析 · {item.receipt}</h3>
+          <small>{new Date(item.firstAnalysis.time).toLocaleString()} · 本机模拟</small>
+          <p>
+            执行版 {item.firstAnalysis.actual} · 修订 {item.firstAnalysis.source} → 目标版{' '}
+            {item.firstAnalysis.target} · 修订 {item.firstAnalysis.revision}
+          </p>
+          <p>
+            {
+              { proposed: '建议提炼', existing: '目标已包含', review: '适用条件待核实', pending: '目标未定' }[
+                item.firstAnalysis.match
+              ]
+            }
+          </p>
+          {item.firstAnalysis.suggestion && <pre>{item.firstAnalysis.suggestion}</pre>}
+        </div>
+      )}
       {show &&
         (verified ? (
           <>

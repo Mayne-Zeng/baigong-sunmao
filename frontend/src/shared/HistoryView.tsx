@@ -28,6 +28,8 @@ export function ViewMemory({ children }: { children: ReactNode }) {
 type ViewOrigin = { path: string; key: string }
 declare module '@tanstack/react-router' {
   interface HistoryState {
+    idea?: { id: string; seq: number }
+    draftFocus?: { id: string; product: string; focus: import('../product/views').Focus }
     assetFrom?: ViewOrigin
     restoreView?: ViewOrigin
   }
@@ -49,7 +51,7 @@ export function useAssetReturn() {
   const target = versionTarget(from.path, location.origin)
   if (target) return { from, target }
 }
-export function useView<T>(name: string, initial: T) {
+export function useView<T>(name: string, initial: T): readonly [T, (value: T) => void] {
   const entries = useContext(HistoryView)
   const path = useLocation({ select: (l) => l.pathname })
   const route = path + '@' + useViewKey()

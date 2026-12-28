@@ -8,6 +8,10 @@ export type PhaseRecord = {
   compatibilityRef?: string
 }
 export type Project = {
+  code?: string
+  department?: string
+  recipient?: string
+  engineering?: string
   originalScope?: string
   lockedPhases?: Record<string, import('@/shared/wire').PhaseItem[]>
   loadHistory?: {
@@ -80,6 +84,17 @@ export type Connection = {
   citation?: string
 }
 export type Receipt = {
+  firstAnalysis?: {
+    shared: boolean
+    time: string
+    actual: string
+    source: string
+    target: string
+    revision: string
+    match: 'existing' | 'review' | 'proposed' | 'pending'
+    suggestion?: string
+  }
+  releaseId?: string
   sharedExcerpt?: string
   sourceRev?: string
   comparedBy?: string
@@ -129,7 +144,14 @@ export type TaskView = {
   connection: Connection
   matches: boolean
   receipts: Receipt[]
-  items: { id: string; revision: string; name: string; body: string }[]
+  items: {
+    id: string
+    revision: string
+    name: string
+    body: string
+    category?: string
+    releaseIds?: string[]
+  }[]
 }
 
 // Engineering files are separate from a revision's free-form text and private drafts.

@@ -98,6 +98,10 @@ function OriginalForm({
 
 export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
   const { product: p, edition: e, dir } = view
+  const { w, a: actor } = useWork()
+  const note = w.notes.find(
+    (n) => n.owner === actor.id && n.id === focus.idea?.id && n.seq === focus.idea.seq,
+  )
   const [seq] = useState(() => ({
     draft: e.id,
     draftSeq: String(e.seq),
@@ -177,9 +181,21 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
               if ((ev.target as HTMLInputElement).type !== 'search') mark(true)
             }}
           >
+            {focus.idea && (
+              <Feedback tone="info">
+                {note
+                  ? '请核对业务说明并删去私人内容。确认加入后只改本工作稿。'
+                  : '个人稿已变更或无法读取，请返回我的工作重新选择。'}
+              </Feedback>
+            )}
             {batch ? (
               <Candidates
                 mode={task}
+                initial={
+                  note && task === '新建能力'
+                    ? [{ source: '本人确认的想法', name: '', domain: '', statement: note.statement }]
+                    : undefined
+                }
                 data={seq}
                 caps={items}
                 assets={dir.assets}

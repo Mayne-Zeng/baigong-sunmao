@@ -1,3 +1,4 @@
+import { projectsForRelease } from '@/shared/navigation'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import {
@@ -147,8 +148,7 @@ export function Board({ view }: { view: Props }) {
   const nav = useNavigation()
   const data = nav.error ? undefined : nav.data
   const summary = data?.products.find((s) => s.id === p.id)
-  const projectsFor = (id?: string) =>
-    data?.projects.filter((x) => x.bindings.some((b) => b.productId === p.id && b.releaseId === id))
+  const projectsFor = (id?: string) => projectsForRelease(data?.projects, p.id, id)
   const projects = projectsFor(releaseId)
   const pending = projects?.reduce((n, x) => n + x.pending, 0)
   const parent = summary?.releases.find((r) => r.id === e.parentRelease)

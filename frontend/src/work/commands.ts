@@ -665,7 +665,13 @@ export async function sendPrepared(intent: Intent, headers: Headers): Promise<Ou
       if (intent.op === 'createEdition')
         throw new Failure(e.code, '目标版本已存在，请换一个版本号。', e.traceId)
       if (intent.op === 'registerProject')
-        throw new Failure(e.code, '项目名称已存在，请换一个名称。', e.traceId)
+        throw new Failure(
+          e.code,
+          intent.f.code
+            ? '请核对项目编号是否重复。同名项目还需补全归属和接收单位。'
+            : '项目名称已存在，请换一个名称。也可填写独立编号、归属和接收单位后继续。',
+          e.traceId,
+        )
     }
     if (e instanceof Failure && e.code === 'PREDECESSOR_PENDING')
       throw new Failure(e.code, '前序未齐或更正分叉，请核对原执行', e.traceId)

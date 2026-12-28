@@ -232,8 +232,35 @@ export function Input({
 function NoteEditor({ n }: { n: Note }) {
   const [input, setInput] = useState<string>()
   const dirty = input !== undefined && n.statement !== input
+  const { a, s } = useWork()
+  const nav = useNavigation()
+  const [show, toggle] = useState(false)
+  const own = nav.data?.products.filter((p) => p.ownerRef === a.id) ?? []
+  const [target, select] = useState('')
+  const product = own.find((p) => p.drafts.some((draft) => draft.id === target))
+  const idea = { id: n.id, seq: n.seq }
   return (
-    <Panel title="我的想法" action={<span className="badge">仅自己可见</span>}>
+    <Panel
+      title="我的想法"
+      action={
+        <div className="actions">
+          <span className="badge">仅自己可见</span>
+          {canOwnProduct(a, s.presetEnabled) && (
+            <Button
+              type="button"
+              size="compact"
+              variant="outline"
+              aria-expanded={show}
+              data-fn-tip={dirty ? '请先保存原话' : '把已保存的原话带入产品表单，确认后才会写入'}
+              disabled={dirty}
+              onClick={() => toggle(!show)}
+            >
+              {show ? '收起' : '用于产品'}
+            </Button>
+          )}
+        </div>
+      }
+    >
       <CommandForm op="editIntake" data={{ id: n.id }} label="保存修改">
         <FormArea
           name="statement"
@@ -244,6 +271,46 @@ function NoteEditor({ n }: { n: Note }) {
         />
       </CommandForm>
       <p>已保存原话　{n.statement}</p>
+      {show && !dirty && canOwnProduct(a, s.presetEnabled) && (
+        <div className="idea-use">
+          <p>先核对要带入的文字。只有在目标页面确认保存后，内容才会对产品成员可见。</p>
+          <div className="actions" data-fn>
+            <Button asChild variant="outline">
+              <Link to="/products/new" state={{ idea }}>
+                带入新产品
+              </Link>
+            </Button>
+            <Select value={target} onValueChange={select} aria-label="选择产品工作稿">
+              <option value="">选择已有产品的工作稿</option>
+              {own.flatMap((p) =>
+                p.drafts.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {p.name} · {d.label}
+                  </option>
+                )),
+              )}
+            </Select>
+            {product && (
+              <Button asChild>
+                <Link
+                  to="/editions/$draftId"
+                  params={{ draftId: target }}
+                  state={{
+                    draftFocus: {
+                      id: target,
+                      product: product.id,
+                      focus: { task: '新建能力', category: 'knowledge', idea },
+                    },
+                  }}
+                >
+                  核对功能草稿
+                </Link>
+              </Button>
+            )}
+          </div>
+          {!own.some((p) => p.drafts.length) && <small>没有可用工作稿。可在产品详情中先新建版本套餐。</small>}
+        </div>
+      )}
       {dirty && <p role="note">原话有未保存输入，请先核对并保存。</p>}
     </Panel>
   )
@@ -293,6 +360,8 @@ export function MyWork() {
   const { w, a } = useWork()
   const nav = useNavigation()
   const destination = useDestination()
+  const log = useRef<HTMLDetailsElement>(null)
+  const recent = w.log.filter((entry) => entry.actor === a.id)
   return (
     <div className="stack work-page">
       <PageHeader
@@ -319,9 +388,25 @@ export function MyWork() {
       </PageHeader>
       <div className="work-summary">
         {a.writer && <InboxLinks />}
-        <Panel title="最近操作">
-          {w.log.length ? (
-            w.log.slice(0, 3).map((l, i) => (
+        <Panel
+          title="最近操作"
+          action={
+            <button
+              className="link"
+              type="button"
+              onClick={() => {
+                if (!log.current) return
+                log.current.open = true
+                log.current.querySelector('summary')?.focus()
+                log.current.scrollIntoView({ block: 'start' })
+              }}
+            >
+              查看回执
+            </button>
+          }
+        >
+          {recent.length ? (
+            recent.slice(0, 3).map((l, i) => (
               <div className="line" key={i}>
                 <b>{l.result}</b>
                 <small>{new Date(l.when).toLocaleString()}</small>
@@ -375,9 +460,9 @@ export function MyWork() {
       {w.transfers.map((t, i) => (
         <p key={i}>交接记录　{t}</p>
       ))}
-      <details>
+      <details ref={log}>
         <summary>查看操作记录</summary>
-        <Logs />
+        <Logs personal />
       </details>
     </div>
   )

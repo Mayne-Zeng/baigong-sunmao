@@ -32,7 +32,13 @@ export type DraftTask =
   | '新建能力'
   | '从资产提炼'
   | '导入功能清单'
-export type Focus = { task: DraftTask; cap?: string; category: Kind; asset?: string }
+export type Focus = {
+  idea?: { id: string; seq: number }
+  task: DraftTask
+  cap?: string
+  category: Kind
+  asset?: string
+}
 export type Props = {
   draft?: import('@/studio/model').PackageView
   canEdit?: boolean

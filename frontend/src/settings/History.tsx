@@ -1,3 +1,4 @@
+import { Search } from '@/shared/ui'
 import { useState } from 'react'
 import { useWork } from '@/work/Session'
 import { Panel, State } from '@/shared/ui'
@@ -45,13 +46,48 @@ const outcomes: Record<string, string> = {
 }
 export function Logs({ personal = false }: { personal?: boolean }) {
   const { w, a } = useWork()
-  const entries = personal ? w.log.filter((l) => l.actor === a.id) : w.log
+  const [query, filter] = useState('')
+  const logs = personal ? w.log.filter((entry) => entry.actor === a.id) : w.log
+  const entries = logs.filter((l) =>
+    [names[l.op] ?? l.op, l.actor, l.target, outcomes[l.result] ?? l.result]
+      .join(' ')
+      .toLocaleLowerCase()
+      .includes(query.trim().toLocaleLowerCase()),
+  )
   const [receipt, open] = useState('')
   const [page, turn] = useState(firstPage)
   const { rows, info } = paginate(entries, page, 8)
   const audit = useWire<Row>(receipt ? 'audit/' + encodeURIComponent(receipt) : undefined)
   return (
     <Panel title="操作记录与回执" action={<small>共 {entries.length} 条</small>}>
+      {!!logs.length && (
+        <div className="history-search">
+          <Search
+            icon
+            label="查找操作记录"
+            placeholder="查操作、对象、账号或结果"
+            value={query}
+            onChange={(next) => {
+              filter(next)
+              turn(firstPage)
+              open('')
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                filter('')
+                turn(firstPage)
+                open('')
+              }}
+            >
+              清空搜索
+            </button>
+          )}
+        </div>
+      )}
       {rows.length ? (
         <div className="history-items">
           {rows.map((l, i) => (

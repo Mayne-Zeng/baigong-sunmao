@@ -183,6 +183,7 @@ function Library({
   publicOnly: boolean
   toggle?: (v: boolean) => void
 }) {
+  const ask = useConfirm()
   const [mode, open] = useState<'create' | 'add' | 'original'>()
   const [query, find] = useState('')
   const list = dir.assets.filter((a) =>
@@ -395,6 +396,9 @@ function Library({
                 <tbody>
                   {rows.map((a) => {
                     const Icon = glyphs[a.category]
+                    const pin = draft?.edition.pins.find((p) => p.assetId === a.id)
+                    const standalone = pin && !pin.uses.length && draft?.publicAssets?.includes(a.id)
+                    const newer = pin && pin.revision !== a.revision
                     return (
                       <tr key={a.id}>
                         <td>
@@ -408,7 +412,10 @@ function Library({
                             </button>
                           </AssetPreview>
                         </td>
-                        <td>{a.revision}</td>
+                        <td>
+                          {a.revision}
+                          {standalone && <small>本稿 {pin.revision}</small>}
+                        </td>
                         <td>
                           {a.listedIn?.includes(product.id) ? (
                             <span className="chip green">
@@ -434,17 +441,31 @@ function Library({
                             {canEdit &&
                               draft &&
                               a.listedIn?.includes(product.id) &&
-                              !draft.publicAssets?.includes(a.id) && (
+                              ((!draft.publicAssets?.includes(a.id) && !newer) || (standalone && newer)) && (
                                 <CommandForm
                                   op="maintainProduct"
-                                  label="用于本稿"
+                                  label={newer ? '更新至 ' + a.revision : '用于本稿'}
                                   tip="把这份公共原件的当前修订固定到所选工作稿"
+                                  confirm={async () =>
+                                    !newer ||
+                                    ask({
+                                      title: '更新本稿的「' + a.name + '」？',
+                                      detail:
+                                        '将 ' +
+                                        pin.revision +
+                                        ' 换为 ' +
+                                        a.revision +
+                                        '，需要重新预览。其他版本不变。',
+                                      action: '更新本稿',
+                                    })
+                                  }
                                   data={{
                                     productId: product.id,
                                     productSeq: String(product.seq),
                                     draft: draft.edition.id,
                                     draftSeq: String(draft.edition.seq),
                                     action: 'public-snapshot',
+                                    priorRevision: pin?.revision ?? '',
                                     asset: a.id,
                                     revision: a.revision,
                                   }}

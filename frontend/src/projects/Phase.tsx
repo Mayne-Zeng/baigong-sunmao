@@ -1,8 +1,9 @@
+import { State } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { useState } from 'react'
 import { useRead, useWire } from '@/shared/api'
 import { Input } from '@/work/Forms'
-import type { Directory } from '@/product/model'
+import { definitionFor, type Directory } from '@/product/model'
 import type { Edition } from '@/shared/wire'
 import type { Project } from './model'
 
@@ -45,11 +46,18 @@ export function Phase({
   record?: NonNullable<Project['acceptances']>[number]
 }) {
   const [active, set] = useState(false)
-  const { data: edition, error } = useWire<Edition>(
-    active && !record ? 'releases/' + releaseId + '/manifest' : undefined,
-  )
+  const {
+    data: edition,
+    error,
+    refetch,
+  } = useWire<Edition>(active || record?.rows?.length ? 'releases/' + releaseId + '/manifest' : undefined)
   const dir = useRead<Directory>('directory')
-  const title = (id: string) => dir.data?.definitions.find((x) => x.id === id)?.name ?? id
+  const title = (id: string) =>
+    !error && !dir.error && edition && dir.data
+      ? (definitionFor(dir.data.definitions, edition.capabilities, id)?.name ?? '待核实功能')
+      : '正在核对功能名称…'
+  if ((active || record?.rows?.length) && (error || dir.error))
+    return <State error={error ?? dir.error} retry={() => void Promise.all([refetch(), dir.refetch()])} />
   if (record?.rows?.length)
     return (
       <details>

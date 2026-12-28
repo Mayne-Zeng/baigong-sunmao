@@ -1,5 +1,7 @@
 import { it, expect } from 'vitest'
 import { workspace, execute } from '../../mock/work'
+import { scopeRead } from '../../mock/scopeHttp'
+import type { Call } from '../../mock/protocol'
 import { packageView } from '../../mock/edition'
 import { appendDescription, readEntries, writeEntries } from '../studio/entries'
 import { listCandidates, proposalFromAsset } from './daily'
@@ -91,6 +93,16 @@ it('功能定义只写选择的草稿，发布版、另一份稿、过期请求�
   const e = packageView(db, id)
   expect(e.definitions.find((x) => x.capabilityId === 'group-read')?.requirement).toBe('保护主号')
   expect(e.blockers.join()).not.toContain('没有业务变化')
+  const origin = e.edition.pins.find((pin) => pin.assetId === 'group-knowledge')!
+  const labels = (proposedRef: string) => {
+    const result = scopeRead(db, db.people[0]!, {
+      op: 'inspectImpact',
+      body: { origin: { sourceId: origin.assetId, revision: origin.revision }, proposedRef },
+    } as Call)
+    return result.items?.map((item) => item.label) ?? []
+  }
+  expect(labels(id)).toContain('查询群组')
+  expect(labels(other)).toContain('群组成员查询')
   expect(db.editions.filter((d) => d.id !== id)).toEqual(old.filter((d) => d.id !== id))
   expect(packageView(db, other).definitions.some((d) => d.name === '查询群组')).toBe(false)
 })
@@ -323,4 +335,19 @@ it('资料候选与当前稿一起确认，换稿或过时提交不能消耗候�
   edit(id, fields)
   expect(db.proposals.some((x) => x.id === 'new-cap')).toBe(false)
   expect(packageView(db, id).definitions.find((x) => x.id === 'new-cap')?.name).toBe('审核')
+})
+
+it('批量补用途保留同一修订未变用途的核验，撤回再加不得恢复旧结论', () => {
+  const { db, draft, act } = setup()
+  const id = draft('V2.1')
+  const uses = () => packageView(db, id).edition.pins.find((x) => x.assetId === 'group-model')!.uses
+  const original = structuredClone(uses())
+  expect(original.every((u) => u.assertionIds.length)).toBe(true)
+  const params = { id, asset: 'group-model', revision: '1.0', 'group-read': 'on', 'order-read': 'on' }
+  act('pin', { ...params, 'group-write': 'on' })
+  expect(uses()).toEqual(expect.arrayContaining(original))
+  expect(uses().find((u) => u.capabilityId === 'order-read')?.assertionIds).toEqual([])
+  act('pin', params)
+  act('pin', { ...params, 'group-write': 'on' })
+  expect(uses().find((u) => u.capabilityId === 'group-write')?.assertionIds).toEqual([])
 })

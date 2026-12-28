@@ -38,7 +38,12 @@ export function Modal({
           >
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Description>{detail}</Dialog.Description>
-            <Dialog.Close className="tool close-settings" disabled={busy} aria-label="关闭">
+            <Dialog.Close
+              className="tool close-settings"
+              data-fn-tip="关闭当前窗口"
+              disabled={busy}
+              aria-label="关闭"
+            >
               <X />
             </Dialog.Close>
             {children}

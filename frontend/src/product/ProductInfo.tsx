@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useDiscard } from '@/components/ui/use-discard'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useLocation } from '@tanstack/react-router'
 import { Pencil, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useConfirm } from '@/components/ui/confirm'
@@ -115,12 +115,14 @@ function InfoFields({
 }
 
 export function NewProduct() {
-  const { a, s } = useWork()
+  const { a, s, w } = useWork()
+  const idea = useLocation({ select: (location) => location.state.idea })
+  const note = w.notes.find((n) => n.id === idea?.id && n.owner === a.id && n.seq === idea.seq)
   const navigate = useNavigate()
   const nav = useNavigation()
   const page = useRef<HTMLDivElement>(null)
   const [productId] = useState(() => crypto.randomUUID())
-  const [values, set] = useState(emptyProduct)
+  const [values, set] = useState(() => (note ? { ...emptyProduct, scope: note.statement } : emptyProduct))
   useDiscardChanges(fieldNames.some((name) => values[name] !== emptyProduct[name]))
   if (!canOwnProduct(a, s.presetEnabled)) return <Feedback>当前账号不能新建产品。</Feedback>
   return (
@@ -131,12 +133,19 @@ export function NewProduct() {
       >
         <span className="product-info-owner">产品负责人　{a.displayName}</span>
       </PageHeader>
+      {idea && (
+        <Feedback tone="info">
+          {note
+            ? '已将个人想法带入业务范围，请先删去不打算共享的内容。个人稿不会改变。'
+            : '个人稿已变更或无法读取，请返回我的工作重新选择。'}
+        </Feedback>
+      )}
       <CommandForm
         op="createProduct"
         data={{ productId }}
         checks={checks}
         label="创建产品"
-        cancel={() => void navigate({ to: '/' })}
+        cancel={() => void navigate({ to: idea ? '/work' : '/' })}
         onSaved={async () => {
           // The product and its first working draft already exist; open the draft directly.
           const { data } = await nav.refetch()

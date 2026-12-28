@@ -67,7 +67,9 @@ export function link(db: Workspace, p: Project): W.Link {
               const r = need(db.releases.find((x) => x.releaseId === id))
               return need(db.editions.find((x) => x.id === r.draftId)).pins
             })
-        ).map((x) => ({ kind: 'asset', id: x.assetId, assetId: x.assetId, expectedRev: x.revision }))
+        )
+          .filter((pin, index, pins) => pins.findIndex((x) => x.assetId === pin.assetId) === index)
+          .map((x) => ({ kind: 'asset', id: x.assetId, assetId: x.assetId, expectedRev: x.revision }))
   return {
     id: p.linkId,
     scope: need(scopes(db, p)[0]),
@@ -140,7 +142,6 @@ export function linkWrite(db: Workspace, a: Person, c: Call, traceId: string) {
       Object.values(fields).every((v) => typeof v === 'string') &&
         ref('project-owner', f.scopeRef, f.authorityRef) === a.id,
     )
-    if (db.projects.list.some((p) => p.name === fields.name)) check(false, '项目已存在', 'DUPLICATE')
     projectAction(db, a, op, fields)
     return projectInfo(db, need(db.projects.list.at(-1)))
   }

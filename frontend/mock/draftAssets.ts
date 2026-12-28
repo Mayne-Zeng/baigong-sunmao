@@ -213,7 +213,11 @@ export function maintain(db: Workspace, a: Person, f: Fields) {
     const item = need(publicItems(db, p, a).find((x) => x.id === f.asset))
     check(item.revision === f.revision, '公共原件已变化', 'VERSION_CHANGED')
     const pin = e.pins.find((x) => x.assetId === item.id)
-    check(!pin || pin.revision === item.revision, '请先核对已关联功能的修订')
+    if (pin && pin.revision !== item.revision) {
+      check(!pin.uses.length, '请先核对已关联功能的修订')
+      check(f.priorRevision === pin.revision, '本稿引用已变更，请重新核对', 'VERSION_CHANGED')
+      pin.revision = item.revision
+    }
     if (!pin) e.pins.push({ assetId: item.id, revision: item.revision, uses: [] })
     const ids = (db.publicByEdition[e.id] ??= [])
     if (!ids.includes(item.id)) ids.push(item.id)

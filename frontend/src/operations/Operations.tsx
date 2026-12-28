@@ -9,6 +9,7 @@ import { FindingTrace, FirstMetric, ReuseTrace } from './Trace'
 import { useNavigation } from '@/shared/navigation'
 import { ProductSummary } from './Summary'
 import { ChevronRight } from 'lucide-react'
+import { CostReview } from './CostReview'
 import { ScopeMetrics } from './ScopeMetrics'
 import { useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
@@ -493,13 +494,21 @@ function Sharing({ d }: { d: Inbox }) {
   const q = d.qualifications.find((x) => x.id === item.id && item.revision === x.revision)
   return (
     <>
-      <Select aria-label="技能修订" value={item.id + '@' + item.revision} onValueChange={(next) => set(next)}>
-        {d.skills.map((s) => (
-          <option key={s.id + '@' + s.revision} value={s.id + '@' + s.revision}>
-            {s.name} · {s.revision}
-          </option>
-        ))}
-      </Select>
+      <div className="line" data-fn>
+        <h2>技能评价与共享</h2>
+        <Select
+          aria-label="技能修订"
+          tip="切换要核对的技能修订"
+          value={item.id + '@' + item.revision}
+          onValueChange={(next) => set(next)}
+        >
+          {d.skills.map((s) => (
+            <option key={s.id + '@' + s.revision} value={s.id + '@' + s.revision}>
+              {s.name} · {s.revision}
+            </option>
+          ))}
+        </Select>
+      </div>
       <SkillReview
         key={item.id + '@' + item.revision}
         item={item}
@@ -559,42 +568,7 @@ function Costs({ d }: { d: Inbox }) {
           <Input name="proof" label="验收或更正依据" />
         </CommandForm>
       </Panel>
-      <Panel title="投入分摊">
-        <CommandForm
-          op="registerCost"
-          label="登记分摊"
-          clear
-          checks={{ share: (value) => (Number(value) > 0 ? undefined : '分摊比例须大于 0') }}
-        >
-          {project}
-          <Input name="source" label="原始工时编号" />
-          <Input name="period" label="归属期间" />
-          <Input name="saved" type="number" step="any" label="开发节约人时" />
-          <Input
-            name="maintenance"
-            type="number"
-            step="any"
-            min={0}
-            optional
-            label="维护增加人时，未知留空"
-          />
-          <Input name="share" type="number" step="any" max={100} label="分摊百分比" />
-        </CommandForm>
-        {d.costs.map((c) => (
-          <div className="line" key={c.project + c.source}>
-            <span>
-              {c.source} · {c.period} · {d.projects.find((x) => x.id === c.project)?.name} · {c.share}%
-            </span>
-            <b>
-              {c.maintenance === undefined
-                ? '维护未知，净值待核 · 开发差额 ' + (c.saved * c.share) / 100 + ' 人时'
-                : (c.saved < c.maintenance ? '净增加 ' : '净节约 ') +
-                  (Math.abs(c.saved - c.maintenance) * c.share) / 100 +
-                  ' 人时'}
-            </b>
-          </div>
-        ))}
-      </Panel>
+      <CostReview d={d} project={project} />
       <Panel title="成熟度复核">
         {levels.map((s, i) => (
           <p key={s}>

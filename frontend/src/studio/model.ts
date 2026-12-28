@@ -48,7 +48,17 @@ export type Material = {
   allowed: boolean
   withdrawn: boolean
 }
+export type InitialOutline = {
+  time: string
+  product: string
+  version: string
+  sources: string[]
+  capabilities: string[]
+  sections: { title: string; text: string; source: string }[]
+  gaps: string[]
+}
 export type Review = {
+  initial?: InitialOutline
   fromCatalogue?: boolean
   batchId?: string
   batchSeq?: number

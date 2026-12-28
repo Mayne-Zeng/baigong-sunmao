@@ -52,7 +52,7 @@ export function ModelCard({ registry, provider, model: m, ai, draft, change, res
     : ''
   return (
     <div className={'model-card ' + (m ? 'provider-model' : 'unsaved-model')} data-open={open}>
-      <div className="model-card-head">
+      <div className="model-card-head" data-fn>
         <button type="button" className="model-toggle" aria-expanded={open} onClick={() => show(!open)}>
           <ChevronRight size={16} />
           <div>

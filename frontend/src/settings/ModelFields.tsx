@@ -111,7 +111,7 @@ export function ModelFields({ value: m, change, locked }: EditorProps) {
         </fieldset>
       </div>
       <div className="reasoning-config">
-        <div className="model-toolbar">
+        <div className="model-toolbar" data-fn>
           <div>
             <b>推理等级</b>
             <small>将工作台档位映射到模型接受的 API 参数值。</small>

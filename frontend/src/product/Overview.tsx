@@ -1,3 +1,4 @@
+import { projectsForRelease } from '@/shared/navigation'
 import { CapabilityCatalog } from '@/work/Forms'
 import {
   ClauseEditor,
@@ -33,6 +34,27 @@ function MaterialsPanel({ view }: { view: Props }) {
   const r = record.review
   return (
     <>
+      {r.initial && (
+        <details className="initial-outline">
+          <summary>
+            首次整理结果 · {r.initial.version} · {r.initial.sources.length} 份资料
+          </summary>
+          <small>{new Date(r.initial.time).toLocaleString()} · 本机整理快照，后续修改另行保存</small>
+          <h3>
+            {r.initial.product} · {r.initial.version} 草稿
+          </h3>
+          <p>原始资料　{r.initial.sources.join('、')}</p>
+          <p>候选功能　{r.initial.capabilities.join('、') || '尚未指定，请从资料中核对'}</p>
+          {r.initial.sections.map((section, index) => (
+            <div key={section.title + index}>
+              <b>{section.title}</b>　<small>{section.source}</small>
+              <pre>{section.text}</pre>
+            </div>
+          ))}
+          {!!r.initial.gaps.length && <p>首次待核　{r.initial.gaps.join('、')}</p>}
+          {r.decision && <p>后续处理　{r.decision}</p>}
+        </details>
+      )}
       {view.draft && !r.fromCatalogue && <Materials view={view.draft} go={view.go} />}
       {view.draft && !r.fromCatalogue && r.clauses.some((c) => !c.parts) && (
         <div className="panel standard-list">
@@ -84,9 +106,7 @@ export function Overview(view: Props) {
   const nav = useNavigation()
   const data = nav.error ? undefined : nav.data
   const summary = data?.products.find((s) => s.id === p.id)
-  const projects = data?.projects.filter((x) =>
-    x.bindings.some((b) => b.productId === p.id && b.releaseId === releaseId),
-  )
+  const projects = projectsForRelease(data?.projects, p.id, releaseId)
   if (tab === '产品首页') return <Board view={view} />
   if (tab === '能力与资产')
     return (
@@ -136,11 +156,7 @@ export function Overview(view: Props) {
         {draft && e.parentRelease && (
           <>
             <h3>来源版项目 · {p.releases.find((r) => r.id === e.parentRelease)?.label}</h3>
-            <RelatedProjects
-              projects={data?.projects.filter((x) =>
-                x.bindings.some((b) => b.productId === p.id && b.releaseId === e.parentRelease),
-              )}
-            />
+            <RelatedProjects projects={projectsForRelease(data?.projects, p.id, e.parentRelease)} />
           </>
         )}
       </Panel>

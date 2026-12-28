@@ -1,10 +1,10 @@
 import { receiptText, removeSnapshot } from './receipt.ts'
 import { independent } from './work.ts'
-import { lookup } from './retrieval.ts'
+import { lookup, answerFromPin } from './retrieval.ts'
 import { inheritedTools } from '../src/projects/tools.ts'
 import { dependencies } from './dependencies.ts'
 import { status } from '../src/operations/model.ts'
-import { invalidateSource } from './operations.ts'
+import { findings, invalidateSource } from './operations.ts'
 import { randomUUID as uid } from 'node:crypto'
 import type { Project, Connection, Receipt, Projects, TaskView } from '../src/projects/model.ts'
 import type { Person, Fields } from '../src/work/types.ts'
@@ -121,11 +121,14 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
     (!c.grantId || (!!grant && grant.state === 'active' && Date.parse(grant.expiresAt) > Date.now()))
   const selected = db.ai.override || db.ai.primary
   const modelReady = c.model && !!selected && db.ai.denied !== selected
-  const pins = resolve(db, p)
+  const editions = resolve(db, p)
+  const pins = editions
     .flatMap((e) => e.pins)
-    .filter((pin, i, all) => all.findIndex((x) => x.assetId === pin.assetId && x.revision === pin.revision) === i)
+    .filter(
+      (pin, i, all) => all.findIndex((x) => x.assetId === pin.assetId && x.revision === pin.revision) === i,
+    )
   if (p.mode === '单借' && available) for (const ref of p.loans ?? []) pins.push({ ...ref, uses: [] })
-  const items = available
+  const items: TaskView['items'] = available
     ? pins
         .filter((pin) =>
           db.assets.some(
@@ -133,9 +136,19 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
           ),
         )
         .map((pin) => ({
+          category: need(db.assets.find((x) => x.id === pin.assetId)).category,
           body: need(
-            need(db.assets.find((x) => x.id === pin.assetId)).revisions.find((r) => r.revision === pin.revision),
+            need(db.assets.find((x) => x.id === pin.assetId)).revisions.find(
+              (r) => r.revision === pin.revision,
+            ),
           ).body,
+          ...(editions.length > 1
+            ? {
+                releaseIds: p.refs.filter((_, index) =>
+                  editions[index]?.pins.some((x) => x.assetId === pin.assetId && x.revision === pin.revision),
+                ),
+              }
+            : {}),
           id: pin.assetId,
           revision: pin.revision,
           name: need(db.assets.find((x) => x.id === pin.assetId)).name,
@@ -148,9 +161,17 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
     !source ||
     (source.locationRef === p.loadId &&
       items.some((x) => x.id === source.sourceId && x.revision === source.revision))
-  const maintainer = p.mode === '整版' && p.refs.length === 1 && db.products.some(
-    (product) => product.ownerRef === a.id && product.releases.some((release) => release.id === p.refs[0]),
-  )
+  const maintainer = (receipt: Receipt) => {
+    const ref = receipt.releaseId ?? (p.refs.length === 1 ? p.refs[0] : undefined)
+    return (
+      p.mode === '整版' &&
+      !!ref &&
+      p.refs.includes(ref) &&
+      db.products.some(
+        (product) => product.ownerRef === a.id && product.releases.some((release) => release.id === ref),
+      )
+    )
+  }
   return {
     project: p,
     pendingReviews: available
@@ -194,13 +215,14 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
           (x.owner === a.id ||
             (x.share &&
               (x.audience !== 'maintainer' ||
-                maintainer ||
+                maintainer(x) ||
                 (available && (a.approver || p.owner === a.id || x.auditor === a.id))))),
       )
       .map((x) => {
         const detail = available && (x.owner === a.id || x.auditor === a.id || p.owner === a.id)
         return {
           ...x,
+          firstAnalysis: undefined,
           sharedExcerpt: undefined,
           comparisons: undefined,
           comparedBy: undefined,
@@ -230,17 +252,34 @@ export function taskView(db: Workspace, id: string, a: Person): TaskView {
   }
 }
 function register(db: Workspace, a: Person, f: Fields) {
-  check(f.name && !db.projects.list.some((x) => x.name === f.name) && f.phase, '请核对项目名称与分期')
+  const code = f.code?.trim()
+  const department = f.department?.trim()
+  const recipient = f.recipient?.trim()
+  const name = f.name?.trim()
+  const phase = f.phase?.trim()
+  check(name && phase, '请核对项目名称与分期')
+  if (code)
+    check(
+      !db.projects.list.some((p) => p.code?.toLowerCase() === code.toLowerCase()),
+      '项目编号已存在',
+      'DUPLICATE',
+    )
+  if (db.projects.list.some((p) => p.name === name))
+    check(code && department && recipient, '请核对同名项目', 'DUPLICATE')
   const p: Project = {
     linkId: uid(),
     taskRef: uid(),
     loadId: uid(),
     instanceId: uid(),
     id: uid(),
-    name: f.name,
+    name,
+    code,
+    department,
+    recipient,
+    engineering: f.engineering?.trim(),
     mode: '整版',
     refs: [],
-    phase: f.phase,
+    phase,
     task: '',
     installed: '',
     target: '',
@@ -396,6 +435,7 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
     delete receipt.sharedExcerpt
     delete receipt.comparisons
     delete receipt.comparedBy
+    delete receipt.firstAnalysis
     delete receipt.confirmedExample
     delete receipt.inclusionId
     receipt.state = '已撤回'
@@ -424,10 +464,7 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
       check(original, '本任务没有匹配依据，请指定原件或转人工核实。')
       clear(c)
       c.citation = original.name + ' · ' + original.revision
-      c.advice =
-        f.question.includes('群组') && !/(?:当前|现有|已有)\s*[0-9一二三四五六]+\s*(人|名|个)/.test(f.question)
-          ? '请先说明当前人数和主副号构成。'
-          : original.body
+      c.advice = answerFromPin(f.question, original.body)
       return '已按原任务绑定版本读取'
     }
     case 'decideAdvice':
@@ -445,6 +482,19 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
     case 'submit_confirmed_result': {
       check(c.write && !c.paused, '未授权回传或已暂停', 'ACCESS_DENIED')
       check(f.confirm === 'on' && f.body && f.event && f.target === p.target, '请核对版本、事件与回传范围')
+      const releaseId =
+        p.mode === '整版' ? f.releaseId || (p.refs.length === 1 ? p.refs[0] : undefined) : undefined
+      if (p.mode === '整版') {
+        check(releaseId && p.refs.includes(releaseId), '请指定回传的产品版本')
+        const release = need(db.releases.find((r) => r.releaseId === releaseId))
+        check(
+          !f.asset ||
+            db.editions.some(
+              (e) => e.id === release.draftId && e.pins.some((pin) => pin.assetId === f.asset),
+            ),
+          '原件不属于所选产品版本',
+        )
+      }
       const excerpt = f.excerpt?.trim() || undefined
       check(!excerpt || f.share === 'on', '请先确认片段共享许可')
       check(!f.audience || ['maintainer', 'product'].includes(f.audience))
@@ -454,6 +504,8 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
           prior.owner === a.id &&
             !prior.withdrawn &&
             prior.asset === f.asset &&
+            prior.releaseId === releaseId &&
+            prior.condition === (f.condition ?? '') &&
             prior.sharedExcerpt === excerpt &&
             prior.audience === (f.audience ?? 'product') &&
             prior.body === f.body &&
@@ -468,8 +520,11 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
       state.receipts.unshift({
         id: uid(),
         asset: f.asset,
+        releaseId,
         sourceRev: origin?.revision,
         loadRef: p.loadId,
+        modelAllowed: c.model,
+        condition: f.condition ?? '',
         sharedExcerpt: excerpt,
         audience: f.audience === 'maintainer' ? 'maintainer' : 'product',
         project: p.id,
@@ -485,6 +540,19 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
         time: new Date().toISOString(),
         corrections: [],
       })
+      const row = need(state.receipts[0])
+      const first = row.share && row.asset && findings(db, a).find((item) => item.id === row.id)
+      if (first && first.match)
+        row.firstAnalysis = {
+          shared: !!row.sharedExcerpt,
+          time: row.time,
+          actual: first.actual,
+          source: first.sourceRev,
+          target: first.target,
+          revision: first.targetRev,
+          match: first.match,
+          suggestion: first.suggestion,
+        }
       clear(c)
       return '已收件，未核证项目执行'
     }
@@ -530,6 +598,8 @@ export function projectAction(db: Workspace, a: Person, op: string, f: Fields) {
             db.releases.some(
               (release) =>
                 release.draftId === row.draft &&
+                release.releaseId === receipt.releaseId &&
+                row.revision === receipt.sourceRev &&
                 p.refs.includes(release.releaseId) &&
                 release.accepting &&
                 db.editions.some(

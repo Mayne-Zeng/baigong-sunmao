@@ -160,7 +160,11 @@ function read(data: Workspace, a: Person, group: string, id?: string) {
     return {
       ...pkg,
       intake: origin ? { id: origin.id, seq: origin.seq } : undefined,
-      review: { ...pkg.review, batchSeq: batch?.seq },
+      review: {
+        ...pkg.review,
+        batchSeq: batch?.seq,
+        initial: a.id === pkg.owner && !batch?.revoked ? pkg.review.initial : undefined,
+      },
       example:
         pkg.review.sample || (a.id === pkg.owner && !pkg.edition.parentRelease && !pkg.published)
           ? example

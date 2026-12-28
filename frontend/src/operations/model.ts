@@ -69,7 +69,24 @@ export type Cost = {
   project: string
   saved: number
   maintenance?: number
+  bill?: number
+  waiting?: number
+  retry?: number
+  comparison?: string
+  quality?: string
   share: number
+}
+export function costSummary(ops: Pick<Ops, 'costs' | 'firsts'>, project: string, period: string) {
+  const rows = ops.costs.filter((c) => c.period === period && c.project === project)
+  const passed = ops.firsts.filter(
+    (x) => x.period === period && x.project === project && x.result === '通过',
+  ).length
+  const known = rows.length > 0 && rows.every((c) => c.bill !== undefined)
+  const amount = known ? rows.reduce((sum, c) => sum + (c.bill! * c.share) / 100, 0) : undefined
+  const comparable =
+    rows.length > 0 &&
+    rows.every((c) => c.maintenance !== undefined && !!c.comparison && c.quality === '质量相当')
+  return { passed, amount, unit: passed && amount !== undefined ? amount / passed : undefined, comparable }
 }
 export type Level = {
   id?: string
@@ -97,6 +114,7 @@ export type Inbox = Ops & {
   scopes: Scope[]
   items: {
     assetId: string
+    firstAnalysis?: import('../projects/model').Receipt['firstAnalysis']
     canPrepare: boolean
     verified: boolean
     excerpt?: string

@@ -105,11 +105,15 @@ export async function submission(
 ) {
   if (!f.event || f.confirm !== 'on' || !f.body?.trim() || !f.asset)
     throw new Failure('INVALID_INPUT', '请确认原任务、原件与回传正文')
+  if (f.excerpt?.trim() && f.share !== 'on')
+    throw new Failure('INVALID_INPUT', '请先允许提炼共享稿，或清空共享片段。')
   localCheck(f.storageKey!, f.kind!)
   const grantId = f.grantId!
   const host = await exchange(headers, grantId)
   const link = await request<W.Link>('projects/' + f.id + '/links/' + host.linkId)
-  const target = link.targets.find((t) => (t.kind === 'artifact' ? f.asset === 'origin' : t.assetId === f.asset))
+  const target = link.targets.find((t) =>
+    t.kind === 'artifact' ? f.asset === 'origin' : t.assetId === f.asset,
+  )
   if (
     !target ||
     !link.loadedRefs.includes(host.loadRef) ||
@@ -156,6 +160,9 @@ export async function submission(
     for (const s of p.scopes) {
       const scope = await request<W.BoundScope>('projects/' + p.id + '/scopes/' + s.id)
       if (scope.kind !== 'package') continue
+      if (p.scopes.length > 1 && !f.releaseId)
+        throw new Failure('AMBIGUOUS', '请选择接收本次回传的产品版本。')
+      if (f.releaseId && scope.releaseId !== f.releaseId) continue
       const release = await request<W.Release>('releases/' + scope.releaseId)
       const edition = await request<W.Edition>('releases/' + scope.releaseId + '/manifest')
       if (edition.pins.some((x) => x.assetId === f.asset && x.revision === target.expectedRev))

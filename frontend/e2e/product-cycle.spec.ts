@@ -1,13 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 import { login } from './auth'
 import { pick } from './select'
-import { publishFirst, grant } from './journeys'
+import { publishFirst, grant, switchUser } from './journeys'
 
 test.describe('产品负责人在同一个产品上完成首版、回传和再发布', () => {
   test.describe.configure({ mode: 'serial' })
   let p: Page
   let product: string
   let first: string
+  let second: string
   let project: string
   const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
   const fill = (name: string, text: string) => p.getByLabel(name, { exact: true }).fill(text)
@@ -60,6 +61,11 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     await pick(p.getByLabel('涉及原件'), 'group-read-test')
     await p.getByLabel('允许提炼共享稿').check()
     await fill('允许共享的片段', '满员后再读取当前人数')
+    await p.getByText('预览回传与共享范围').click()
+    await expect(p.locator('.return-preview pre')).toHaveText([
+      '满员后再读取当前人数',
+      '满员后再读取当前人数',
+    ])
     await p.getByLabel('已在原任务确认').check()
     await click('确认回传成果')
     await p.getByRole('button', { name: /^回流记录/ }).click()
@@ -68,6 +74,10 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
   test('采纳原回执，完成两项能力复测', async () => {
     await p.goto('/operations')
     await p.locator('summary').filter({ hasText: 'service-event' }).click()
+    const analysis = p.locator('details[open] .initial-outline')
+    await p.locator('.flow-body:visible').getByText('核对处理依据').click()
+    await expect(analysis).toContainText('首次分析 · service-event')
+    await expect(analysis).toContainText('满员后再读取当前人数')
     await p
       .locator('details[open]')
       .filter({ hasText: 'service-event' })
@@ -126,9 +136,158 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     await click('确认发布')
     await expect(p).toHaveURL(new RegExp('/products/' + product + '/releases/'))
     await expect(p.getByLabel('选择版本')).toHaveText('V1.1')
+    second = new URL(p.url()).pathname.split('/')[4]!
+    expect(second).toBeTruthy()
+    expect(second).not.toBe(first)
+    await p.goto('/operations')
+    await click('核对发布纳入')
+    await expect(p.locator('.notice[role=status]')).toContainText('已纳入')
     await p.goto(project)
     await expect(
       p.locator('main a[href="/products/' + product + '/releases/' + first + '"]').first(),
     ).toContainText('V1.0')
+  })
+
+  async function receive(name: string, refs: string[], versions: string[], task: string) {
+    await p.goto('/projects')
+    await click('创建项目')
+    await fill('项目名称', name)
+    await fill('本期范围', '首期')
+    await pick(p.getByLabel('接收整版'), refs[0]!)
+    if (refs[1]) await pick(p.getByLabel('组合版本'), refs[1])
+    await click('核对并登记')
+    await p.locator('main').getByText(name, { exact: true }).click()
+    await expect(p.locator('.facts-strip a')).toHaveCount(refs.length)
+    await p.getByText(/整版接收与组合核对/).click()
+    await click('核对组合')
+    await expect(p.getByText('当前组合核对通过')).toBeVisible()
+    for (const [index, version] of versions.entries()) {
+      const row = p.locator('.review-source').nth(index)
+      await row.getByLabel('外部签收凭据').fill(task + '-signed-' + index)
+      await row.getByLabel('凭据版本').fill(version)
+      await row.getByLabel('同时核对本期批准范围').check()
+      await row.getByLabel('外部范围依据').fill(task + '-scope-' + index)
+      await pick(row.getByLabel('群组成员查询 本期处理'), 'build')
+      await row.getByRole('button', { name: '登记接收依据' }).click()
+      await row.getByRole('button', { name: '确认本期固定范围' }).click()
+      await expect(row.getByText('本期范围已确认')).toBeVisible()
+    }
+    await fill('原任务编号', task)
+    await click('绑定任务')
+    await p.locator('summary').filter({ hasText: '核对实装' }).click()
+    const modules = await p.getByText(/^仓库与提交/).innerText()
+    await fill('实际加载版本', versions.join(' + '))
+    await fill('实际加载标识', refs.join('~'))
+    await fill('实装模块与提交', modules.replace(/^仓库与提交\s*/, ''))
+    await click('登记实装')
+    await expect(p.getByText('实装一致', { exact: true })).toBeVisible()
+    await grant(p)
+  }
+
+  async function report(event: string, text: string, target?: string) {
+    await fill('原任务事件号', event)
+    await fill('回传正文', text)
+    if (target) await pick(p.getByLabel('回传产品版本'), target)
+    await pick(p.getByLabel('涉及原件'), 'group-read-test')
+    await p.getByLabel('允许提炼共享稿').check()
+    await fill('允许共享的片段', text)
+    await p.getByLabel('已在原任务确认').check()
+    await click('确认回传成果')
+    await expect(p.getByLabel('回传正文')).toHaveValue('')
+    await p.getByRole('button', { name: /^回流记录/ }).click()
+    await expect(p.locator('main b').filter({ hasText: event + ' · ' })).toBeVisible()
+  }
+
+  test('下一项目加载新修订，原项目不漂移，另一人按同一反例核实原执行', async () => {
+    await click('交付智能体')
+    await p.getByRole('button', { name: /^引用资产/ }).click()
+    const source = p.locator('summary:visible').filter({ hasText: '群组成员查询测试用例' })
+    await expect(source).toContainText('1.0')
+    await source.click()
+    await expect(source.locator('..')).not.toContainText('满员后再读取当前人数')
+    await receive('群组服务复用项目', [second], ['V1.1'], 'next-task')
+    await p.getByRole('button', { name: /^引用资产/ }).click()
+    await expect(source).toContainText('1.1')
+    await source.click()
+    await expect(source.locator('..')).toContainText('满员后再读取当前人数')
+    await click('交付智能体')
+    await report('independent-example', '核实满员时的查询结果')
+    await switchUser(p, 'project')
+    await grant(p, false)
+    await p.getByRole('button', { name: /^回流记录/ }).click()
+    await p.getByText('关联实际执行的新增反例').click()
+    for (const [key, value] of Object.entries({
+      独立执行编号: 'exec-new-product',
+      原执行版本: 'V1.1',
+      原任务标识: 'next-task',
+      实际装配标识: second,
+      '参与人账号，用逗号分开': 'product',
+      核验环境: '异地隔离环境',
+      已纳入的反例原文: '未进入新版的断言',
+      独立执行凭据: 'observed-four-members',
+    }))
+      await fill(key, value)
+    await p.getByLabel('已核对环境、装配与全部检查').check()
+    await click('核实原执行')
+    await expect(p.getByRole('alert')).toBeVisible()
+    await fill('已纳入的反例原文', '满员后再读取当前人数')
+    await click('核实原执行')
+    await expect(p.getByText('独立核证通过', { exact: true })).toBeVisible()
+    await p.reload()
+    await p.getByRole('button', { name: /^回流记录/ }).click()
+    await expect(p.locator('main')).toContainText('observed-four-members')
+    await switchUser(p, 'product')
+  })
+
+  test('组合项目共用同一原件，按两个目标分别回传，撤一份后另一份可续办', async () => {
+    await receive('跨产品联合接收', [first, 'r2'], ['V1.0', 'V2.0'], 'merged-task')
+    await expect(p.locator('.facts-strip')).toContainText('统一工作台 V2.0')
+    await expect(p.locator('.facts-strip')).toContainText('群组服务 V1.0')
+    await pick(p.getByLabel('回传产品版本'), first)
+    await pick(p.getByLabel('涉及原件'), 'group-read-test')
+    await fill('回传正文', '待核对的正文')
+    await pick(p.getByLabel('共享稿受众'), 'maintainer')
+    await fill('适用条件', '仅限首个接收项目')
+    await fill('允许共享的片段', '仅给首个目标的片段')
+    await p.getByLabel('允许提炼共享稿').check()
+    await p.getByLabel('已在原任务确认').check()
+    await p.getByText('预览回传与共享范围').click()
+    await expect(p.locator('.return-preview')).toContainText('群组服务 V1.0')
+    await pick(p.getByLabel('回传产品版本'), 'r2')
+    await expect(p.getByLabel('适用条件', { exact: true })).toHaveCount(1)
+    await expect(p.getByLabel('适用条件', { exact: true })).toHaveValue('')
+    await expect(p.getByLabel('允许共享的片段')).toHaveValue('')
+    await expect(p.getByLabel('允许提炼共享稿')).not.toBeChecked()
+    await expect(p.getByLabel('已在原任务确认')).not.toBeChecked()
+    await expect(p.getByLabel('回传正文')).toHaveValue('待核对的正文')
+    await expect(p.getByLabel('共享稿受众')).toHaveText('本产品协作者')
+    await expect(p.locator('.return-preview')).toContainText('统一工作台 V2.0')
+    await expect(p.locator('.return-preview')).not.toContainText('仅给首个目标')
+    await pick(p.getByLabel('回传产品版本'), first)
+    await expect(p.getByLabel('适用条件', { exact: true })).toHaveCount(1)
+    await expect(p.getByLabel('适用条件', { exact: true })).toHaveValue('')
+    await report('combo-first', '空结果先核对当前成员')
+    await click('交付智能体')
+    await report('combo-second', '空结果先核对当前成员', 'r2')
+    const url = p.url()
+    const summary = (name: string) => p.locator('summary.flow-row').filter({ hasText: name })
+    await p.goto('/operations')
+    await expect(summary('combo-first')).toContainText('群组服务')
+    await expect(summary('combo-second')).toContainText('统一工作台')
+    await p.goto('/products/' + product + '/releases/' + first)
+    await expect(p.locator('.feedback-inbox')).toContainText('combo-first')
+    await expect(p.locator('.feedback-inbox')).not.toContainText('combo-second')
+    await p.goto(url)
+    await p.getByRole('button', { name: /^回流记录/ }).click()
+    await p
+      .locator('main b')
+      .filter({ hasText: 'combo-first · ' })
+      .locator('../..')
+      .getByRole('button', { name: '撤回本份来源' })
+      .click()
+    await expect(p.getByText('已撤回', { exact: true })).toBeVisible()
+    await p.goto('/operations')
+    await expect(summary('combo-second')).toBeVisible()
+    await expect(summary('combo-first')).toHaveCount(0)
   })
 })

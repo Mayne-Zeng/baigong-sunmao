@@ -157,7 +157,7 @@ function collect(review: Review) {
   for (const src of active)
     for (const row of src.rows ?? []) {
       const match = row.text.match(/^\s*([^：:|=]{1,48}?)\s*[：:|=]\s*(.+)$/u)
-      if (match) {
+      if (match && !['功能名称', '能力名称', '用例', '测试用例', '验收用例'].includes(match[1]!.trim())) {
         const key = need(match[1]).trim()
         const values = rules.get(key) ?? new Set()
         values.add(need(match[2]).trim())
@@ -405,6 +405,50 @@ export function importWrite(db: Workspace, a: Person, c: Call, traceId: string) 
   collect(review)
   if (!active) {
     origin.seq++
+    // Keep the first local extraction separate from corrections, manual text and later supplements.
+    const uses = new Map<string, Set<string>>()
+    const examples: { title: string; source: string; text: string }[] = []
+    for (const material of review.sources) {
+      if (!material.capability || !material.allowed) continue
+      for (const row of material.rows ?? []) {
+        const reference = row.text.match(/^\s*(?:引用字典|共用模型|数据字典)\s*[:：]\s*(.+)$/)
+        if (reference?.[1]) {
+          const group = reference[1].trim()
+          const names = uses.get(group) ?? new Set<string>()
+          names.add(material.capability)
+          uses.set(group, names)
+        }
+        const example = row.text.match(/^\s*(?:测试用例|验收用例|用例)\s*[:：]\s*(.+)$/)
+        if (example?.[1])
+          examples.push({
+            title: material.capability + ' · 用例草稿',
+            source: material.name + ' · ' + row.position,
+            text: example[1].trim(),
+          })
+      }
+    }
+    review.initial = {
+      time: new Date().toISOString(),
+      product: product.name,
+      version: e.version,
+      sources: review.sources.map((s) => s.name),
+      capabilities: [...new Set(review.sources.flatMap((s) => (s.capability ? [s.capability] : [])))],
+      sections: [
+        ...review.clauses.flatMap((c) =>
+          c.suggestion ? [{ title: c.name, text: c.suggestion, source: c.source }] : [],
+        ),
+        ...[...uses].map(([model, names]) => ({
+          title: '待核引用 · ' + model,
+          text: [...names].join('、'),
+          source: '首批资料声明，尚未固定到本稿',
+        })),
+        ...examples,
+      ],
+      gaps: [
+        ...review.clauses.filter((c) => !c.suggestion).map((c) => '待补充' + c.name),
+        ...(review.conflicts ?? []).map((issue) => '待核实' + issue.key),
+      ],
+    }
     batch.first = review.sources.map((m) => ({ id: need(m.sourceId), label: m.name, state: 'received' }))
     db.batches.push(batch)
   }

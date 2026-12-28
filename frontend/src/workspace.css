@@ -1097,6 +1097,31 @@ main a.bg-primary:hover {
   background: var(--paper);
   padding: 10px 13px;
   min-height: 370px;
+  align-self: start;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.chat-list > .line {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.chat-list > input {
+  min-width: 0;
+  width: 100%;
+}
+.chat-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--item-gap);
+  max-height: max(260px, calc(100vh - 402px));
+  overflow: auto;
+}
+.chat-history .thread {
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+  margin: 0;
 }
 .chat-list .pick,
 .thread {
@@ -1622,4 +1647,87 @@ button.op-measure {
 .editor-return > span {
   padding-left: 14px;
   border-left: 1px solid var(--color-line);
+}
+
+.project-identifiers {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+}
+.registration-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.project-info {
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.facts-strip > div > :is(b, a) {
+  display: flex;
+  overflow-wrap: anywhere;
+  align-items: center;
+  gap: 4px;
+}
+.facts-strip > div > :is(b, a) + :is(b, a) {
+  margin-top: 6px;
+}
+
+.initial-outline {
+  padding: 14px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.initial-outline > * + * {
+  margin-top: 10px;
+}
+.initial-outline pre {
+  margin-block: 4px;
+  max-height: 14rem;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.idea-use {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.work-summary .content,
+.directory-list,
+.project-detail .task-list {
+  max-height: min(46vh, 420px);
+  overflow: auto;
+}
+
+.history-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.history-search .field-search {
+  width: min(320px, 65%);
+}
+
+.task-review {
+  padding-block: 12px;
+  border-top: 1px solid var(--color-line);
+}
+.task-review .line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.task-review :is(p, pre) {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  margin-block: 8px;
 }

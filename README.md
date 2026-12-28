@@ -43,6 +43,10 @@ npm run dev
 
 在浏览器打开 [PC 工作台](http://127.0.0.1:15173/)。完整启动方式、依赖检查与停机步骤见[本机开发指南](dev/README.md)。
 
+## 跨页面验证
+
+从 [前端说明](frontend/README.md#从个人想法到项目复用) 进入。连续场景覆盖同一工作区的发布、旧版项目查用、回流和复用。另有一条 [同产品走查](frontend/e2e/product-cycle.spec.ts) 从新建产品开始，跟踪同一条改进随新版本进入另一个项目，核对原项目不漂移，以及组合产品间的回传隔离。
+
 ## 构建与测试
 
 工程命名空间以 `cn.mayne` 为根。榫卯的 Maven `groupId` 和 Java 根包统一为 `cn.mayne.sunmao`。

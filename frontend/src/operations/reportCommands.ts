@@ -23,7 +23,17 @@ export async function prepareReport(
       const sourceRef = await ref('cost', f.source, period)
       const allocationRef = await ref(
         'allocation',
-        JSON.stringify({ project, saved: f.saved, maintenance: f.maintenance, share: f.share }),
+        JSON.stringify({
+          project,
+          saved: f.saved,
+          maintenance: f.maintenance,
+          share: f.share,
+          bill: f.bill,
+          waiting: f.waiting,
+          retry: f.retry,
+          quality: f.quality,
+          comparison: f.comparison,
+        }),
         sourceRef,
       )
       return write(

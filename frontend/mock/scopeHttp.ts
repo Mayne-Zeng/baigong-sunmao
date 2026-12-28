@@ -1,3 +1,4 @@
+import { definitionFor } from '../src/product/model.ts'
 import { canSeeCandidate } from './operations.ts'
 import { randomUUID as uid } from 'node:crypto'
 import type { Call } from './protocol.ts'
@@ -81,7 +82,7 @@ export function scopeRead(db: Workspace, a: Person, c: Call) {
       .flatMap((pin) =>
         pin.uses.map((u) => ({
           id: u.useId,
-          label: need(db.definitions.find((x) => x.id === u.capabilityId)).name,
+          label: need(definitionFor(db.definitions, e.capabilities, u.capabilityId)).name,
           state: 'review',
           revision: pin.revision,
         })),
