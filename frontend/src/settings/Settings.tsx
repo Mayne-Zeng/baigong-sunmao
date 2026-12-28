@@ -25,13 +25,21 @@ const sections = [
   { key: 'audit', title: '操作记录', icon: BookOpenCheck, admin: true },
 ]
 export default function Settings({ area }: { area: string }) {
-  const { a } = useWork()
-  const allowed = sections.filter((section) => !section.admin || a.admin)
+  const { a, w } = useWork()
+  const allowed = sections.filter(
+    (section) => (!section.admin || a.admin) && (!w.identity || !['models', 'policy'].includes(section.key)),
+  )
   return (
     <div className="settings-page">
       <PageHeader
         title="系统设置"
-        subtitle={a.admin ? '管理工作台账号、模型服务和运行配置。' : '查看工作台配置和服务运行状态。'}
+        subtitle={
+          w.identity
+            ? '管理本地账号、登录方式和工作台配置。'
+            : a.admin
+              ? '管理工作台账号、模型服务和运行配置。'
+              : '查看工作台配置和服务运行状态。'
+        }
       />
       <nav className="settings-tabs" aria-label="系统设置分区">
         {allowed.map(({ key, title, icon: Icon }) => (
@@ -84,7 +92,11 @@ function Configuration() {
             }}
           >
             <Input {...draft.field('name', c.name)} label="工作台名称" />
-            <Select field aria-label="会话有效期" {...draft.field('sessionMinutes', String(c.sessionMinutes))}>
+            <Select
+              field
+              aria-label="会话有效期"
+              {...draft.field('sessionMinutes', String(c.sessionMinutes))}
+            >
               {durations.map((minutes) => (
                 <option key={minutes} value={minutes}>
                   {minutes < 60 ? minutes + ' 分钟' : minutes / 60 + ' 小时'}
@@ -113,7 +125,31 @@ function Configuration() {
           企业登录<small>暂未开放</small>
         </div>
       </Panel>
-      {a.admin && (
+      {a.admin && w.identity && (
+        <Panel title="预置账号入口">
+          <CommandForm
+            op="setPolicy"
+            disabled={w.policyHeld}
+            data={{ enabled: String(!w.presetEnabled) }}
+            label={w.presetEnabled ? '关闭入口' : '开启入口'}
+            danger={w.presetEnabled}
+            confirm={async () =>
+              !w.presetEnabled ||
+              (await confirmReset({
+                title: '关闭预置账号入口？',
+                detail: '所有预置账号的工作台会话将失效，个人账号可继续使用。',
+                action: '关闭入口',
+              }))
+            }
+          >
+            <span>
+              {w.policyHeld ? '限制待核，已暂停预置登录' : w.presetEnabled ? '已开启' : '已关闭'} ·
+              首次登录必须修改密码
+            </span>
+          </CommandForm>
+        </Panel>
+      )}
+      {a.admin && !w.identity && (
         <Panel title="演示环境">
           <div className="line">
             <div>

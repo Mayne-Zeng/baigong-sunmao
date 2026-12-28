@@ -16,6 +16,14 @@ const names: Record<string, string> = {
   setReviewer: '调整独立核验',
   syncDirectory: '同步企业目录',
   login: '登录',
+  resolveHold: '限制复核',
+  authenticate: '核对会话',
+  bootstrap: '首次开通管理员',
+  changePassword: '修改密码',
+  issueSession: '签发会话',
+  logout: '退出登录',
+  decide: '登记授权依据',
+  setPolicy: '调整预置入口',
   saveAgent: '调整智能体配置',
   addModel: '添加模型',
   setDefaultModel: '设置默认模型',
@@ -38,6 +46,17 @@ const names: Record<string, string> = {
   registerAsset: '登记资产',
 }
 const outcomes: Record<string, string> = {
+  TEMPORARY: '服务暂不可用',
+  RESULT_UNKNOWN: '结果待核',
+  NOT_FOUND: '当前无法访问',
+  CREDENTIAL_CHANGED: '凭据已变化',
+  HOLD_REQUIRED: '限制待核',
+  AUDIT_UNAVAILABLE: '审计未完成',
+  ENTRY_CLOSED: '入口已关闭',
+  CSRF_INVALID: '操作凭证失效',
+  KEY_CONFLICT: '请求内容不一致',
+  IF_MATCH_REQUIRED: '缺少版本',
+  BASIS_CHANGED: '授权依据已变化',
   ACCESS_DENIED: '未获授权',
   INVALID_INPUT: '输入有误',
   DUPLICATE: '记录重复',
@@ -47,9 +66,18 @@ const outcomes: Record<string, string> = {
 export function Logs({ personal = false }: { personal?: boolean }) {
   const { w, a } = useWork()
   const [query, filter] = useState('')
+  const labels = new Map(w.people.map((p) => [p.id, p.displayName]))
+  const who = (id: string) => (w.identity ? (labels.get(id) ?? id) : id)
   const logs = personal ? w.log.filter((entry) => entry.actor === a.id) : w.log
   const entries = logs.filter((l) =>
-    [names[l.op] ?? l.op, l.actor, l.target, outcomes[l.result] ?? l.result]
+    [
+      names[l.op] ?? l.op,
+      l.actor,
+      l.target,
+      who(l.actor),
+      who(l.target ?? ''),
+      outcomes[l.result] ?? l.result,
+    ]
       .join(' ')
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
@@ -95,13 +123,13 @@ export function Logs({ personal = false }: { personal?: boolean }) {
               <div>
                 <b>{names[l.op] ?? l.op}</b>
                 <small>
-                  {l.actor || '未登录'}
-                  {l.target ? ' · ' + l.target : ''}
+                  {who(l.actor) || '未登录'}
+                  {l.target && (!w.identity || l.target !== l.actor) ? ' · ' + who(l.target) : ''}
                 </small>
               </div>
               <span>{outcomes[l.result] ?? l.result}</span>
               <time dateTime={l.when}>{new Date(l.when).toLocaleString('zh-CN', { hour12: false })}</time>
-              {l.actor === a.id && l.key && (
+              {(l.actor === a.id || (w.identity && a.admin)) && l.key && (
                 <button type="button" className="link" onClick={() => open(receipt === l.key ? '' : l.key)}>
                   {receipt === l.key ? '收起核对' : '核对操作'}
                 </button>

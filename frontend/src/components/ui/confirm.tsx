@@ -33,6 +33,18 @@ export function ConfirmProvider({ children, disabled }: { children: ReactNode; d
     set(undefined)
     done?.(accepted)
   }, [])
+  // A confirmation opened inside an editor owns Escape before either dialog handles dismissal.
+  useEffect(() => {
+    if (!decision || !origin.current?.closest('[role="dialog"]')) return
+    function cancelInner(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      finish(false)
+    }
+    window.addEventListener('keydown', cancelInner, true)
+    return () => window.removeEventListener('keydown', cancelInner, true)
+  }, [decision, finish])
   useEffect(() => {
     if (disabled) finish(false)
   }, [disabled, finish])

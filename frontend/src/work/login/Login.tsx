@@ -4,18 +4,20 @@ import type { ComponentProps, ReactNode } from 'react'
 import { useState, useRef } from 'react'
 import { Activity, CircleAlert, Building2, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { Fields } from '../types'
+import { identityPassword, type Fields } from '../types'
 import { Joinery } from './Joinery'
 import './login.css'
 
 type Props = {
+  identity?: boolean
+  preset?: boolean
   changeOnly: boolean
   busy: boolean
   error: string
   clearError: () => void
   sign: (action: string, values?: Fields) => void
 }
-export function Login({ changeOnly, busy, error, clearError, sign }: Props) {
+export function Login({ identity, preset, changeOnly, busy, error, clearError, sign }: Props) {
   const [personal, choose] = useState(true)
   const [visible, reveal] = useState(false)
   const [account, set] = useState('admin')
@@ -74,6 +76,7 @@ export function Login({ changeOnly, busy, error, clearError, sign }: Props) {
           </div>
         )}
         <Form
+          checks={identity ? { [controls]: identityPassword } : undefined}
           onEdit={clearError}
           id="personal-form"
           hidden={!personal}
@@ -85,7 +88,12 @@ export function Login({ changeOnly, busy, error, clearError, sign }: Props) {
             const password = String(data.get(controls) ?? '')
             reveal(false)
             if (changeOnly) sign('password', { newPassword: password })
-            else sign('login', { loginName: account.trim(), password, method: 'personal' })
+            else
+              sign('login', {
+                loginName: account.trim(),
+                password,
+                method: data.has('preset') ? 'preset' : 'personal',
+              })
           }}
         >
           {!changeOnly && (
@@ -133,6 +141,11 @@ export function Login({ changeOnly, busy, error, clearError, sign }: Props) {
               <EyeIcon aria-hidden />
             </button>
           </LoginField>
+          {preset && !changeOnly && (
+            <label className="actions">
+              <input name="preset" type="checkbox" disabled={busy} /> 使用预置账号
+            </label>
+          )}
           <Button
             failed={!!error}
             loading={busy}
@@ -171,7 +184,7 @@ export function Login({ changeOnly, busy, error, clearError, sign }: Props) {
         )}
       </section>
       <footer>
-        <span>本机模拟 · 请勿输入真实密码</span>
+        <span>{identity ? '本地账号服务' : '本机模拟 · 请勿输入真实密码'}</span>
         <a href="/services">
           <Activity aria-hidden size={16} />
           服务状态

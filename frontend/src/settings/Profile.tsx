@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation } from '@tanstack/react-router'
 import { Avatar } from '@/shared/UserCard'
 import { useWork, fields } from '@/work/Session'
-import { roles } from '@/work/types'
+import { identityPassword, roles } from '@/work/types'
 import { Act, CommandForm, Input } from '@/work/Forms'
 import { Feedback } from '@/components/ui/feedback'
 import { Form } from '@/components/ui/form'
@@ -33,7 +33,13 @@ function Preference({ row }: { row?: Wire.Row }) {
         data={target}
         label={row ? '更新偏好' : '明确保存偏好'}
       >
-        <Select field aria-label="通用偏好" name="text" required defaultValue={row ? saved.data?.content : ''}>
+        <Select
+          field
+          aria-label="通用偏好"
+          name="text"
+          required
+          defaultValue={row ? saved.data?.content : ''}
+        >
           <option value="">选择资产查阅顺序</option>
           {readingChoices.map((option) => (
             <option key={option}>{option}</option>
@@ -49,7 +55,7 @@ function Preference({ row }: { row?: Wire.Row }) {
   )
 }
 export function Profile() {
-  const { a, sign, busy } = useWork()
+  const { a, sign, busy, w } = useWork()
   const [problem, report] = useState('')
   const [changing, change] = useState(false)
   const hash = useLocation({ select: (l) => l.hash })
@@ -70,7 +76,7 @@ export function Profile() {
           <Avatar person={a} />
           <div>
             <h2>{a.displayName}</h2>
-            <small>{a.id}</small>
+            <small>{a.loginName ?? a.id}</small>
           </div>
         </div>
         <div>
@@ -79,7 +85,7 @@ export function Profile() {
         </div>
         <div>
           <small>账号类型</small>
-          <b>{a.source === 'ldap' ? '企业账号' : '个人账号'}</b>
+          <b>{a.source === 'ldap' ? '企业账号' : a.kind === 'preset' ? '预置账号' : '个人账号'}</b>
         </div>
         <div>
           <small>登录状态</small>
@@ -102,6 +108,7 @@ export function Profile() {
         <Panel title="登录安全">
           <Form
             className="actions command"
+            checks={w.identity ? { newPassword: identityPassword } : undefined}
             onEdit={() => report('')}
             onSubmit={(form) => {
               if (busy) return

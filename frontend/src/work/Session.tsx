@@ -78,6 +78,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
     const bc = new BroadcastChannel('sunmao-identity')
     identity.current = bc
     const refresh = () => {
+      document.getElementById('root')?.setAttribute('hidden', '')
+      void client.cancelQueries()
       client.clear()
       location.reload()
     }
@@ -151,6 +153,16 @@ export function SessionGate({ children }: { children: ReactNode }) {
       client.clear()
       location.reload()
     } catch (e) {
+      if (
+        s.identity &&
+        e instanceof Failure &&
+        ['TEMPORARY', 'RESULT_UNKNOWN', 'ENTRY_CLOSED', 'CREDENTIAL_CHANGED'].includes(e.code)
+      ) {
+        // Never replay a password or login after a response was lost.
+        client.clear()
+        location.reload()
+        return
+      }
       const report = onFailure ?? setError
       report((e as Error).message)
       setBusy(false)
@@ -160,6 +172,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
     return (
       <Login
         clearError={() => setError('')}
+        identity={s.identity}
+        preset={s.identity && s.presetEnabled}
         changeOnly={s.state === 'change_only'}
         error={error}
         busy={busy}
@@ -229,7 +243,16 @@ function Workspace({
       try {
         const latest = await readSession()
         if (!live || check !== epoch) return
-        if (latest.csrfToken !== s.csrfToken || latest.actor?.writer !== a.writer) {
+        if (
+          latest.csrfToken !== s.csrfToken ||
+          latest.actor?.writer !== a.writer ||
+          (s.identity &&
+            (latest.actor?.id !== a.id ||
+              latest.actor?.seq !== a.seq ||
+              latest.actor?.admin !== a.admin ||
+              latest.actor?.writerBasis !== a.writerBasis ||
+              latest.actor?.reviewerBasis !== a.reviewerBasis))
+        ) {
           hide(true)
           client.clear()
           location.reload()
@@ -240,7 +263,10 @@ function Workspace({
             queryKey: ['workspace'],
             type: 'active',
             predicate: (q) =>
-              q.queryKey[1] !== 'session' && (q.state.data === undefined || q.queryKey[1] !== 'work'),
+              q.queryKey[1] !== 'session' &&
+              (q.state.data === undefined ||
+                q.queryKey[1] !== 'work' ||
+                (!!s.identity && q.state.isInvalidated)),
           })
           if (!live || check !== epoch) return
           paused = false
@@ -268,11 +294,20 @@ function Workspace({
     window.addEventListener('offline', offline)
     window.addEventListener('online', verify)
     document.addEventListener('visibilitychange', visibility)
+    const stream = s.identity ? new EventSource('/api/v1/session/events') : undefined
+    if (stream)
+      stream.onerror = () => {
+        if (live) {
+          offline()
+          void verify()
+        }
+      }
     const timer = setInterval(() => {
       if (!document.hidden) void verify()
     }, 15000)
     return () => {
       live = false
+      stream?.close()
       changes.close()
       clearInterval(timer)
       window.removeEventListener('offline', offline)
@@ -312,9 +347,15 @@ function Workspace({
     fail('结果待核。恢复连接后查询原回执，或使用同一命令补投。')
     return false
   }
+  function stateOnly(op: string) {
+    return (
+      sensitive(op) || (!!w?.identity && ['editAccount', 'deleteAccount', 'workspaceConfig'].includes(op))
+    )
+  }
   async function send(intent: Intent) {
     const { op } = intent
-    if (!sensitive(op)) pending.current = intent
+    const noReplay = stateOnly(op)
+    if (!noReplay) pending.current = intent
     setSaving(true)
     fail('')
     show('')
@@ -347,17 +388,18 @@ function Workspace({
         changes.postMessage('refresh')
         changes.close()
       }
-      if (sensitive(op)) intent.complete?.()
+      if (noReplay) intent.complete?.()
       return await committed(result)
     } catch (e) {
       if (intent.write && e instanceof Failure && ['RESULT_UNKNOWN', 'TEMPORARY'].includes(e.code)) {
-        if (!sensitive(op)) return await reconcile()
+        if (!noReplay) return await reconcile()
         mark('unknown')
         fail('操作结果待核，请重新读取账号状态。')
         await refresh()
         return false
       }
       pending.current = null
+      if (w?.identity && e instanceof Failure && e.code === 'HOLD_REQUIRED') await refresh()
       mark(e instanceof Failure && e.code === 'VERSION_CHANGED' ? 'version' : undefined)
       fail((e as Error).message)
       return false
@@ -368,7 +410,7 @@ function Workspace({
   const run: Command = async (op, f = {}, complete, owner) => {
     if (suspended || busy || saving || pending.current) return false
     track(owner)
-    return send({ op, f, complete, key: sensitive(op) ? '' : crypto.randomUUID(), seq: w.seq })
+    return send({ op, f, complete, key: stateOnly(op) ? '' : crypto.randomUUID(), seq: w.seq })
   }
   function dismiss() {
     fail('')

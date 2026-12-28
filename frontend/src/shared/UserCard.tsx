@@ -41,7 +41,7 @@ export function UserCard({ help }: { help: () => void }) {
           <Avatar person={a} />
           <span className="user-caption">
             <b>{a.displayName}</b>
-            <small>{a.id}</small>
+            <small>{a.loginName ?? a.id}</small>
           </span>
         </Popover.Trigger>
         <Popover.Portal>
@@ -58,7 +58,7 @@ export function UserCard({ help }: { help: () => void }) {
               <span className="user-caption">
                 <b>{a.displayName}</b>
                 <small>
-                  {roles[a.role]} · {a.id}
+                  {roles[a.role]} · {a.loginName ?? a.id}
                 </small>
               </span>
             </div>

@@ -1,0 +1,159 @@
+package cn.mayne.sunmao.identityweb;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+
+import cn.mayne.sunmao.identity.IdentityService;
+import cn.mayne.sunmao.identity.IdentityService.Browser;
+import cn.mayne.sunmao.identity.IdentityService.Request;
+import cn.mayne.sunmao.identity.Problem;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import static cn.mayne.sunmao.identityweb.IdentityConfiguration.*;
+
+@RestController
+@Profile("identity & !local")
+@RequestMapping(PATH)
+final class IdentityController {
+    private final IdentityService identity;
+    private final CookieCsrfTokenRepository csrf;
+    private final HttpServletRequest request;
+    private final HttpServletResponse response;
+
+    IdentityController(IdentityService identity, CookieCsrfTokenRepository csrf,
+                       HttpServletRequest request, HttpServletResponse response) {
+        this.identity = identity;
+        this.csrf = csrf;
+        this.request = request;
+        this.response = response;
+    }
+
+    private Browser browser() {
+        return SessionFilter.browser(request);
+    }
+
+    @GetMapping("/session")
+    Map<String,Object> session() {
+        response.setHeader("X-Sunmao-Identity", "local");
+        return identity.session(browser());
+    }
+
+    @PostMapping({"/session/login", "/session/password", "/session/logout"})
+    Map<String,Object> change(@RequestBody(required = false) Map<String,Object> body) {
+        var current = browser();
+        var newToken = csrf.generateToken(request);
+        var next = new Browser(UUID.randomUUID().toString(), newToken.getToken());
+        var fields = body == null ? Map.<String,Object>of() : body;
+        String path = request.getServletPath();
+        boolean logout = path.endsWith("/logout");
+        Map<String,Object> view;
+        if (logout) view = identity.logout(current, next.csrf());
+        else if (path.endsWith("/login")) view = identity.login(current, next, fields);
+        else view = identity.password(current, next, fields);
+        csrf.saveToken(newToken, request, response);
+        var cookie = ResponseCookie.from(SESSION, logout ? "" : next.token()).path(PATH)
+                .sameSite("Strict").httpOnly(true).secure(secure());
+        if (logout) cookie.maxAge(Duration.ZERO);
+        response.addHeader("Set-Cookie", cookie.build().toString());
+        return view;
+    }
+
+    private Map<String,Object> call(String op, String target, Map<String,Object> body) {
+        var result = identity.handle(browser(), new Request(op, target, request.getHeader("Idempotency-Key"),
+                request.getHeader("If-Match"), body));
+        if (result.containsKey("seq")) response.setHeader("ETag", "\"" + result.get("seq") + "\"");
+        return result;
+    }
+
+    @GetMapping("/people/{person}")
+    Map<String,Object> account(@PathVariable String person) { return call("account", person, Map.of()); }
+
+    @GetMapping("/audit/{id}")
+    Map<String,Object> audit(@PathVariable String id) { return call("audit", null, Map.of("auditId", id)); }
+
+    @GetMapping("/login-policy")
+    Map<String,Object> policy() { return call("policy", null, Map.of()); }
+
+    @GetMapping("/identity/{view:context|work}")
+    Map<String,Object> view(@PathVariable String view) { return call(view, null, Map.of()); }
+
+    @PostMapping("/people/{person}/{action:roles|actions|edit|remove}")
+    Map<String,Object> manage(@PathVariable String person, @PathVariable String action,
+                              @RequestBody Map<String,Object> body) {
+        return call(switch (action) {
+            case "roles" -> "grantRole";
+            case "actions" -> "manageAccount";
+            case "edit" -> "editAccount";
+            case "remove" -> "deleteAccount";
+            default -> throw new Problem(Problem.Code.NOT_FOUND);
+        }, person, body);
+    }
+
+    @PostMapping("/people")
+    Map<String,Object> create(@RequestBody Map<String,Object> body) { return call("createAccount", null, body); }
+
+    @PostMapping("/commands/lookup")
+    Map<String,Object> lookup(@RequestBody Map<String,Object> body) { return call("commandResult", null, body); }
+
+    @PostMapping("/restrictions")
+    Map<String,Object> restrict(@RequestBody Map<String,Object> body) { return call("restrict", null, body); }
+
+    @PostMapping("/login-policy")
+    Map<String,Object> setPolicy(@RequestBody Map<String,Object> body) { return call("setPolicy", null, body); }
+
+    @PostMapping("/identity/decisions")
+    Map<String,Object> decide(@RequestBody Map<String,Object> body) { return call("decide", null, body); }
+
+    @PostMapping("/identity/workspace")
+    Map<String,Object> configure(@RequestBody Map<String,Object> body) { return call("workspaceConfig", null, body); }
+
+    @GetMapping(value="/session/events", produces="text/event-stream")
+    SseEmitter events() {
+        Browser current = browser();
+        var probe = new Request("context", null, null, null, Map.of());
+        var initial = identity.handle(current, probe).get("actor");
+        var stream = new SseEmitter(60000L);
+        Thread worker = Thread.ofVirtual().unstarted(() -> {
+            try {
+                while (initial.equals(identity.handle(current, probe).get("actor"))) {
+                    stream.send(SseEmitter.event().comment("active"));
+                    Thread.sleep(1000);
+                }
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            } catch (Problem | java.io.IOException unavailable) {
+                // No event payload survives a change of permission or loss of connectivity.
+            } finally {
+                stream.complete();
+            }
+        });
+        stream.onCompletion(worker::interrupt);
+        stream.onTimeout(worker::interrupt);
+        worker.start();
+        return stream;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<?> invalid() {
+        try {
+            identity.rejected("input", Problem.Code.INVALID_INPUT);
+        } catch (Problem p) {
+            return problem(p);
+        }
+        return problem(new Problem(Problem.Code.INVALID_INPUT));
+    }
+
+    @ExceptionHandler(Problem.class)
+    ResponseEntity<?> problem(Problem p) {
+        return ResponseEntity.status(p.status()).header("Cache-Control", "no-store").body(p.body());
+    }
+}

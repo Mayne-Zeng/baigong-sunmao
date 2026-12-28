@@ -32,8 +32,14 @@ export default function Accounts() {
       (!source || source === p.source) &&
       (!role || role === p.role) &&
       (!state ||
-        (state === 'disabled' ? !p.enabled : state === 'change' ? p.enabled && p.mustChange : p.enabled)) &&
-      (p.displayName + ' ' + p.id).toLowerCase().includes(text.trim().toLowerCase()),
+        (p.held
+          ? state === 'held'
+          : state === 'disabled'
+            ? !p.enabled
+            : state === 'change'
+              ? p.enabled && p.mustChange
+              : p.enabled)) &&
+      (p.displayName + ' ' + (p.loginName ?? p.id)).toLowerCase().includes(text.trim().toLowerCase()),
   )
   const { rows, info } = paginate(filtered, sort, 10)
   function clear() {
@@ -43,7 +49,8 @@ export default function Accounts() {
     filterState('')
     turn(firstPage)
   }
-  const active = w.people.filter((x) => x.enabled).length
+  const held = w.people.filter((p) => p.held).length
+  const active = w.people.filter((x) => x.enabled && !x.held).length
   return (
     <section className="account-page" aria-label="账号管理">
       <div className="settings-heading" data-fn>
@@ -52,14 +59,17 @@ export default function Accounts() {
             成员账号 <span>{w.people.length}</span>
           </h2>
           <small>
-            已启用 {active}　·　已停用 {w.people.length - active}
+            已启用 {active}　·　已停用 {w.people.length - active - held}
+            {held > 0 && '　·　限制待核 ' + held}
           </small>
         </div>
         <div className="actions">
-          <Button variant="outline" onClick={() => show({ mode: 'directory' })}>
-            <Building2 />
-            企业目录
-          </Button>
+          {!w.identity && (
+            <Button variant="outline" onClick={() => show({ mode: 'directory' })}>
+              <Building2 />
+              企业目录
+            </Button>
+          )}
           <Button onClick={() => show({ mode: 'create' })}>
             <UserRoundPlus />
             新增账号
@@ -69,7 +79,6 @@ export default function Accounts() {
       <div className="filters account-filters">
         <Search
           icon
-
           label="搜索账号"
           value={text}
           onChange={(text) => {
@@ -117,6 +126,7 @@ export default function Accounts() {
           <option value="enabled">已启用</option>
           <option value="disabled">已停用</option>
           <option value="change">待改密</option>
+          {w.identity && <option value="held">限制待核</option>}
         </Select>
         {(text || role || state || source) && (
           <button className="link" onClick={clear}>
@@ -151,7 +161,7 @@ export default function Accounts() {
                       <span>
                         <b>{p.displayName}</b>
                         {isSelf && <em>本人</em>}
-                        <small>{p.id}</small>
+                        <small>{p.loginName ?? p.id}</small>
                       </span>
                     </button>
                   </td>
@@ -161,6 +171,8 @@ export default function Accounts() {
                         <Building2 size={14} />
                         企业账号
                       </span>
+                    ) : p.kind === 'preset' ? (
+                      '预置账号'
                     ) : (
                       '个人账号'
                     )}
@@ -169,19 +181,25 @@ export default function Accounts() {
                   <td>
                     <div className="access-tags">
                       {p.admin && <span>系统管理</span>}
-                      {p.writer && <span>产品协作</span>}
-                      {p.approver && <span>独立核验</span>}
-                      {!p.writer && !p.admin && <span>仅个人稿</span>}
+                      {(p.writer || p.writerBasis) && <span>产品协作</span>}
+                      {(p.approver || p.reviewerBasis) && <span>独立核验</span>}
+                      {!p.writer && !p.writerBasis && !p.admin && (
+                        <span>{w.identity ? '个人中心' : '仅个人稿'}</span>
+                      )}
                     </div>
                   </td>
                   <td>
-                    <span className={'account-state ' + (!p.enabled ? 'off' : p.mustChange ? 'pending' : '')}>
-                      {!p.enabled ? '已停用' : p.mustChange ? '待改密' : '已启用'}
+                    <span
+                      className={
+                        'account-state ' + (p.held || !p.enabled ? 'off' : p.mustChange ? 'pending' : '')
+                      }
+                    >
+                      {p.held ? '限制待核' : !p.enabled ? '已停用' : p.mustChange ? '待改密' : '已启用'}
                     </span>
                   </td>
                   <td>
                     <div className="row-actions" data-fn>
-                      {p.source === 'personal' ? (
+                      {p.source === 'personal' && !p.held ? (
                         <button className="link" onClick={() => open('edit')}>
                           编辑
                         </button>
@@ -190,7 +208,7 @@ export default function Accounts() {
                           详情
                         </button>
                       )}
-                      {!isSelf && p.enabled && (
+                      {!p.held && !isSelf && p.enabled && (
                         <button className="link" onClick={() => open('access')}>
                           赋权
                         </button>
@@ -200,7 +218,7 @@ export default function Accounts() {
                           详情
                         </button>
                       ) : (
-                        p.source === 'personal' && <More person={p} open={open} />
+                        p.source === 'personal' && !p.held && <More person={p} open={open} />
                       )}
                     </div>
                   </td>
@@ -242,7 +260,7 @@ function More({ person: p, open }: { person: Person; open: (mode: Mode) => void 
   const Power = p.enabled ? UserRoundX : UserRoundCheck
   return (
     <Popover.Root open={visible} onOpenChange={set}>
-      <Popover.Trigger className="tool" aria-label={'更多操作 · ' + p.id}>
+      <Popover.Trigger className="tool" aria-label={'更多操作 · ' + (p.loginName ?? p.id)}>
         <Ellipsis />
       </Popover.Trigger>
       <Popover.Portal>

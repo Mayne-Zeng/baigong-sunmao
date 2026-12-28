@@ -33,7 +33,7 @@ npm run dev
 | 对象 | 本机端口 | 说明 |
 | --- | ---: | --- |
 | Vite | 15173 | 本机内存适配器处理 /api/v1/。/internal/ 及其他 /api/ 和 /mcp 转发后端。构建预览 14173，Playwright 使用 14174 |
-| Spring Boot | 18080 | 只提供内部存活、就绪两个 GET 探针 |
+| Spring Boot | 18080 | 默认提供存活、就绪探针。本地账号模式另行启用 |
 | PostgreSQL | 15432 | 本地开发库 sunmao_dev，17 系列，空库即可验证 |
 | Redis | 16379 | 本地 7 系列，仅做连通性验证 |
 
@@ -66,3 +66,60 @@ npm run test:e2e
 ```
 
 浏览器测试使用构建后的静态包和受控响应。与真实依赖联调时按上面的启动顺序运行。开发机保留独立前后端构建产物，不在启动脚本中安装或替换上游，也不自动创建业务表。
+
+<a id="identity"></a>
+
+## 本地账号服务与验收
+
+**一键隔离验证。** 先完成上文的 Maven 构建、前端 npm ci 和 Playwright Chromium 安装。停止本工作区已启动的 Vite 开发进程，使用 Python 3.10 以上版本从仓库根执行。命令只创建临时数据库容器与合成人员，使用随机回环端口，结束后清理测试容器。使用命名卷的日常演示环境不参与。
+
+```sh
+mvn -ntp -f backend/pom.xml clean verify
+python3 -B dev/verify-identity.py
+```
+
+[验证程序](verify-identity.py)对空库运行 Flyway，验证一次性开通、两个节点、真实命令与审计事务、角色限制、备份回读和[主入口浏览器操作](../frontend/identity/verify.mjs)。设置 SUNMAO_SCREENSHOTS 为已存在的私有目录可留存合成界面。权限与任务验证使用相同的服务端核验方法，后续具体工程授权、业务权属和任务依据仍须单独核对。
+
+### 手工启动独立开发环境
+
+使用专用 PostgreSQL 17 空库，绑定回环。预先创建独立运行角色 sunmao_identity，仅允许登录目标库，不赋建库、建表或管理权限。迁移所有者单独管理 schema 和 Flyway 历史。不要复用样本账号、默认口令或已有业务库。
+
+| 变量 | 由谁提供 |
+| --- | --- |
+| SUNMAO_IDENTITY_PORT、SUNMAO_IDENTITY_DB | 专用回环数据库端口及库名 |
+| SUNMAO_MIGRATOR、SUNMAO_MIGRATOR_PASSWORD | 仅在离线迁移或校验命令中提供迁移所有者及口令 |
+| SUNMAO_IDENTITY_PASSWORD | 运行角色的数据库口令 |
+| SUNMAO_ORG、SUNMAO_DEPLOYMENT、SUNMAO_IDENTITY_DIR | 组织正整数、部署 UUID 和独立于数据库备份的私有共享目录绝对路径。每个组织和部署单独配置 |
+| SUNMAO_OPERATOR、SUNMAO_INITIAL_LOGIN、SUNMAO_INITIAL_NAME、SUNMAO_INITIAL_PASSWORD | 仅首次开通时提供首位管理员本人的受控人员编号、登录名、姓名和随机初始密码，由获授权的本人执行 |
+| SUNMAO_LOOPBACK_HTTP | 默认 Cookie 要求 HTTPS。仅在全程回环的开发验证中设为 true，允许 HTTP |
+
+1. 获授权的部署人查独立开通台账，确认全新部署后建立权限 0700 的持久目录，独占创建文件 permit，内容为该部署 UUID。独立记录签发与开通结果。机器重启、切换、升级或恢复均不可重新发放许可。多进程必须共享同一个支持持久原子替换的目录。禁止从旧库还原目录。
+2. 分步骤注入各自变量。以下命令按顺序在仓库根执行。只给离线迁移进程提供所有者凭据。初始化会消耗许可，首次管理人为个人账号，预置入口默认关闭，没有网页认领入口。运行服务前撤下初始凭据和迁移变量。不要将口令放在命令行、配置样本、终端输出或 Git 内。
+
+```sh
+jar=backend/sunmao-app/target/sunmao-app-0.1.0-SNAPSHOT.jar
+java -jar "$jar" identity-migrate
+java -jar "$jar" identity-validate
+unset SUNMAO_MIGRATOR SUNMAO_MIGRATOR_PASSWORD
+java -jar "$jar" identity-init
+unset SUNMAO_OPERATOR SUNMAO_INITIAL_LOGIN SUNMAO_INITIAL_NAME SUNMAO_INITIAL_PASSWORD
+java -jar "$jar" --spring.profiles.active=identity
+```
+
+3. 在 frontend 目录执行 `npm run dev -- --mode identity`。核对页面显示「本地账号服务」。登录后首先改密。系统设置 → 工作台配置控制预置入口。具名决定由当前管理员为目标及序号登记，角色只在授予的范围有效。系统管理权不附带业务原文权限。操作结果不明先查原命令，凭据类操作按当前状态复核，改密丢响应后用新密码重新登录。演示模式的复位、目录同步和其他业务操作不进入该服务。
+4. 登录服务是否可用以同源 GET /api/v1/session 为准，响应不得转存。I00 依赖探针仍独立报告 local 配置的 PostgreSQL 与 Redis，本模式不使用这组配置。正常停机用 Ctrl+C，保留数据库、授权历史和目录。退回探针版时停身份服务并停止入口流量，不删表、不自动切换数据源。
+
+### 限制失败与恢复
+
+限制写入在数据库提交前同步推进库外记录。成功审计失败时撤回业务操作，同一锁内登记 audit_hold，持续阻断对应范围。库外存储无法写入时，待核可能仅保存在数据库中。恢复更早的备份前须用独立记录核清故障窗口内的全部限制，即使标志匹配也不能直接恢复使用。缺少现行记录、库外 current 与 iam_checkpoint 不匹配或无法确认提交时，停受影响服务并保留两端快照。用独立开通台账、原操作追踪号、成功审计、失败记录和命令回执逐项核对，未确认前禁止重新放行。仅恢复与现行记录匹配并经过核实的版本，重新 validate 并验证首位管理员、口令周期、会话和受限范围。标志超前、未决限制的处置须单独授权并离线核对，禁止改回旧标志、清空限制或重跑开通命令。
+
+### 离线核实待核限制
+
+只在部署负责人已核实待核记录、原操作与独立批准依据，且两端恢复位置相符时使用。停掉该部署所有服务进程，在受控终端向离线命令提供同一部署的变量和迁移所有者凭据。SUNMAO_HOLD_REF 取 iam.audit_hold 的 public_id，SUNMAO_REVIEW_REF 为独立核查记录号，SUNMAO_REVIEW_LOGIN 和 SUNMAO_REVIEW_PASSWORD 为具名个人管理员登录信息，禁止写入命令行。账号停用和角色撤回须由目标账号之外的有权管理员核实。仅落实会话退出时允许管理员核实自己的退出，操作只终止原会话。
+
+```sh
+java -jar "$jar" identity-resolve
+unset SUNMAO_MIGRATOR SUNMAO_MIGRATOR_PASSWORD SUNMAO_REVIEW_LOGIN SUNMAO_REVIEW_PASSWORD
+```
+
+命令将限制落实后才标记已核。账号管理失败一律先停用并结束旧会话，后续如需启用、重置或注销，按新版本另行办理。入口关闭、会话退出和撤权分别落实关闭、终止与撤回。原始待核和追加的核实审计均保留。普通运行角色无核销写权。重复核实被拒绝。核对实际限制、audit_resolution 对应的成功审计与恢复位置后再启动，确认旧访问未恢复。任何一步不确定时保持停用，转独立核查。

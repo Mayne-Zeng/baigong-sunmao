@@ -31,6 +31,7 @@ function requireText(s: string | undefined) {
 }
 export async function prepare(intent: Intent, a: Person, w: Work, headers: Headers): Promise<Write> {
   const { op, f } = intent
+  if (w.identity) return (await import('./identity')).identityWrite(op, f, w, headers)
   const id = f.id ?? ''
   const productId = f.productId ?? ''
   const pathId = encodeURIComponent(id)

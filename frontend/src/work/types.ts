@@ -1,4 +1,8 @@
 import type { WorkspaceConfig } from '../settings/model.ts'
+export function identityPassword(value: string) {
+  if (!value.trim()) return '密码不能全为空格。'
+  if (new TextEncoder().encode(value).length > 72) return '密码按 UTF-8 编码最多 72 字节。'
+}
 export const roles = {
   admin: '系统管理员',
   product: '产品负责人',
@@ -7,6 +11,11 @@ export const roles = {
 } as const
 export type Role = keyof typeof roles
 export type Person = {
+  held?: boolean
+  loginName?: string
+  ownerRef?: string
+  writerBasis?: string
+  reviewerBasis?: string
   source: 'personal' | 'ldap'
   role: Role
   seq: number
@@ -28,6 +37,7 @@ export function canOwnProduct(person: Person, presetEnabled: boolean) {
   )
 }
 export type Session = {
+  identity?: boolean
   state: 'anonymous' | 'change_only' | 'authenticated'
   csrfToken: string
   actor?: Person
@@ -49,6 +59,9 @@ export type Note = {
 }
 export type Log = { target?: string; when: string; actor: string; op: string; result: string; key: string }
 export type Work = {
+  identity?: boolean
+  policyHeld?: boolean
+  presetEnabled?: boolean
   config: WorkspaceConfig
   policyVersion: number
   seq: number

@@ -317,7 +317,14 @@ export function Workspace({
   const page = pages.find(
     (p) => p.to === (section === 'products' || section === 'editions' ? '/' : '/' + section),
   )
-  const home = a.writer ? ('/' as const) : a.admin ? ('/accounts' as const) : ('/work' as const)
+  const home =
+    w.identity && !a.admin
+      ? ('/profile' as const)
+      : a.writer
+        ? ('/' as const)
+        : a.admin
+          ? ('/accounts' as const)
+          : ('/work' as const)
   const count = nav.tasks.length
   const standalone = nav.projects.filter((x) => x.bindings.length === 0)
   const inVersion = !bad && !!(visibleVersion || draft)
@@ -401,7 +408,7 @@ export function Workspace({
           )}
           <nav>
             {pages
-              .filter((p) => a.writer || p.to === '/work')
+              .filter((p) => !w.identity && (a.writer || p.to === '/work'))
               .map(({ name, to, icon: Icon }) => (
                 <Link
                   key={to}
@@ -415,6 +422,12 @@ export function Workspace({
                   {to === '/work' && count > 0 && <span className="count">{count}</span>}
                 </Link>
               ))}
+            {w.identity && (
+              <Link className={'nav ' + (section === 'profile' ? 'selected' : '')} to="/profile">
+                <House />
+                个人中心
+              </Link>
+            )}
             {a.admin && (
               <Link className={'nav ' + (labels[section] === '系统设置' ? 'selected' : '')} to="/accounts">
                 <Settings />
@@ -509,7 +522,7 @@ export function Workspace({
                   智能助手<kbd aria-hidden>⌥ J</kbd>
                 </button>
               )}
-              <span className="source">本机模拟</span>
+              <span className="source">{w.identity ? '本地账号' : '本机模拟'}</span>
               {a.writer && (
                 <button
                   className="tool"
@@ -554,20 +567,21 @@ export function Workspace({
             )}
             {a.writer ||
             (!bad && section === '') ||
-            ['work', 'accounts', 'profile', 'settings'].includes(section) ||
-            (a.admin && section === 'assistant') ? (
+            (!w.identity && section === 'work') ||
+            ['accounts', 'profile', 'settings'].includes(section) ||
+            (!w.identity && a.admin && section === 'assistant') ? (
               children
             ) : (
               <section className="stack">
                 <h1>当前账号没有此页面的访问权限</h1>
                 <Link to={home} className="link">
-                  {a.admin ? '进入账号管理' : '进入我的工作'}
+                  {a.admin ? '进入账号管理' : w.identity ? '进入个人中心' : '进入我的工作'}
                 </Link>
               </section>
             )}
             <footer>
               <span>产品标准与资产工作台</span>
-              <span>本机合成数据　·　仅用于体验</span>
+              <span>{w.identity ? '个人账号与权限管理' : '本机合成数据　·　仅用于体验'}</span>
             </footer>
           </main>
         </div>

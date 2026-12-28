@@ -3,6 +3,8 @@ import type * as Wire from './wire'
 import type { Session } from '@/work/types'
 import type { TaskView, Projects } from '@/projects/model'
 
+declare const __IDENTITY__: boolean
+const identity = typeof __IDENTITY__ !== 'undefined' && __IDENTITY__
 export class Failure extends Error {
   constructor(
     public code: string,
@@ -23,10 +25,19 @@ async function fetchJson<T>(prefix: string, path: string, options: RequestInit =
       ...options,
       signal: AbortSignal.any([AbortSignal.timeout(10000), ...(options.signal ? [options.signal] : [])]),
     })
+    if (
+      identity &&
+      path === 'session' &&
+      response.ok &&
+      response.headers.get('X-Sunmao-Identity') !== 'local'
+    )
+      throw new Failure('TEMPORARY', '未连接本地账号服务，请核对启动方式。')
     const body = await response.json()
     if (!response.ok) {
-      if (response.status === 401 || body.code === 'CSRF_INVALID') window.dispatchEvent(new Event('session-ended'))
-      if (path === 'session/login') throw new Failure('ACCESS_DENIED', '账号或密码无效，或入口已关闭')
+      if (response.status === 401 || body.code === 'CSRF_INVALID')
+        window.dispatchEvent(new Event('session-ended'))
+      if (path === 'session/login' && response.status < 500)
+        throw new Failure('ACCESS_DENIED', '账号或密码无效，或入口已关闭')
       if (response.status === 404 || body.code === 'ACCESS_DENIED') unavailable()
       if (body.code === 'VERSION_CHANGED')
         throw new Failure(body.code, '有更新，已保留输入。请载入最新内容后核对再保存。', body.traceId)
@@ -43,11 +54,27 @@ export const sample = <T>(path: string, options?: RequestInit) => fetchJson<T>('
 
 export async function readSession(signal?: AbortSignal): Promise<Session> {
   const s = await request<Wire.Session>('session', { signal })
+  if (identity) {
+    if (s.state !== 'authenticated') return { presetEnabled: false, ...s, identity: true }
+    const details = await request<Pick<Session, 'actor' | 'presetEnabled'>>('identity/context', { signal })
+    if (details.actor?.id !== s.personId) unavailable()
+    return { ...s, ...details, identity: true }
+  }
   const details = await sample<Pick<Session, 'actor' | 'presetEnabled'>>('context', { signal })
   if (s.state === 'authenticated' ? details.actor?.id !== s.personId : !!details.actor) unavailable()
   return { ...s, ...details }
 }
 async function query(path: string, signal: AbortSignal): Promise<unknown> {
+  if (identity) {
+    if (path === 'session') return readSession(signal)
+    if (path === 'work') {
+      const work = await request<object>('identity/work', { signal })
+      return { ...work, identity: true, transfers: [], notes: [], proposals: [] }
+    }
+    if (path === 'navigation')
+      return { products: [], projects: [], tasks: [], drafts: [], contributions: [], returned: [] }
+    unavailable()
+  }
   if (path === 'directory') return (await import('./projections')).directory(signal)
   if (path === 'operations') return (await import('./projections')).operations(signal)
   if (path.startsWith('packages/')) return (await import('./projections')).packageInfo(path, signal)

@@ -32,7 +32,9 @@ const Assets = lazy(() => import('./studio/Assets').then((m) => ({ default: m.As
 const OriginalPage = lazy(() => import('./studio/Assets').then((m) => ({ default: m.OriginalPage })))
 const AssistantPage = lazy(() => import('./studio/Assets').then((m) => ({ default: m.AssistantPage })))
 const Draft = lazy(() => import('./product/ProductPage').then((m) => ({ default: m.DraftPage })))
-const ServiceStatus = lazy(() => import('./components/ServiceStatus').then((m) => ({ default: m.ServiceStatus })))
+const ServiceStatus = lazy(() =>
+  import('./components/ServiceStatus').then((m) => ({ default: m.ServiceStatus })),
+)
 
 function Invalid() {
   return (
@@ -81,12 +83,13 @@ function Shell() {
   )
 }
 function Home() {
-  const { a } = useWork()
+  const { a, w } = useWork()
+  if (w.identity && !a.admin) return <PersonalHome to="/profile" />
   if (!a.writer) return <PersonalHome to={a.admin ? '/accounts' : '/work'} />
   return <DirectoryHome />
 }
 
-function PersonalHome({ to }: { to: '/accounts' | '/work' }) {
+function PersonalHome({ to }: { to: '/accounts' | '/work' | '/profile' }) {
   const navigate = useNavigate()
   const requested = useRef<string | null>(null)
   // The root stays mounted while its destination loads. Do not restart the
@@ -96,7 +99,15 @@ function PersonalHome({ to }: { to: '/accounts' | '/work' }) {
     requested.current = to
     void navigate({ to, replace: true })
   }, [navigate, to])
-  return <State>{to === '/accounts' ? '正在打开账号与权限…' : '正在打开我的工作…'}</State>
+  return (
+    <State>
+      {to === '/accounts'
+        ? '正在打开账号与权限…'
+        : to === '/profile'
+          ? '正在打开个人中心…'
+          : '正在打开我的工作…'}
+    </State>
+  )
 }
 function DirectoryHome() {
   const products = useRead<{ items: Row[] }>('products')
@@ -135,7 +146,8 @@ const settings = createRoute({
 const draft = createRoute({
   getParentRoute: () => root,
   path: '/editions/$draftId',
-  component: () => (validId(draft.useParams().draftId) ? <Draft id={draft.useParams().draftId} /> : <Invalid />),
+  component: () =>
+    validId(draft.useParams().draftId) ? <Draft id={draft.useParams().draftId} /> : <Invalid />,
 })
 const assets = createRoute({ getParentRoute: () => root, path: '/assets', component: Assets })
 const original = createRoute({
@@ -154,7 +166,11 @@ function AssistantLanding() {
   const { a } = useWork()
   return a.admin && !a.writer ? <Settings area="models" /> : <AssistantPage />
 }
-const assistantPage = createRoute({ getParentRoute: () => root, path: '/assistant', component: AssistantLanding })
+const assistantPage = createRoute({
+  getParentRoute: () => root,
+  path: '/assistant',
+  component: AssistantLanding,
+})
 const projects = createRoute({ getParentRoute: () => root, path: '/projects', component: Projects })
 const instance = createRoute({
   getParentRoute: () => root,
