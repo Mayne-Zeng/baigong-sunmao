@@ -1,7 +1,7 @@
 package cn.mayne.sunmao.identityweb;
 
 import cn.mayne.sunmao.identity.IdentityService;
-import cn.mayne.sunmao.identity.Problem;
+import cn.mayne.sunmao.problem.CommonCode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -46,13 +46,8 @@ class IdentityConfiguration {
                 return request.getHeader(token.getHeaderName());
             }
         });
-        filter.setAccessDeniedHandler((request, response, failure) -> {
-            try {
-                identity.rejected("csrf", Problem.Code.CSRF_INVALID);
-            } catch (Problem p) {
-                SessionFilter.error(response, p);
-            }
-        });
+        filter.setAccessDeniedHandler((request, response, failure) ->
+                identity.rejected("csrf", CommonCode.CSRF_INVALID));
         var bean = new FilterRegistrationBean<>(filter);
         bean.setOrder(10);
         bean.addUrlPatterns(PATH + "/*");

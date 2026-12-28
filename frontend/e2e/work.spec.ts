@@ -21,7 +21,27 @@ test('错误密码、管理员重置后首次改密和跨窗口退出', async ({
   await logout(page)
   await expect(page.getByLabel('账号', { exact: true })).toBeVisible()
   await login(page, 'member', 'initial-member')
+  await fill(page, '新密码', 'initial-member')
+  await fill(page, '确认新密码', 'initial-member')
+  const rejection = page.waitForResponse((r) => r.url().endsWith('/session/password'))
+  await press(page, '修改密码并进入工作台')
+  const response = await rejection
+  expect(response.status()).toBe(422)
+  expect(await response.json()).toEqual({
+    code: 'PASSWORD_REUSED',
+    action: 'edit',
+    message: '新密码不能与当前密码相同，请换一个。',
+    traceId: expect.any(String),
+  })
+  const next = page.getByLabel('新密码', { exact: true })
+  await expect(next).toBeFocused()
+  await expect(next).toHaveAccessibleDescription(/新密码不能与当前密码相同/)
+  await expect(page.getByText(/新密码不能与当前密码相同/)).toHaveCount(1)
+  await expect(page.locator('#login-error')).toHaveCount(0)
+  await fill(page, '确认新密码', 'synthetic-only')
+  await expect(next).toHaveAccessibleDescription(/新密码不能与当前密码相同/)
   await fill(page, '新密码', 'synthetic-only')
+  await expect(next).not.toHaveAttribute('aria-invalid', 'true')
   await fill(page, '确认新密码', 'synthetic-only')
   await press(page, '修改密码并进入工作台')
   await expect(page.getByText('统一工作台').first()).toBeVisible()

@@ -1,5 +1,8 @@
 package cn.mayne.sunmao.identity;
 
+import cn.mayne.sunmao.problem.Problem;
+import cn.mayne.sunmao.problem.ProblemCode;
+
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -10,8 +13,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import static cn.mayne.sunmao.identity.IdentityMapper.*;
 import static cn.mayne.sunmao.identity.Inputs.*;
-import static cn.mayne.sunmao.identity.Problem.Code.*;
-import static cn.mayne.sunmao.identity.Problem.require;
+import static cn.mayne.sunmao.identity.IdentityCode.*;
+import static cn.mayne.sunmao.problem.CommonCode.*;
+import static cn.mayne.sunmao.problem.Problem.require;
 
 public final class IdentityService {
     private final IdentityStore store;
@@ -36,7 +40,7 @@ public final class IdentityService {
     public void bootstrap(Map<String,Object> values) {
         Inputs input = new Inputs(values);
         String hash = encoder.encode(input.secret("initialPassword"));
-        String login = input.login();
+        String login = input.login(true);
         String operator = id(input.text("operator"));
         String name = input.text("displayName");
         store.execute("bootstrap", tx -> {
@@ -148,7 +152,7 @@ public final class IdentityService {
                     tx.authenticate(b.token(), b.csrf(), true);
                     return view(tx.actor, tx.ticket, b.csrf());
                 } catch (Problem failure) {
-                    if (failure.code != SESSION_REQUIRED) throw failure;
+                    if (failure.code() != SESSION_REQUIRED) throw failure;
                 }
             }
             return anonymous(tx, b.csrf());
@@ -195,18 +199,18 @@ public final class IdentityService {
                         tx.authenticate(current.token(), current.csrf(), true);
                         throw new Problem(ACCESS_DENIED);
                     } catch (Problem p) {
-                        if (p.code != SESSION_REQUIRED) throw p;
+                        if (p.code() != SESSION_REQUIRED) throw p;
                     }
                 }
             }
-            return new Attempt(tx.db.login(tx.org, input.login()), policy);
+            return new Attempt(tx.db.login(tx.org, input.login(false)), policy);
         });
         Account original = attempt.account();
         String password = (String) fields.get("password");
         boolean matched = password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72
                 && encoder.matches(password, original == null ? absent : original.hash());
         return store.execute("login", tx -> {
-            Account a = tx.db.login(tx.org, input.login());
+            Account a = tx.db.login(tx.org, input.login(false));
             require(matched && tx.usable(a) && a.equals(original) && a.kind().equals(fields.get("method")), ACCESS_DENIED);
             Long entry = null;
             if (a.kind().equals("preset")) {
@@ -233,7 +237,7 @@ public final class IdentityService {
         Long entry = store.execute("changePassword", tx -> {
             tx.authenticate(current.token(), current.csrf(), true);
             require(tx.actor.equals(original), CREDENTIAL_CHANGED);
-            require(!reused, INVALID_INPUT);
+            require(!reused, PASSWORD_REUSED);
             tx.target = original.ref();
             one(tx.db.password(tx.org, original, original.id(), hash, false));
             tx.db.end(tx.org, original.id(), original.id(), "", true);
@@ -299,7 +303,7 @@ public final class IdentityService {
         });
     }
 
-    public void rejected(String action, Problem.Code code) {
+    public void rejected(String action, ProblemCode code) {
         store.execute(action, tx -> { throw new Problem(code); });
     }
 }

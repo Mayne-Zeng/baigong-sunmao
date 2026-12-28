@@ -1,0 +1,17 @@
+[
+  {"code": "INVALID_INPUT", "status": 400, "action": "edit", "message": "输入内容不完整", "recovery": "修正格式或字段，不沿用旧命令内容", "category": "input", "stage": "M01", "label": "输入有误"},
+  {"code": "SESSION_REQUIRED", "status": 401, "action": "login", "message": "会话不可用", "recovery": "清理旧视图与订阅，登录后重读快照", "category": "authentication", "stage": "M01", "label": "需重新登录"},
+  {"code": "ACCESS_DENIED", "status": 403, "action": "stop", "message": "此操作未获授权", "recovery": "保持拒绝，禁止切换入口绕过", "category": "permission", "stage": "M01", "label": "未获授权"},
+  {"code": "CSRF_INVALID", "status": 403, "action": "refresh", "message": "操作凭证失效", "recovery": "重新取得会话和防伪令牌，查原结果再操作", "category": "authentication", "stage": "M01", "label": "操作凭证失效"},
+  {"code": "NOT_FOUND", "status": 404, "action": "stop", "message": "当前无法访问", "recovery": "不区分不存在和无权得知，隐藏路径、人数和名称", "category": "resource", "stage": "M01", "label": "当前无法访问"},
+  {"code": "KEY_CONFLICT", "status": 409, "action": "reconcile", "message": "同一命令内容不一致", "recovery": "核对原结果，变更意图重新确认后用新键", "category": "conflict", "stage": "M01", "label": "请求内容不一致"},
+  {"code": "DUPLICATE", "status": 409, "action": "reconcile", "message": "已有相同业务对象", "recovery": "核实有权原记录，禁止自动合并", "category": "conflict", "stage": "M01", "label": "记录重复"},
+  {"code": "VERSION_CHANGED", "status": 412, "action": "compare", "message": "内容已被修改", "recovery": "保留有权本地输入，读最新稿对照，重核后用新键", "category": "conflict", "stage": "M01", "label": "版本已更新"},
+  {"code": "IF_MATCH_REQUIRED", "status": 428, "action": "refresh", "message": "缺少修改依据", "recovery": "读取对应对象取得强版本号，禁止通配符", "category": "input", "stage": "M01", "label": "缺少版本"},
+  {"code": "RATE_LIMIT", "status": 429, "action": "wait", "message": "请求过于频繁", "recovery": "按服务保护窗口等待，写入先查原结果，不作模型配额", "category": "system", "stage": "reserved", "label": "请求过于频繁"},
+  {"code": "TEMPORARY", "status": 503, "action": "wait", "message": "依赖暂不可用", "recovery": "读请求有限重试，写命令先查原结果，不能扩大权限", "category": "system", "stage": "M01", "label": "服务暂不可用"},
+  {"code": "RESULT_UNKNOWN", "status": 503, "action": "lookup", "message": "本次提交结果待核", "recovery": "按原命令或原事件查证，未核明不换键重发", "category": "outcome", "stage": "M01", "label": "结果待核"},
+  {"code": "AUDIT_UNAVAILABLE", "status": 503, "action": "stop", "message": "暂不能完成必要留痕", "recovery": "暂停受控写入，拒绝继续生效，不声称已成功", "category": "system", "stage": "M01", "label": "审计未完成"},
+  {"code": "BASIS_CHANGED", "status": 409, "action": "recheck", "message": "权限或证据已变化", "recovery": "从原件和新权限重新核验，旧输出不得覆盖", "category": "conflict", "stage": "M01", "label": "授权依据已变化"},
+  {"code": "HOLD_REQUIRED", "status": 503, "action": "block", "message": "限制操作尚未核实", "recovery": "阻止不确定的读取、写入、订阅和恢复，告警后按原结果复核", "category": "outcome", "stage": "M01", "label": "限制待核"}
+]

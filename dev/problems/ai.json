@@ -1,0 +1,8 @@
+[
+  {"code": "CURSOR_RESET", "status": 409, "action": "snapshot", "message": "会话需要重新同步", "recovery": "停旧流并清暂态，重核权限后重新取快照", "category": "conflict", "stage": "reserved", "label": "会话需要重新同步"},
+  {"code": "STOP_PENDING", "status": 409, "action": "lookup", "message": "停止状态待核", "recovery": "只查原运行和补取消，不重跑、不重放外部动作", "category": "outcome", "stage": "reserved", "label": "停止状态待核"},
+  {"code": "MODEL_DENIED", "status": 403, "action": "manual", "message": "材料未获模型处理许可", "recovery": "仅保留有权人工路径，丢弃受限输出", "category": "permission", "stage": "reserved", "label": "材料未获模型处理许可"},
+  {"code": "MODEL_UNAVAILABLE", "status": 503, "action": "manual", "message": "本次智能处理未完成", "recovery": "保留获准进度，核原运行，另评是否人工接续", "category": "system", "stage": "reserved", "label": "本次智能处理未完成"},
+  {"code": "MEMORY_SCOPE", "status": 422, "action": "edit", "message": "此内容不能跨项目保存", "recovery": "限定本人当前项目或仅保留明确指定的通用偏好", "category": "permission", "stage": "reserved", "label": "此内容不能跨项目保存"},
+  {"code": "BAD_AI_OUTPUT", "status": 422, "action": "manual", "message": "建议暂不可采用", "recovery": "丢弃未证实引用或错误版本的建议，按当前权限人工复核", "category": "system", "stage": "reserved", "label": "建议暂不可采用"}
+]

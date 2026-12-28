@@ -1,3 +1,4 @@
+import { fieldIssue, type Failure } from '@/shared/problems'
 import { Form, useFieldIssue } from '@/components/ui/form'
 import { Feedback } from '@/components/ui/feedback'
 import type { ComponentProps, ReactNode, RefObject } from 'react'
@@ -14,11 +15,11 @@ type Props = {
   preset?: boolean
   changeOnly: boolean
   busy: boolean
-  error: string
+  error?: Failure
   clearError: () => void
   sign: (action: string, values?: Fields) => void
 }
-export function Login({ identity, preset, changeOnly, busy, error, clearError, sign }: Props) {
+export function Login({ identity, preset, changeOnly, busy, error: failure, clearError, sign }: Props) {
   const [personal, choose] = useState(true)
   const [visible, reveal] = useState('')
   const [returning, setReturning] = useState(false)
@@ -30,12 +31,14 @@ export function Login({ identity, preset, changeOnly, busy, error, clearError, s
     choose(next)
     reveal('')
   }
+  const issue = changeOnly && !returning ? fieldIssue('changePassword', failure) : undefined
+  const error = issue ? undefined : failure?.message
   const controls = changeOnly ? 'newPassword' : 'password'
   const submitLabel = changeOnly ? '修改密码并进入工作台' : '登录工作台'
   const busyLabel = changeOnly ? '正在保存…' : '正在登录…'
   const passwordFields = changeOnly
     ? [
-        { name: 'newPassword', label: '新密码', placeholder: '至少 8 位' },
+        { name: 'newPassword', label: '新密码', placeholder: '至少 8 位，且不能与临时密码相同' },
         { name: 'confirmPassword', label: '确认新密码', placeholder: '请再次输入新密码' },
       ]
     : [{ name: 'password', label: '密码', placeholder: '请输入密码' }]
@@ -92,6 +95,7 @@ export function Login({ identity, preset, changeOnly, busy, error, clearError, s
             confirmPassword: (value) =>
               value === passwordInput.current?.value ? undefined : '两次输入的密码不一致',
           }}
+          serverIssue={issue}
           onEdit={clearError}
           id="personal-form"
           hidden={!personal}

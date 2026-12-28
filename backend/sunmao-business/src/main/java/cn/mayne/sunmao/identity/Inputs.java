@@ -9,8 +9,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import static cn.mayne.sunmao.identity.Problem.Code.*;
-import static cn.mayne.sunmao.identity.Problem.require;
+import static cn.mayne.sunmao.identity.IdentityCode.*;
+import static cn.mayne.sunmao.problem.CommonCode.*;
+import static cn.mayne.sunmao.problem.Problem.require;
 
 record Inputs(Map<String, Object> fields) {
     static String uuid() { return UUID.randomUUID().toString(); }
@@ -33,9 +34,11 @@ record Inputs(Map<String, Object> fields) {
     }
 
     String secret(String key) {
-        require(fields.get(key) instanceof String s && !s.isBlank() && s.length() >= 8
-                && s.getBytes(StandardCharsets.UTF_8).length <= 72, INVALID_INPUT);
-        return (String) fields.get(key);
+        require(fields.get(key) instanceof String, INVALID_INPUT);
+        String value = (String) fields.get(key);
+        require(!value.isBlank() && value.length() >= 8
+                && value.getBytes(StandardCharsets.UTF_8).length <= 72, PASSWORD_INVALID);
+        return value;
     }
 
     boolean flag(String key) {
@@ -51,9 +54,10 @@ record Inputs(Map<String, Object> fields) {
         return n;
     }
 
-    String login() {
+    String login(boolean registering) {
         String value = text("loginName").toLowerCase(Locale.ROOT);
-        require(value.matches("[a-z][a-z0-9_-]{1,32}") && !value.startsWith("ldap-"), INVALID_INPUT);
+        require(value.matches("[a-z][a-z0-9_-]{1,32}") && !value.startsWith("ldap-"),
+                registering ? LOGIN_NAME_INVALID : INVALID_INPUT);
         return value;
     }
 

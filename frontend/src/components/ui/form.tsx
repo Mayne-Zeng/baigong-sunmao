@@ -8,6 +8,7 @@ import {
   type ComponentProps,
   type FormEvent,
 } from 'react'
+import { Feedback } from './feedback'
 import { CircleAlert } from 'lucide-react'
 import { checkField, type Issue, type Checks, type Control } from './validation'
 
@@ -17,15 +18,30 @@ const Validation = createContext<Context | undefined>(undefined)
 type Props = Omit<ComponentProps<'form'>, 'onSubmit' | 'noValidate' | 'onChange' | 'onReset' | 'ref'> & {
   onSubmit: (form: HTMLFormElement) => void
   checks?: Checks
+  serverIssue?: { field: string; message: string }
   onEdit?: () => void
   onFields?: (form: HTMLFormElement, initial: boolean) => void
 }
 
 // Submit is the first validation boundary. Recheck only fields that already have an error.
-export function Form({ checks, children, onSubmit, onEdit, onFields, ...props }: Props) {
+export function Form({ checks, serverIssue, children, onSubmit, onEdit, onFields, ...props }: Props) {
   const [issues, setIssues] = useState<Issues>(new Map())
   const focus = useRef<Control | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  // Keep a server rejection separate from the synchronous recheck of edited fields.
+  const [serverKey, setServerKey] = useState<string | null>()
+  useLayoutEffect(() => {
+    const target = serverIssue && formRef.current?.elements.namedItem(serverIssue.field)
+    const field = target instanceof HTMLElement && target.hasAttribute('data-check') ? target : undefined
+    setServerKey(serverIssue ? (field?.dataset.check ?? null) : undefined)
+  }, [serverIssue?.field])
+  useLayoutEffect(() => {
+    if (!serverKey || !serverIssue) return
+    const target = formRef.current?.elements.namedItem(serverIssue.field)
+    if (target instanceof HTMLElement && target.dataset.check === serverKey) target.focus()
+  }, [serverKey, serverIssue?.field, serverIssue?.message])
+  const displayed =
+    serverKey && serverIssue ? new Map(issues).set(serverKey, { message: serverIssue.message }) : issues
   useLayoutEffect(() => {
     if (formRef.current) onFields?.(formRef.current, true)
   }, [onFields])
@@ -70,14 +86,14 @@ export function Form({ checks, children, onSubmit, onEdit, onFields, ...props }:
     }
     setIssues(next)
     if (next.size) {
-      onEdit?.()
+      if (!serverIssue) onEdit?.()
       return
     }
     onSubmit(form)
   }
   function edit(control?: Control) {
     if (formRef.current) onFields?.(formRef.current, false)
-    onEdit?.()
+    if (!serverIssue || control?.name === serverIssue.field) onEdit?.()
     const key = control?.dataset.check
     if (!key || !issues.has(key)) return
     const issue = checkField(control, checks)
@@ -89,7 +105,7 @@ export function Form({ checks, children, onSubmit, onEdit, onFields, ...props }:
     })
   }
   return (
-    <Validation.Provider value={{ issues, edit }}>
+    <Validation.Provider value={{ issues: displayed, edit }}>
       <form
         {...props}
         ref={formRef}
@@ -107,6 +123,7 @@ export function Form({ checks, children, onSubmit, onEdit, onFields, ...props }:
         }}
       >
         {children}
+        {serverIssue && serverKey === null && <Feedback>{serverIssue.message}</Feedback>}
         {issues.size > 0 && (
           <span role="alert" className="validation-summary">
             {issues.size > 1 ? '有 ' + issues.size + ' 项需要修正。' : ''}

@@ -1,5 +1,7 @@
 package cn.mayne.sunmao.identity;
 
+import cn.mayne.sunmao.problem.Problem;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -70,7 +72,7 @@ class IdentityIT {
         service.login(client(), change, Map.of("method","preset","loginName","testuser","password",temporary));
         String changed = uuid();
         var failure = assertThrows(Problem.class, () -> other.password(change, stale, Map.of("newPassword", changed)));
-        assertThat(failure.code).isEqualTo(Problem.Code.ENTRY_CLOSED);
+        assertThat(failure.code()).isEqualTo(IdentityCode.ENTRY_CLOSED);
         assertThat(service.session(stale).get("state")).isEqualTo("anonymous");
         service.login(client(), fresh, Map.of("method","preset","loginName","testuser","password",changed));
         Object basis = manager.grant("product", 2);

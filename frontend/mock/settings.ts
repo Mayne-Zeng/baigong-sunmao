@@ -70,9 +70,13 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
     return created ? '已同步 ' + created + ' 个企业账号' : '企业账号已是最新状态'
   }
   if (op === 'workspaceConfig') {
-    check(f.name?.trim() && f.name.trim().length <= 24, '工作台名称须为 1 至 24 个字符。')
-    check((f.announcement ?? '').length <= 120, '公告最多 120 个字符。')
-    check(durations.includes(Number(f.sessionMinutes)), '请选择有效的会话时长。')
+    check(
+      f.name?.trim() && f.name.trim().length <= 24,
+      '工作台名称须为 1 至 24 个字符。',
+      'WORKSPACE_NAME_INVALID',
+    )
+    check((f.announcement ?? '').length <= 120, '公告最多 120 个字符。', 'ANNOUNCEMENT_TOO_LONG')
+    check(durations.includes(Number(f.sessionMinutes)), '请选择有效的会话时长。', 'SESSION_DURATION_INVALID')
     db.config = {
       name: f.name!.trim(),
       announcement: f.announcement?.trim() ?? '',
@@ -160,7 +164,11 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
   )
   check(target.seq === Number(f.accountSeq), '账号资料已有更新，请重新打开后核对。', 'VERSION_CHANGED')
   if (op === 'editAccount') {
-    check(f.name?.trim() && f.name.trim().length <= 48, '显示名称须为 1 至 48 个字符。')
+    check(
+      f.name?.trim() && f.name.trim().length <= 48,
+      '显示名称须为 1 至 48 个字符。',
+      'DISPLAY_NAME_INVALID',
+    )
     target.displayName = f.name!.trim()
     target.seq++
     return '账号资料已更新'
@@ -190,8 +198,14 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
       '停用账号仅可收回角色。',
       'ACCESS_DENIED',
     )
+    check(
+      target.role !== f.system ||
+        responsibilities.some((role) => selected.includes(role) !== target.businessRoles.includes(role)),
+      '角色未变化',
+      'ROLE_UNCHANGED',
+    )
     if ((target.admin && f.system !== 'admin') || target.businessRoles.some((k) => !selected.includes(k)))
-      check(f.confirmed === 'yes', '请确认收回权限。')
+      check(f.confirmed === 'yes', '请确认收回权限。', 'ROLE_CONFIRMATION_REQUIRED')
     target.role = f.system
     target.admin = f.system === 'admin'
     target.businessRoles = selected
@@ -201,7 +215,7 @@ export function configure(db: Workspace, actor: Person, op: string, f: Fields) {
   }
   if (op === 'deleteAccount') {
     check(!Object.hasOwn(roles, target.id), '内置账号不能删除。')
-    check(f.confirm === 'on', '请确认删除账号。')
+    check(f.confirm === 'on', '请确认删除账号。', 'ACCOUNT_REMOVAL_BLOCKED')
     check(
       !db.products.some((p) => p.ownerRef === target.id) &&
         !db.projects.list.some((p) => p.owner === target.id) &&

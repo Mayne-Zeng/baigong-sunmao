@@ -10,7 +10,7 @@ class ArchitectureTest {
     void allDomainsParticipateInBoundaryChecks() {
         var modules = ApplicationModules.of(SunmaoApplication.class);
         for (String name : new String[]{"product", "asset", "edition", "project", "evolution",
-                                       "ai", "agentscope", "health", "identity", "identityweb"}) {
+                                       "ai", "agentscope", "health", "problem", "problemweb", "identity", "identityweb"}) {
             assertThat(modules.getModuleByName(name)).as(name).isPresent();
         }
         modules.verify();

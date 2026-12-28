@@ -1,0 +1,13 @@
+[
+  {"code": "AMBIGUOUS", "status": 409, "action": "choose", "message": "任务范围需要确认", "recovery": "只给有权候选，定位后再取件", "category": "business", "stage": "reserved", "label": "任务范围需要确认"},
+  {"code": "SCOPE_EXPANSION", "status": 403, "action": "stop", "message": "请求超出允许范围", "recovery": "拒绝扩大授权，重新读取有效配置", "category": "permission", "stage": "reserved", "label": "请求超出允许范围"},
+  {"code": "EVENT_CONFLICT", "status": 409, "action": "reconcile", "message": "事件内容与原记录冲突", "recovery": "不覆盖，核对原授权、任务和目标，必要时重新确认新事件", "category": "conflict", "stage": "reserved", "label": "事件内容与原记录冲突"},
+  {"code": "PREDECESSOR_PENDING", "status": 409, "action": "wait", "message": "更正依据尚未齐备", "recovery": "已受理的乱序记录留待核实，不重复投递", "category": "outcome", "stage": "reserved", "label": "更正依据尚未齐备"},
+  {"code": "RECEIPT_ISOLATED", "status": 409, "action": "recheck", "message": "成果尚不能进入比对", "recovery": "仅查看获准处置进度，不把错版归入任一采用", "category": "outcome", "stage": "reserved", "label": "成果尚不能进入比对"},
+  {"code": "NOT_IN_MANIFEST", "status": 409, "action": "recheck", "message": "最终清单无法证明纳入", "recovery": "逐条登记未纳入、部分或待重核", "category": "business", "stage": "reserved", "label": "最终清单无法证明纳入"},
+  {"code": "DELIVERY_PENDING", "status": 409, "action": "wait", "message": "影响项还不能关闭", "recovery": "按原通知号补投，取得回应和复测或排除依据", "category": "outcome", "stage": "reserved", "label": "影响项还不能关闭"},
+  {"code": "RETURN_PAUSED", "status": 409, "action": "stop", "message": "本人在该实例的回流已暂停", "recovery": "恢复时先查原事件并重核目标和修订", "category": "business", "stage": "reserved", "label": "本人在该实例的回流已暂停"},
+  {"code": "RETURN_UNCONFIRMED", "status": 403, "action": "stop", "message": "尚无可核实的回传确认", "recovery": "未获准内容不得离开工程", "category": "outcome", "stage": "reserved", "label": "尚无可核实的回传确认"},
+  {"code": "WITHDRAWN", "status": 409, "action": "stop", "message": "原来源已撤回", "recovery": "只有新授权、新来源修订、新事件才可再次提交", "category": "business", "stage": "reserved", "label": "原来源已撤回"},
+  {"code": "TASK_BINDING_INVALID", "status": 403, "action": "stop", "message": "无法确认任务与接入范围", "recovery": "不向模型或客户端披露受限对象", "category": "business", "stage": "reserved", "label": "无法确认任务与接入范围"}
+]

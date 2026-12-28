@@ -1,0 +1,6 @@
+[
+  {"code": "OVERLAP", "status": 409, "action": "reconcile", "message": "产品范围待核对", "recovery": "展示有权对照，转投已有产品或说明独立依据", "category": "conflict", "stage": "reserved", "label": "产品范围待核对"},
+  {"code": "RESPONSIBILITY_GAP", "status": 422, "action": "edit", "message": "责任信息不完整", "recovery": "补齐责任人和交接依据，保留原稿", "category": "business", "stage": "reserved", "label": "责任信息不完整"},
+  {"code": "PARENT_INVALID", "status": 409, "action": "recheck", "message": "当前版本不能作为起点", "recovery": "重读同产品受支持版本，已有正式版不能重建首版", "category": "business", "stage": "reserved", "label": "当前版本不能作为起点"},
+  {"code": "SOURCE_CONFLICT", "status": 409, "action": "reconcile", "message": "原件身份或修订不一致", "recovery": "隔离异文，查权威修订和摘要，不覆盖已登记内容", "category": "conflict", "stage": "reserved", "label": "原件身份或修订不一致"}
+]

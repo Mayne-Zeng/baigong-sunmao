@@ -1,0 +1,27 @@
+{
+  "common": ["INVALID_INPUT","SESSION_REQUIRED","ACCESS_DENIED","CSRF_INVALID","NOT_FOUND","TEMPORARY","RESULT_UNKNOWN","AUDIT_UNAVAILABLE","HOLD_REQUIRED"],
+  "versioned": ["VERSION_CHANGED","IF_MATCH_REQUIRED"],
+  "keyed": ["KEY_CONFLICT"],
+  "auxiliaryKeyed": ["editAccount","deleteAccount","workspaceConfig","setRoles"],
+  "operations": {
+    "session": [],
+    "login": ["ENTRY_CLOSED"],
+    "logout": [],
+    "changePassword": ["ENTRY_CLOSED","CREDENTIAL_CHANGED","PASSWORD_REUSED","PASSWORD_INVALID"],
+    "context": [],
+    "work": [],
+    "account": [],
+    "audit": [],
+    "policy": [],
+    "commandResult": [],
+    "decide": ["VERSION_CHANGED","BASIS_CHANGED"],
+    "createAccount": ["DUPLICATE","BASIS_CHANGED","LOGIN_NAME_INVALID","DISPLAY_NAME_INVALID","PASSWORD_INVALID"],
+    "editAccount": ["versioned","DISPLAY_NAME_INVALID"],
+    "manageAccount": ["versioned","CREDENTIAL_CHANGED","BASIS_CHANGED","ACCOUNT_STATE_UNCHANGED","PASSWORD_INVALID"],
+    "deleteAccount": ["versioned","BASIS_CHANGED","ACCOUNT_REMOVAL_BLOCKED"],
+    "setPolicy": ["versioned","keyed","BASIS_CHANGED","POLICY_UNCHANGED"],
+    "grantRole": ["versioned","keyed","BASIS_CHANGED","DUPLICATE","ROLE_UNCHANGED","ROLE_CONFIRMATION_REQUIRED"],
+    "restrict": ["versioned","keyed","BASIS_CHANGED","ROLE_CONFIRMATION_REQUIRED"],
+    "workspaceConfig": ["versioned","WORKSPACE_NAME_INVALID","ANNOUNCEMENT_TOO_LONG","SESSION_DURATION_INVALID"]
+  }
+}

@@ -392,11 +392,32 @@ test('账号限制、策略、本人审计、能力续写和交接按当前授�
   const policy = await get('login-policy')
   expect(policy.presetEnabled).toBe(false)
   const decisionRef = await basis('policy')
+  const unchanged = await request.post(base + 'login-policy', {
+    headers: { ...headers, 'Idempotency-Key': 'unchanged-preset', 'If-Match': '"' + policy.seq + '"' },
+    data: { presetEnabled: false, decisionRef },
+  })
+  expect(unchanged.status()).toBe(409)
+  expect(await unchanged.json()).toMatchObject({ code: 'POLICY_UNCHANGED', action: 'refresh' })
+  expect((await get('login-policy')).seq).toBe(policy.seq)
+  const opened = await post('login-policy', { presetEnabled: true, decisionRef }, 'enable-preset', policy.seq)
+  expect(opened.presetEnabled).toBe(true)
   expect(
-    (await post('login-policy', { presetEnabled: false, decisionRef }, 'disable-preset', policy.seq))
-      .presetEnabled,
+    (
+      await post(
+        'login-policy',
+        { presetEnabled: false, decisionRef: await basis('policy') },
+        'disable-preset',
+        opened.seq,
+      )
+    ).presetEnabled,
   ).toBe(false)
   const user = await get('people/member')
+  const declined = await request.post(base + 'restrictions', {
+    headers: { ...headers, 'Idempotency-Key': 'declined' },
+    data: { basisId: user.id, reasonRef: await basis(user.id), confirmed: false },
+  })
+  expect(declined.status()).toBe(422)
+  expect(await declined.json()).toMatchObject({ code: 'ROLE_CONFIRMATION_REQUIRED', action: 'confirm' })
   expect(
     (
       await post(

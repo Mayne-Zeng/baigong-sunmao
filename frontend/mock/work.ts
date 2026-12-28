@@ -14,7 +14,7 @@ import { operations, operate } from './operations.ts'
 import { projects, projectAction } from './projects.ts'
 import { reviewEdition } from './edition.ts'
 import type { Review } from '../src/studio/model.ts'
-import { sensitive, resource } from '../src/work/types.ts'
+import { sensitive, resource, identityPassword } from '../src/work/types.ts'
 import { editAsset, assistant, chat } from './studio.ts'
 import type { Job } from '../src/studio/model.ts'
 import { createHash, randomUUID as uid, scryptSync } from 'node:crypto'
@@ -210,14 +210,13 @@ export function authenticate(db: Workspace, action: string, f: Fields) {
     db.actorId = a.id
   } else {
     const a = need(db.people.find((x) => x.id === db.actorId))
+    check(action === 'password' && a.source === 'personal', '账号不可用', 'ACCESS_DENIED')
     check(
-      action === 'password' &&
-        a.source === 'personal' &&
-        f.newPassword &&
-        f.newPassword.length >= 8 &&
-        encode(f.newPassword, a.salt) !== a.digest,
-      '请使用至少 8 位且不同的新密码',
+      f.newPassword && f.newPassword.length >= 8 && !identityPassword(f.newPassword),
+      '密码不符合要求',
+      'PASSWORD_INVALID',
     )
+    check(encode(f.newPassword, a.salt) !== a.digest, '新密码不能与当前密码相同', 'PASSWORD_REUSED')
     a.digest = encode(f.newPassword, a.salt)
     a.mustChange = false
   }
@@ -250,21 +249,28 @@ export const management = ['createAccount', 'manageAccount', 'setPolicy', 'grant
 function accounts(db: Workspace, a: Person, op: string, f: Fields) {
   check(a.admin, '需要管理权限', 'ACCESS_DENIED')
   if (op === 'setPolicy') {
+    check(
+      f.presetEnabled === undefined || (f.presetEnabled === 'true') !== db.presetEnabled,
+      '入口状态未变化',
+      'POLICY_UNCHANGED',
+    )
     db.policyVersion++
     db.presetEnabled = f.presetEnabled === undefined ? !db.presetEnabled : f.presetEnabled === 'true'
     return '已更新预置入口'
   }
   const target = db.people.find((x) => x.id === f.id)
   if (op === 'createAccount') {
+    check(!target, '账号重复', 'DUPLICATE')
     check(
-      !target &&
-        f.id &&
-        !f.id.toLowerCase().startsWith('ldap-') &&
-        /^[A-Za-z][A-Za-z0-9_-]{1,32}$/.test(f.id) &&
-        f.name &&
-        f.password &&
-        f.password.length >= 8,
-      '账号重复或输入不符合要求',
+      f.id && !f.id.toLowerCase().startsWith('ldap-') && /^[A-Za-z][A-Za-z0-9_-]{1,32}$/.test(f.id),
+      '登录名格式不正确',
+      'LOGIN_NAME_INVALID',
+    )
+    check(f.name && f.name.trim() && f.name.trim().length <= 48, '显示名称有误', 'DISPLAY_NAME_INVALID')
+    check(
+      f.password && f.password.length >= 8 && !identityPassword(f.password),
+      '临时密码不符合要求',
+      'PASSWORD_INVALID',
     )
     db.people.push(
       member(
@@ -306,10 +312,17 @@ function accounts(db: Workspace, a: Person, op: string, f: Fields) {
       target.writer = false
     }
   } else if (f.action === 'reset') {
-    check(f.password && f.password.length >= 8, '请填写至少 8 位临时密码')
+    check(
+      f.password && f.password.length >= 8 && !identityPassword(f.password),
+      '临时密码不符合要求',
+      'PASSWORD_INVALID',
+    )
     target.digest = encode(f.password, target.salt)
     target.mustChange = true
-  } else target.enabled = f.action === 'enable' || (f.action !== 'disable' && !target.enabled)
+  } else {
+    check(f.action !== (target.enabled ? 'enable' : 'disable'), '账号状态未变化', 'ACCOUNT_STATE_UNCHANGED')
+    target.enabled = f.action === 'enable' || (f.action !== 'disable' && !target.enabled)
+  }
   target.seq++
   return '已更新账号与授权'
 }

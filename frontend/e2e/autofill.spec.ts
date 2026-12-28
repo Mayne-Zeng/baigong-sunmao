@@ -68,5 +68,7 @@ test('独立输入框自动填充不会盖住焦点环和错误提示', async ({
   await page.getByRole('button', { name: '修改密码' }).click()
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(field).toBeFocused()
+  const button = page.getByRole('button', { name: '修改密码', exact: true })
+  expect(Math.abs((await field.boundingBox())!.y - (await button.boundingBox())!.y)).toBeLessThanOrEqual(1)
   await compareAutofill(page, field)
 })

@@ -1,3 +1,4 @@
+import { fieldIssue, type FieldIssue, transportFailure } from '@/shared/problems'
 import { ConfirmProvider } from '@/components/ui/confirm'
 import { Feedback } from '@/components/ui/feedback'
 import { X } from 'lucide-react'
@@ -19,10 +20,10 @@ type Context = {
   a: Person
   w: Work
   run: Command
-  sign: (action: string, f?: Fields, onFailure?: (message: string) => void) => void
+  sign: (action: string, f?: Fields, onFailure?: (failure: Failure) => void) => void
   busy: boolean
   suspended: boolean
-  active?: { id: string; saving: boolean; notice: ReactNode; clear: () => void }
+  active?: { id: string; saving: boolean; notice: ReactNode; serverIssue?: FieldIssue; clear: () => void }
   detach: (id: string) => void
 }
 const Current = createContext<Context | null>(null)
@@ -49,6 +50,7 @@ export function useAction() {
   return {
     busy,
     notice: local?.notice,
+    serverIssue: local?.serverIssue,
     clear: local?.clear,
     detach: () => detach(id),
     button: {
@@ -71,7 +73,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   const auth = useRead<Session>('session')
   const s = auth.data
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Failure>()
   const [busy, setBusy] = useState(false)
   const identity = useRef<BroadcastChannel | null>(null)
   useEffect(() => {
@@ -98,10 +100,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, [client])
   if (!s || auth.error)
     return <State error={auth.error} retry={auth.error ? () => void auth.refetch() : undefined} />
-  async function sign(action: string, f: Fields = {}, onFailure?: (message: string) => void) {
+  async function sign(action: string, f: Fields = {}, onFailure?: (failure: Failure) => void) {
     if (!s || busy) return
     setBusy(true)
-    setError('')
+    setError(undefined)
     try {
       const init = {
         method: 'POST',
@@ -156,7 +158,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
       if (
         s.identity &&
         e instanceof Failure &&
-        ['TEMPORARY', 'RESULT_UNKNOWN', 'ENTRY_CLOSED', 'CREDENTIAL_CHANGED'].includes(e.code)
+        (['TEMPORARY', 'RESULT_UNKNOWN', 'ENTRY_CLOSED', 'CREDENTIAL_CHANGED'].includes(e.code) ||
+          (action === 'password' && ['HOLD_REQUIRED', 'AUDIT_UNAVAILABLE'].includes(e.code)))
       ) {
         // Never replay a password or login after a response was lost.
         client.clear()
@@ -164,14 +167,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
         return
       }
       const report = onFailure ?? setError
-      report((e as Error).message)
+      report(e instanceof Failure ? e : transportFailure(true))
       setBusy(false)
     }
   }
   if (!s.actor)
     return (
       <Login
-        clearError={() => setError('')}
+        clearError={() => setError(undefined)}
         identity={s.identity}
         preset={s.identity && s.presetEnabled}
         changeOnly={s.state === 'change_only'}
@@ -191,13 +194,13 @@ export function SessionGate({ children }: { children: ReactNode }) {
               type="button"
               className="feedback-close"
               aria-label="关闭提示"
-              onClick={() => setError('')}
+              onClick={() => setError(undefined)}
             >
               <X size={15} />
             </button>
           }
         >
-          {error}
+          {error.message}
         </Feedback>
       )}
     </Workspace>
@@ -216,6 +219,7 @@ function Workspace({
   const [reloading, setReloading] = useState(false)
   const [message, show] = useState('')
   const [error, fail] = useState('')
+  const [serverIssue, locate] = useState<FieldIssue>()
   const [recovery, mark] = useState<'version' | 'unknown'>()
 
   // undefined is a workspace action. A closed local action only surfaces unresolved results.
@@ -325,6 +329,7 @@ function Workspace({
   async function committed(result: Outcome, prefix = '') {
     pending.current?.complete?.()
     pending.current = null
+    locate(undefined)
     fail('')
     show(prefix + result.message)
     await refresh()
@@ -358,6 +363,7 @@ function Workspace({
     const noReplay = stateOnly(op)
     if (!noReplay) pending.current = intent
     setSaving(true)
+    locate(undefined)
     fail('')
     show('')
     mark(undefined)
@@ -392,7 +398,7 @@ function Workspace({
       if (noReplay) intent.complete?.()
       return await committed(result)
     } catch (e) {
-      if (intent.write && e instanceof Failure && ['RESULT_UNKNOWN', 'TEMPORARY'].includes(e.code)) {
+      if (intent.write && e instanceof Failure && (e.action === 'lookup' || e.code === 'TEMPORARY')) {
         if (!noReplay) return await reconcile()
         mark('unknown')
         fail('操作结果待核，请重新读取账号状态。')
@@ -400,9 +406,10 @@ function Workspace({
         return false
       }
       pending.current = null
-      if (w?.identity && e instanceof Failure && e.code === 'HOLD_REQUIRED') await refresh()
+      if (w?.identity && e instanceof Failure && e.action === 'block') await refresh()
       mark(e instanceof Failure && e.code === 'VERSION_CHANGED' ? 'version' : undefined)
-      fail((e as Error).message)
+      if (e instanceof Failure) locate(fieldIssue(op, e))
+      fail(e instanceof Error ? e.message : '操作未完成，请核对当前状态。')
       return false
     } finally {
       setSaving(false)
@@ -414,6 +421,7 @@ function Workspace({
     return send({ op, f, complete, key: stateOnly(op) ? '' : crypto.randomUUID(), seq: w.seq })
   }
   function dismiss() {
+    locate(undefined)
     fail('')
     show('')
     mark(undefined)
@@ -430,7 +438,7 @@ function Workspace({
     }
   }
   const requiresAction = !!pending.current || !!recovery
-  const notice = !suspended && !!error && (
+  const notice = !suspended && !serverIssue && !!error && (
     <Feedback
       id={origin ? origin + '-action' : undefined}
       tone={requiresAction ? 'warning' : 'error'}
@@ -480,6 +488,7 @@ function Workspace({
         id: origin,
         saving,
         notice,
+        serverIssue,
         clear: () => {
           if (!requiresAction && error) dismiss()
         },

@@ -1,3 +1,6 @@
+import { validIdentityWrite } from './identityResponse'
+import { Failure, responseFailure, transportFailure } from './problems'
+export { Failure } from './problems'
 import { useQuery } from '@tanstack/react-query'
 import type * as Wire from './wire'
 import type { Session } from '@/work/types'
@@ -5,19 +8,11 @@ import type { TaskView, Projects } from '@/projects/model'
 
 declare const __IDENTITY__: boolean
 const identity = typeof __IDENTITY__ !== 'undefined' && __IDENTITY__
-export class Failure extends Error {
-  constructor(
-    public code: string,
-    message: string,
-    public traceId?: string,
-  ) {
-    super(message)
-  }
-}
 export function unavailable(): never {
   throw new Failure('NOT_FOUND', '无法访问指定内容，请核对地址或访问权限。')
 }
 async function fetchJson<T>(prefix: string, path: string, options: RequestInit = {}): Promise<T> {
+  const write = (options.method ?? 'GET') !== 'GET'
   try {
     const response = await fetch(prefix + path, {
       cache: 'no-store',
@@ -32,21 +27,31 @@ async function fetchJson<T>(prefix: string, path: string, options: RequestInit =
       response.headers.get('X-Sunmao-Identity') !== 'local'
     )
       throw new Failure('TEMPORARY', '未连接本地账号服务，请核对启动方式。')
-    const body = await response.json()
     if (!response.ok) {
-      if (response.status === 401 || body.code === 'CSRF_INVALID')
+      const body: unknown = await response.json().catch(() => null)
+      if (
+        response.status === 401 ||
+        (response.status === 403 &&
+          body &&
+          typeof body === 'object' &&
+          'code' in body &&
+          body.code === 'CSRF_INVALID')
+      )
         window.dispatchEvent(new Event('session-ended'))
-      if (path === 'session/login' && response.status < 500)
-        throw new Failure('ACCESS_DENIED', '账号或密码无效，或入口已关闭')
-      if (response.status === 404 || body.code === 'ACCESS_DENIED') unavailable()
-      if (body.code === 'VERSION_CHANGED')
-        throw new Failure(body.code, '有更新，已保留输入。请载入最新内容后核对再保存。', body.traceId)
-      throw new Failure(body.code ?? 'TEMPORARY', body.message ?? '读取失败，请稍后重试。', body.traceId)
+      throw responseFailure(
+        response.status,
+        body,
+        path,
+        write,
+        identity ? 'identity' : prefix === '/api/sample/' ? 'sample' : 'mock',
+      )
     }
+    const body = await response.json()
+    if (identity && write && !validIdentityWrite(path, body, options.body)) throw transportFailure(true)
     return body
   } catch (err) {
     if (err instanceof Failure || options.signal?.aborted) throw err
-    throw new Failure('TEMPORARY', '连接中断，请检查网络后重试。')
+    throw transportFailure(write)
   }
 }
 export const request = <T>(path: string, options?: RequestInit) => fetchJson<T>('/api/v1/', path, options)

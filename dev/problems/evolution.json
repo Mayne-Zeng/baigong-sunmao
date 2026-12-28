@@ -1,0 +1,9 @@
+[
+  {"code": "CANDIDATE_STALE", "status": 409, "action": "compare", "message": "拟采纳内容或目标已变", "recovery": "使旧建议和预览失效，保留人工内容，重新比对", "category": "conflict", "stage": "reserved", "label": "拟采纳内容或目标已变"},
+  {"code": "MERGE_CONFIRMATION", "status": 422, "action": "confirm", "message": "追加来源需明确确认", "recovery": "逐项核对获准脱敏稿及共同审核范围", "category": "business", "stage": "reserved", "label": "追加来源需明确确认"},
+  {"code": "TRIAL_INELIGIBLE", "status": 422, "action": "recheck", "message": "试用凭据不足", "recovery": "核实具名许可、实际修订和独立正式任务", "category": "business", "stage": "reserved", "label": "试用凭据不足"},
+  {"code": "QUALIFICATION_FAILED", "status": 422, "action": "recheck", "message": "资格条件未满足", "recovery": "补证并按对应资产形态复评，不以评分替代独立验收", "category": "business", "stage": "reserved", "label": "资格条件未满足"},
+  {"code": "DATA_INCOMPLETE", "status": 422, "action": "recheck", "message": "统计依据不完整", "recovery": "保留可核实明细，缺成本不估算，零分母不适用", "category": "business", "stage": "reserved", "label": "统计依据不完整"},
+  {"code": "COST_DUPLICATE", "status": 409, "action": "reconcile", "message": "原始投入重复或超额", "recovery": "核同一工时或账单已分摊部分", "category": "conflict", "stage": "reserved", "label": "原始投入重复或超额"},
+  {"code": "LEVEL_PREREQUISITE", "status": 422, "action": "recheck", "message": "前级条件或连续周期未满足", "recovery": "保持原评级并列出待核依据", "category": "business", "stage": "reserved", "label": "前级条件或连续周期未满足"}
+]

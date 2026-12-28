@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useWork } from '@/work/Session'
 import { PageHeader, Search, State } from '@/shared/ui'
 import { useWire } from '@/shared/api'
+import { auditResult } from '@/shared/problems'
 import type { Row } from '@/shared/wire'
 import type { Log } from '@/work/types'
 import { Modal } from './Modal'
@@ -52,24 +53,6 @@ const names: Record<string, string> = {
   registerProject: '登记项目',
   registerAsset: '登记资产',
 }
-const outcomes: Record<string, string> = {
-  TEMPORARY: '服务暂不可用',
-  RESULT_UNKNOWN: '结果待核',
-  NOT_FOUND: '当前无法访问',
-  CREDENTIAL_CHANGED: '凭据已变化',
-  HOLD_REQUIRED: '限制待核',
-  AUDIT_UNAVAILABLE: '审计未完成',
-  ENTRY_CLOSED: '入口已关闭',
-  CSRF_INVALID: '操作凭证失效',
-  KEY_CONFLICT: '请求内容不一致',
-  IF_MATCH_REQUIRED: '缺少版本',
-  BASIS_CHANGED: '授权依据已变化',
-  ACCESS_DENIED: '未获授权',
-  INVALID_INPUT: '输入有误',
-  DUPLICATE: '记录重复',
-  VERSION_CHANGED: '版本已更新',
-  SESSION_REQUIRED: '需重新登录',
-}
 export function Logs({
   personal = false,
   initialMine = false,
@@ -91,14 +74,7 @@ export function Logs({
       ? (w.personalLog ?? [])
       : w.log.filter((l) => l.actor === a.id)
   const entries = logs.filter((l) =>
-    [
-      names[l.op] ?? l.op,
-      l.actor,
-      l.target,
-      who(l.actor),
-      who(l.target ?? ''),
-      outcomes[l.result] ?? l.result,
-    ]
+    [names[l.op] ?? l.op, l.actor, l.target, who(l.actor), who(l.target ?? ''), auditResult(l.result)]
       .join(' ')
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
@@ -175,7 +151,7 @@ export function Logs({
                 <td>{names[item.op] ?? item.op}</td>
                 {!own && <td>{who(item.actor) || '未登录'}</td>}
                 <td>{objectName(item)}</td>
-                <td>{outcomes[item.result] ?? item.result}</td>
+                <td>{auditResult(item.result)}</td>
                 <td>
                   <time dateTime={item.when}>
                     {new Date(item.when).toLocaleString('zh-CN', { hour12: false })}
@@ -253,7 +229,7 @@ function ReceiptDrawer({
           </div>
           <dl>
             <dt>操作结果</dt>
-            <dd>{outcomes[item.result] ?? item.result}</dd>
+            <dd>{auditResult(item.result)}</dd>
             <dt>操作人</dt>
             <dd>{actor}</dd>
             <dt>操作对象</dt>

@@ -1,5 +1,7 @@
 package cn.mayne.sunmao.identity;
 
+import cn.mayne.sunmao.problem.Problem;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -10,8 +12,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.UUID;
 
-import static cn.mayne.sunmao.identity.Problem.Code.HOLD_REQUIRED;
-import static cn.mayne.sunmao.identity.Problem.require;
+import static cn.mayne.sunmao.problem.CommonCode.HOLD_REQUIRED;
+import static cn.mayne.sunmao.problem.Problem.require;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 // The deployment directory is shared by the nodes, never restored from a database backup.

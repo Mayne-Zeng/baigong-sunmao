@@ -2,6 +2,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import catalog from './http.json' with { type: 'json' }
+import problems from '../src/shared/problemCatalog.json' with { type: 'json' }
 import { check } from './work.ts'
 import type { Fields } from '../src/work/types.ts'
 
@@ -73,7 +74,9 @@ export function parse(req: IncomingMessage, route: Binding, body: unknown, token
   if (req.method === 'POST') check(head['x-csrf-token'] === token, '凭证失效', 'CSRF_INVALID')
   const validators = r.params
   for (const key of url.searchParams.keys())
-    check(validators.some((v) => v.in === 'query' && v.name === key) && url.searchParams.getAll(key).length === 1)
+    check(
+      validators.some((v) => v.in === 'query' && v.name === key) && url.searchParams.getAll(key).length === 1,
+    )
   for (const field of validators) {
     const raw =
       field.in === 'path'
@@ -92,8 +95,19 @@ export function parse(req: IncomingMessage, route: Binding, body: unknown, token
     if (field.in === 'query') params[field.name] = raw
   }
   if (r.input === 'Binary') check(Buffer.isBuffer(body) && body.byteLength > 0)
-  else if (r.input) check(schema(r.input)(body), '请求正文不符合契约')
-  else check(body === undefined, '不接受正文')
+  else if (r.input) {
+    const validate = schema(r.input)
+    const valid = validate(body)
+    // The original Yes schema rejects an explicitly declined confirmation.
+    if (
+      !valid &&
+      route.op === 'restrict' &&
+      validate.errors?.some((issue) => issue.instancePath === '/confirmed' && issue.keyword === 'const') &&
+      (body as { confirmed?: unknown })?.confirmed === false
+    )
+      check(false, '请先确认要收回的角色。', 'ROLE_CONFIRMATION_REQUIRED')
+    check(valid, '请求正文不符合契约')
+  } else check(body === undefined, '不接受正文')
   const key = String(head['idempotency-key'] ?? '')
   if (!r.scope) check(!key, '此操作不接受命令键')
   return {
@@ -127,11 +141,24 @@ export function respond(res: ServerResponse, b: Binding, data: unknown) {
   if (process.env.SUNMAO_CONTRACT_LOG === '1') console.log('contract', b.op, b.route.status)
   res.writeHead(b.route.status).end(JSON.stringify(result))
 }
-export function reject(res: ServerResponse, b: Binding | undefined, error: unknown) {
-  const candidate = error instanceof Error && 'code' in error ? String(error.code) : 'INVALID_INPUT'
-  const code = (
-    b?.route.errors.includes(candidate) ? candidate : b ? 'INVALID_INPUT' : 'NOT_FOUND'
-  ) as keyof typeof catalog.errors
+export function problemCode(error: unknown, binding?: Binding, operation?: string) {
+  const code =
+    error instanceof Error && 'code' in error
+      ? String(error.code)
+      : error instanceof SyntaxError
+        ? 'INVALID_INPUT'
+        : 'TEMPORARY'
+  const allowed =
+    binding?.route.errors ??
+    (operation && Object.hasOwn(problems.auxiliary, operation)
+      ? problems.auxiliary[operation as keyof typeof problems.auxiliary]
+      : undefined)
+  if (!allowed) return undefined
+  if (allowed.includes(code)) return code as keyof typeof catalog.errors
+  return allowed.includes('TEMPORARY') && !Object.hasOwn(catalog.errors, code) ? 'TEMPORARY' : 'INVALID_INPUT'
+}
+
+export function reject(res: ServerResponse, b: Binding | undefined, code: keyof typeof catalog.errors) {
   const { status, message, action } = catalog.errors[code]
   if (b && process.env.SUNMAO_CONTRACT_LOG === '1') console.log('contract', b.op, status, code)
   res.writeHead(status).end(JSON.stringify({ code, message, action, traceId: crypto.randomUUID() }))

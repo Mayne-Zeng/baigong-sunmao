@@ -1,0 +1,8 @@
+[
+  {"code": "PREVIEW_STALE", "status": 409, "action": "preview", "message": "原预览不再有效", "recovery": "重查批准、支持、来源、证据和清单，重新预览后再发布", "category": "conflict", "stage": "reserved", "label": "原预览不再有效"},
+  {"code": "RELEASE_BLOCKED", "status": 422, "action": "edit", "message": "发布条件未满足", "recovery": "按能力查缺口，补齐全版并重新验证", "category": "business", "stage": "reserved", "label": "发布条件未满足"},
+  {"code": "REPRODUCTION_REQUIRED", "status": 422, "action": "recheck", "message": "缺独立复现依据", "recovery": "由非制作人员按固定清单复现", "category": "business", "stage": "reserved", "label": "缺独立复现依据"},
+  {"code": "EVIDENCE_INSUFFICIENT", "status": 422, "action": "recheck", "message": "原始核证依据不足", "recovery": "仅显示待核，不把外部声明当作通过", "category": "business", "stage": "reserved", "label": "原始核证依据不足"},
+  {"code": "LOAN_BLOCKED", "status": 422, "action": "recheck", "message": "暂不具备单借条件", "recovery": "查正式资格、独立使用条件、批准与必要依赖", "category": "business", "stage": "reserved", "label": "暂不具备单借条件"},
+  {"code": "SUPPORT_CLOSED", "status": 409, "action": "recheck", "message": "当前版本暂停新采用", "recovery": "保留历史，另选受支持组合后复核", "category": "business", "stage": "reserved", "label": "当前版本暂停新采用"}
+]

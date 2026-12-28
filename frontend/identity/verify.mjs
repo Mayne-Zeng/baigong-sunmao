@@ -241,25 +241,69 @@ try {
   await expect(member.getByLabel('新密码', { exact: true })).toHaveAttribute('aria-invalid', 'true')
   await expect(member.locator('.field-hint').filter({ hasText: '最多 72 字节' })).toBeVisible()
   assert.deepEqual(writes, [])
+  await first.fill(temporary)
+  await confirm.fill(temporary)
+  const rejectedChange = member.waitForResponse((r) => r.url().endsWith('/session/password'))
+  await button(member, submitChange)
+  assert.equal((await rejectedChange).status(), 422)
+  await expect(first).toBeFocused()
+  await expect(first).toHaveAccessibleDescription(/不能与当前密码相同/)
+  await expect(first).toHaveAttribute('aria-invalid', 'true')
+  await expect(member.getByText(/不能与当前密码相同/)).toHaveCount(1)
+  await expect(member.getByText('输入内容不完整')).toHaveCount(0)
+  await snap(member, 'password-reused')
   const nextPassword = randomUUID()
+  await confirm.fill(nextPassword)
+  await expect(first).toHaveAttribute('aria-invalid', 'true')
   await first.fill(nextPassword)
+  await expect(first).not.toHaveAttribute('aria-invalid', 'true')
   await confirm.fill(nextPassword)
   await button(member, submitChange)
   await expect(member.getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
-  assert.deepEqual(writes, [['newPassword']])
+  assert.deepEqual(writes, [['newPassword'], ['newPassword']])
   await expect(member.locator('.shell > aside .nav')).toHaveCount(0)
   await expect(member.locator('.shell > aside')).toHaveCSS('width', '74px')
   await expect(member.locator('.settings-tabs')).not.toContainText('账号管理')
   await expect(member.locator('.profile-page .history-items')).toHaveCount(0)
   await snap(member, 'profile')
+  await first.fill(nextPassword)
+  let release
+  const pending = new Promise((resolve) => {
+    release = resolve
+  })
+  await member.route(
+    '**/session/password',
+    async (route) => {
+      await pending
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await button(member, '修改密码')
+  try {
+    await expect(first).toBeDisabled()
+  } finally {
+    release()
+  }
+  await expect(first).toBeFocused()
+  await expect(first).toHaveAccessibleDescription(/不能与当前密码相同/)
+  const changeButton = member.getByRole('button', { name: '修改密码', exact: true })
+  assert(Math.abs((await first.boundingBox()).y - (await changeButton.boundingBox()).y) <= 1)
+  await snap(member, 'profile-reused')
+  await first.clear()
+  await expect(first).not.toHaveAttribute('aria-invalid', 'true')
   await member.getByRole('link', { name: '我的操作记录', exact: true }).click()
   await expect(member.getByRole('table', { name: '本人操作记录' })).toBeVisible()
   await expect(member.getByRole('combobox', { name: '记录范围' })).toHaveCount(0)
   await expect(member.locator('.history-item').first()).toBeVisible()
+  await fill(member, '查找操作记录', '新旧密码相同')
+  await expect(member.locator('.history-item').first()).toContainText('新旧密码相同')
+  await expect(member.locator('.history-items')).not.toContainText('PASSWORD_REUSED')
   const firstReceipt = member.getByText('查看回执', { exact: true }).first()
   await firstReceipt.click()
   const ownReceipt = await checkDrawer(member, '操作回执')
   await expect(ownReceipt).toContainText('已留存')
+  await expect(ownReceipt).toContainText('新旧密码相同')
   await expect(ownReceipt.getByText('操作标识')).toBeHidden()
   await expect(ownReceipt).toContainText('联验成员')
   await ownReceipt.locator('summary').click()
@@ -293,8 +337,27 @@ try {
   await member.goto(url + '/profile#activity')
   await expect(member.getByRole('table', { name: '本人操作记录' })).toBeVisible()
   await member.getByRole('link', { name: '个人中心', exact: true }).click()
+  await expect(member).toHaveURL(url + '/profile')
+  await expect(member.getByRole('heading', { name: '登录安全', exact: true })).toBeVisible()
   await member.reload()
   await expect(member.getByText('登录安全', { exact: true }).first()).toBeVisible()
+  // A password commit may precede a closed replacement session. Only reread, never replay.
+  const prior = writes.length
+  await member.route(
+    '**/session/password',
+    (route) =>
+      route.fulfill({
+        status: 403,
+        json: { code: 'ENTRY_CLOSED', action: 'login', message: '入口当前不可用', traceId: randomUUID() },
+      }),
+    { times: 1 },
+  )
+  await first.fill(randomUUID())
+  const reread = member.waitForResponse((r) => r.url().endsWith('/api/v1/session'))
+  await button(member, '修改密码')
+  await reread
+  await expect(first).toHaveValue('')
+  assert.equal(writes.length, prior + 1)
   await expect(member.getByRole('table', { name: '成员账号' })).toHaveCount(0)
   const tab = await member.context().newPage()
   watch(tab)
@@ -387,8 +450,43 @@ try {
   await expect(admin.getByRole('button', { name: '开启入口' })).toBeVisible()
   await admin.reload()
   await expect(admin.getByRole('button', { name: '开启入口' })).toBeVisible()
+  const beforeUnknown = lookups
+  let policyWrites = 0
+  await admin.route('**/api/v1/login-policy', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    policyWrites++
+    assert.equal((await route.fetch()).status(), 200)
+    await route.fulfill({ status: 502, json: { code: 'SYNTHETIC_UNKNOWN', message: 'raw diagnostic' } })
+  })
+  await admin.route(
+    '**/commands/lookup',
+    (route) =>
+      route.fulfill({
+        status: 429,
+        json: { code: 'SYNTHETIC_LIMIT', message: 'raw diagnostic' },
+      }),
+    { times: 1 },
+  )
   await button(admin, '开启入口')
+  await expect(admin.getByText(/结果待核。恢复连接后/)).toBeVisible()
+  await expect(admin.getByText('raw diagnostic')).toHaveCount(0)
+  await button(admin, '核对原回执')
   await expect(admin.getByRole('button', { name: '关闭入口' })).toBeVisible()
+  assert.equal(lookups, beforeUnknown + 2)
+  assert.equal(policyWrites, 1)
+  let configWrites = 0
+  await admin.route('**/identity/workspace', async (route) => {
+    configWrites++
+    assert.equal((await route.fetch()).status(), 200)
+    await route.fulfill({ status: 502, body: '<html>raw diagnostic</html>' })
+  })
+  await fill(admin, '工作台名称', '联验回读工作台')
+  await button(admin, '保存配置')
+  await expect(admin.getByText(/操作结果待核/)).toBeVisible()
+  await expect(admin.getByRole('link', { name: '联验回读工作台' })).toBeVisible()
+  await expect(admin.getByText('原键补投')).toHaveCount(0)
+  assert.equal(configWrites, 1)
+  assert.equal(lookups, beforeUnknown + 2)
   assert.deepEqual(samples, [])
   assert.deepEqual(errors, [])
   console.log('PC identity, lost response, grant, withdrawal, lifecycle and two-tab logout passed')

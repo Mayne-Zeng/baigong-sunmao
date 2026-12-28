@@ -1,5 +1,7 @@
 package cn.mayne.sunmao.identity;
 
+import cn.mayne.sunmao.problem.Problem;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +13,9 @@ import tools.jackson.core.type.TypeReference;
 
 import static cn.mayne.sunmao.identity.IdentityMapper.*;
 import static cn.mayne.sunmao.identity.Inputs.*;
-import static cn.mayne.sunmao.identity.Problem.Code.*;
-import static cn.mayne.sunmao.identity.Problem.require;
+import static cn.mayne.sunmao.identity.IdentityCode.*;
+import static cn.mayne.sunmao.problem.CommonCode.*;
+import static cn.mayne.sunmao.problem.Problem.require;
 
 final class IdentityActions {
     static final Set<String> ROLES = Set.of("admin", "member", "project", "product");
@@ -223,7 +226,7 @@ final class IdentityActions {
         require(Set.of("personal", "preset").contains(kind), INVALID_INPUT);
         String target = uuid();
         String name = body.text("displayName");
-        require(name.length() <= 48, INVALID_INPUT);
+        require(name.length() <= 48, DISPLAY_NAME_INVALID);
         String source = body.text("ownerRef");
         String owner;
         if (source.equals("new")) {
@@ -233,7 +236,7 @@ final class IdentityActions {
             require(tx.usable(linked) && !tx.roleHeld(linked), BASIS_CHANGED);
             owner = linked.owner();
         }
-        Long user = db.create(org, target, body.login(), name, kind, owner, hash, actor);
+        Long user = db.create(org, target, body.login(true), name, kind, owner, hash, actor);
         require(user != null, DUPLICATE);
         tx.target = target;
         var result = finish(account(find(target)), target, 0, 1);
@@ -253,7 +256,7 @@ final class IdentityActions {
         if (op.equals("editAccount")) {
             body.only("displayName");
             String name = body.text("displayName");
-            require(name.length() <= 48, INVALID_INPUT);
+            require(name.length() <= 48, DISPLAY_NAME_INVALID);
             one(db.touch(org, a, actor, name));
             return finish(account(find(scope)), scope, a.seq(), a.seq()+1);
         }
@@ -264,13 +267,14 @@ final class IdentityActions {
             body.only("approvalRef", "confirmed");
             require(!tx.roleHeld(a), HOLD_REQUIRED);
             require(body.flag("confirmed") && !a.enabled()
-                    && tx.grants(a).stream().allMatch(g -> g.role().equals("member")), BASIS_CHANGED);
+                    && tx.grants(a).stream().allMatch(g -> g.role().equals("member")), ACCOUNT_REMOVAL_BLOCKED);
         } else if (action.equals("reset")) {
             body.only("action","ownerRef","approvalRef","initialPassword");
             require(scope.equals(body.text("ownerRef")), BASIS_CHANGED);
         } else {
             body.only("action","approvalRef");
-            require(action.equals(a.enabled() ? "disable" : "enable"), INVALID_INPUT);
+            require(action.equals("disable") || action.equals("enable"), INVALID_INPUT);
+            require(action.equals(a.enabled() ? "disable" : "enable"), ACCOUNT_STATE_UNCHANGED);
         }
         var d = approved("approvalRef", scope, action, "workspace", a.seq());
         Supplier<Map<String,Object>> write = () -> {
@@ -293,7 +297,7 @@ final class IdentityActions {
         match(request.version(), p.seq());
         require(!db.held(org,"policy"), HOLD_REQUIRED);
         boolean enabled = body.flag("presetEnabled");
-        require(enabled != p.enabled(), INVALID_INPUT);
+        require(enabled != p.enabled(), POLICY_UNCHANGED);
         var d = approved("decisionRef", "policy", enabled ? "open" : "close", "workspace", p.seq());
         Supplier<Map<String,Object>> write = () -> {
             use(d);
@@ -354,8 +358,8 @@ final class IdentityActions {
                 .filter(g -> !g.role().equals("member") || system.equals("admin")).toList();
         var added = desired.stream().filter(role -> current.stream().noneMatch(g -> g.role().equals(role))).toList();
         require(a.enabled() || added.isEmpty(), ACCESS_DENIED);
-        require(!added.isEmpty() || !removed.isEmpty(), INVALID_INPUT);
-        require(body.flag("confirmed") || removed.stream().allMatch(g -> g.role().equals("member")), INVALID_INPUT);
+        require(!added.isEmpty() || !removed.isEmpty(), ROLE_UNCHANGED);
+        require(body.flag("confirmed") || removed.stream().allMatch(g -> g.role().equals("member")), ROLE_CONFIRMATION_REQUIRED);
         String change = current.stream().map(Grant::role).toList() + " -> " + desired;
         return saveGrants(a, removed, () -> {
             // Store the administrator's rationale in the controlled decision, not in the receipt.
@@ -393,7 +397,7 @@ final class IdentityActions {
 
     private Map<String,Object> withdraw() {
         body.only("basisId", "reasonRef", "confirmed");
-        require(body.flag("confirmed"), INVALID_INPUT);
+        require(body.flag("confirmed"), ROLE_CONFIRMATION_REQUIRED);
         String basis = ref(body.text("basisId"));
         Decision d = db.decision(org, basis);
         require(d != null && d.status().equals("active"), BASIS_CHANGED);
@@ -415,10 +419,12 @@ final class IdentityActions {
         body.only("name", "announcement", "sessionMinutes");
         long seq = db.workspace(org).seq();
         match(request.version(), seq);
-        require(request.body().get("announcement") instanceof String text && text.length() <= 120, INVALID_INPUT);
+        require(request.body().get("announcement") instanceof String, INVALID_INPUT);
+        require(((String) request.body().get("announcement")).length() <= 120, ANNOUNCEMENT_TOO_LONG);
         String name = body.text("name");
         long minutes = body.number("sessionMinutes");
-        require(name.length() <= 24 && Set.of(15L,30L,60L,120L,240L,480L).contains(minutes), INVALID_INPUT);
+        require(name.length() <= 24, WORKSPACE_NAME_INVALID);
+        require(Set.of(15L,30L,60L,120L,240L,480L).contains(minutes), SESSION_DURATION_INVALID);
         one(db.configure(org, new Workspace(name, (String)request.body().get("announcement"), (int)minutes, seq), actor));
         return finish(result("workspace", "updated", seq+1), "workspace", seq, seq+1);
     }

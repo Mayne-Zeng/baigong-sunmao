@@ -7,12 +7,13 @@ import java.util.UUID;
 import cn.mayne.sunmao.identity.IdentityService;
 import cn.mayne.sunmao.identity.IdentityService.Browser;
 import cn.mayne.sunmao.identity.IdentityService.Request;
-import cn.mayne.sunmao.identity.Problem;
+import cn.mayne.sunmao.problem.CommonCode;
+import cn.mayne.sunmao.problem.Problem;
+import cn.mayne.sunmao.problemweb.ProblemBoundary;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseCookie;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.bind.annotation.*;
@@ -94,7 +95,7 @@ final class IdentityController {
             case "actions" -> "manageAccount";
             case "edit" -> "editAccount";
             case "remove" -> "deleteAccount";
-            default -> throw new Problem(Problem.Code.NOT_FOUND);
+            default -> throw new Problem(CommonCode.NOT_FOUND);
         }, person, body);
     }
 
@@ -143,17 +144,11 @@ final class IdentityController {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<?> invalid() {
+    void invalid() throws java.io.IOException {
         try {
-            identity.rejected("input", Problem.Code.INVALID_INPUT);
-        } catch (Problem p) {
-            return problem(p);
+            identity.rejected("input", CommonCode.INVALID_INPUT);
+        } catch (Problem failure) {
+            ProblemBoundary.write(response, failure);
         }
-        return problem(new Problem(Problem.Code.INVALID_INPUT));
-    }
-
-    @ExceptionHandler(Problem.class)
-    ResponseEntity<?> problem(Problem p) {
-        return ResponseEntity.status(p.status()).header("Cache-Control", "no-store").body(p.body());
     }
 }

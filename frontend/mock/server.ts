@@ -8,7 +8,7 @@ import { simulate, stream } from './conversation.ts'
 import { host, rpc } from './tools.ts'
 import { verifyExcerpt } from './verifyExcerpt.ts'
 import { originOf } from './imports.ts'
-import { parse, match, reject, respond, type Binding } from './protocol.ts'
+import { parse, match, reject, problemCode, respond, type Binding } from './protocol.ts'
 import { handle } from './httpWork.ts'
 import { registerReference } from './references.ts'
 import { navigation } from './navigation.ts'
@@ -227,12 +227,14 @@ export function createHandler(): Connect.NextHandleFunction {
       .find((c) => c.startsWith(jar + '='))
       ?.slice(jar.length + 1)
     let db = sid ? labs.get(sid) : undefined
+    const operation =
+      group === 'actions' ? Object.entries(auxiliary).find(([, path]) => path === id)?.[0] : undefined
     let binding: Binding | undefined
     try {
       if (!local) {
         binding = match(req.method ?? '', path.slice(8))
         if (!binding) {
-          reject(res, undefined, null)
+          reject(res, undefined, 'NOT_FOUND')
           return
         }
       }
@@ -355,7 +357,6 @@ export function createHandler(): Connect.NextHandleFunction {
         res.end(JSON.stringify(old?.outcome ?? { state: 'unknown' }))
         return
       }
-      const operation = Object.entries(auxiliary).find(([, path]) => path === id)?.[0]
       check(operation, '操作不存在', 'NOT_FOUND')
       const version = req.headers['if-match']
       check(
@@ -376,10 +377,11 @@ export function createHandler(): Connect.NextHandleFunction {
         ),
       )
     } catch (e) {
-      const code = e instanceof Error && 'code' in e ? String(e.code) : 'INVALID_INPUT'
-      if (db && req.method === 'POST') audit(db, binding?.op ?? '本机操作', '', code)
-      if (!local) {
-        reject(res, binding, e)
+      const reason = problemCode(e, binding, local ? operation : undefined)
+      const code = reason ?? (e instanceof Error && 'code' in e ? String(e.code) : 'INVALID_INPUT')
+      if (db && req.method === 'POST') audit(db, binding?.op ?? operation ?? '本机操作', '', code)
+      if (!local || reason) {
+        reject(res, binding, reason ?? 'NOT_FOUND')
         return
       }
       res.statusCode =

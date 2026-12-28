@@ -9,6 +9,7 @@ import { Form } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { PageHeader, Panel, State } from '@/shared/ui'
+import { fieldIssue, type Failure } from '@/shared/problems'
 import { useWire } from '@/shared/api'
 import type * as Wire from '@/shared/wire'
 import { readingChoices } from '@/shared/preferences'
@@ -56,7 +57,9 @@ function Preference({ row }: { row?: Wire.Row }) {
 }
 export function Profile() {
   const { a, sign, busy, w } = useWork()
-  const [problem, report] = useState('')
+  const [failure, report] = useState<Failure>()
+  const issue = fieldIssue('changePassword', failure)
+  const problem = issue ? undefined : failure?.message
   const [changing, change] = useState(false)
   const hash = useLocation({ select: (l) => l.hash })
   useEffect(() => {
@@ -116,20 +119,22 @@ export function Profile() {
         <Panel title="登录安全">
           <Form
             className="actions command"
+            serverIssue={issue}
             checks={w.identity ? { newPassword: identityPassword } : undefined}
-            onEdit={() => report('')}
+            onEdit={() => report(undefined)}
             onSubmit={(form) => {
               if (busy) return
-              report('')
+              report(undefined)
               change(true)
-              sign('password', fields(form), (message) => {
-                report(message)
+              sign('password', fields(form), (failure) => {
+                report(failure)
                 change(false)
               })
             }}
           >
-            <Input name="newPassword" type="password" label="新密码" />
+            <Input name="newPassword" type="password" label="新密码" disabled={busy} />
             <Button
+              type="submit"
               variant="outline"
               loading={changing}
               disabled={busy}

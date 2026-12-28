@@ -147,22 +147,61 @@ class Client:
 
 def exercise(a, b, sql, password):
     lead = Client(a)
-    lead.call("session/login", {}, csrf=False, error=(403, "CSRF_INVALID"))
+    marker = "private-verification-marker"
+    csrf_error = lead.call("session/login", {"password":marker}, csrf=False, error=(403, "CSRF_INVALID"))
+    check(marker not in str(csrf_error), "csrf error sanitized")
+    malformed = urllib.request.Request(a + "/api/v1/session/login", ('{"password":"' + marker).encode(),
+                                       headers={"Content-Type":"application/json", "X-CSRF-TOKEN":lead.token})
+    try:
+        lead.http.open(malformed, timeout=15)
+        raise AssertionError("invalid JSON must be rejected")
+    except urllib.error.HTTPError as failure:
+        problem = json.load(failure)
+        check(failure.code == 400 and problem["code"] == "INVALID_INPUT" and marker not in str(problem),
+              "malformed request sanitized")
+    check(sql("SELECT count(*) FROM audit_failure e WHERE row_to_json(e)::text LIKE '%private-verification-marker%'") == "0",
+          "sensitive input must not enter rejection audit")
     check(lead.login("lead", password)["state"] == "change_only", "first login")
     lead.call("identity/work", error=(403, "ACCESS_DENIED"))
+    reused = lead.call("session/password", dict(newPassword=password), error=(422, "PASSWORD_REUSED"))
+    check(reused["action"] == "edit" and "当前密码" in reused["message"] and password not in str(reused),
+          "actionable rejection, no secret")
+    trace = str(uuid.UUID(reused["traceId"]))
+    check(sql("SELECT reason_code FROM audit_failure WHERE org_id=17 AND trace_key='" + trace +
+              "' AND action='changePassword'") == "PASSWORD_REUSED", "same audited rejection")
+    check(lead.call("session")["state"] == "change_only", "rejected change did not issue a session")
+    lead.call("session/password", {}, error=(400, "INVALID_INPUT"))
+    lead.call("session/password", dict(newPassword="x"), error=(422, "PASSWORD_INVALID"))
     updated = random_key()
     person = lead.call("session/password", dict(newPassword=updated))["personId"]
+    lead.call("session/password", dict(newPassword=updated), error=(422, "PASSWORD_REUSED"))
     check(all(c.has_nonstandard_attr("HttpOnly") for c in lead.jar), "cookie protection")
     check(lead.call("session", node=b)["personId"] == person, "same user on node B")
     Client(b).login("lead", password, error=(403, "ACCESS_DENIED"))
     peer = Client(b)
     peer.login("lead", updated)
+    workspace = peer.call("identity/work")
+    settings = dict(name="Test", announcement="", sessionMinutes=60)
+    for key, value, code in [
+            ("name", "w"*25, "WORKSPACE_NAME_INVALID"),
+            ("announcement", "w"*121, "ANNOUNCEMENT_TOO_LONG"),
+            ("sessionMinutes", 61, "SESSION_DURATION_INVALID")]:
+        peer.call("identity/workspace", {**settings, key:value}, seq=workspace["seq"], error=(422,code))
+    check(peer.call("identity/work")["seq"] == workspace["seq"], "invalid settings changed version")
     initial = random_key()
     create = dict(loginName="preset1", initialPassword=initial, displayName="Preset", kind="preset", ownerRef="new")
     target = lead.call("people", create)["id"]
     peer.call("people", create, error=(409, "DUPLICATE"))
     Client(a).login("preset1", initial, "preset", error=(403, "ENTRY_CLOSED"))
     Client(a).login("preset1", initial, error=(403, "ACCESS_DENIED"))
+    lead.call("people", {**create, "displayName":"x"*49}, error=(422, "DISPLAY_NAME_INVALID"))
+    lead.call("people", {**create, "loginName":"ldap-sample"}, error=(422, "LOGIN_NAME_INVALID"))
+    lead.call("login-policy", dict(presetEnabled=False, decisionRef=random_key()),
+              seq=1, key=random_key(), error=(409, "POLICY_UNCHANGED"))
+    lead.call("identity/decisions", dict(target="policy", purpose="open", scope="workspace",
+              seq=2, reason="isolated verification"), error=(412, "VERSION_CHANGED"))
+    lead.call("restrictions", dict(basisId=random_key(), reasonRef=random_key(), confirmed=False),
+              key=random_key(), error=(422, "ROLE_CONFIRMATION_REQUIRED"))
     ref = lead.decide("policy", "open", 1)
     policy = dict(presetEnabled=True, decisionRef=ref)
     key = random_key()
@@ -243,12 +282,17 @@ def exercise(a, b, sql, password):
     compete(peer, lead, path + "/roles", grant, grant_key, 2, True)
     check(lead.call(path)["seq"] == 3, "reverse writer committed once")
     check(peer.call(path + "/roles", grant, key=grant_key, seq=2)["state"] == "active", "replay before version")
+    peer.call(path + "/actions", dict(action="enable", approvalRef=random_key()),
+              seq=3, error=(409, "ACCOUNT_STATE_UNCHANGED"))
+    peer.call(path + "/remove", dict(confirmed=True, approvalRef=random_key()),
+              seq=3, error=(409, "ACCOUNT_REMOVAL_BLOCKED"))
     reset = dict(action="reset", approvalRef=peer.decide(target, "reset", 3),
                  ownerRef=target, initialPassword=random_key())
     peer.call(path + "/actions", {**reset, "ownerRef": person}, seq=3, error=(409, "BASIS_CHANGED"))
     peer.call(path + "/actions", reset, seq=3)
     check(user.call("session")["state"] == "anonymous", "reset invalidation")
     user.login("preset1", reset["initialPassword"], "preset")
+    user.call("session/password", dict(newPassword=reset["initialPassword"]), error=(422, "PASSWORD_REUSED"))
     close = dict(presetEnabled=False, decisionRef=peer.decide("policy", "close", 2))
     peer.call("login-policy", close, key=random_key(), seq=2)
     peer.call("login-policy", dict(presetEnabled=True, decisionRef=peer.decide("policy", "open", 3)),
@@ -339,7 +383,12 @@ def roles_and_people(lead, delegate, sql, person, deputy, held_person, create):
     check(delegate.call("identity/context")["actor"]["businessRoles"] == ["product","project"], "two roles")
     lead.call(path, roles("admin"), key=key, seq=7, error=(409, "KEY_CONFLICT"))
     lead.call(path, roles("admin"), key=random_key(), seq=7, error=(412, "VERSION_CHANGED"))
-    lead.call(path, {**roles("admin"), "confirmed":False}, key=random_key(), seq=8, error=(400,"INVALID_INPUT"))
+    lead.call(path, roles("member","project","product"), key=random_key(), seq=8, error=(422,"ROLE_UNCHANGED"))
+    lead.call(path, {**roles("admin"), "confirmed":False}, key=random_key(), seq=8, error=(422,"ROLE_CONFIRMATION_REQUIRED"))
+    missing = roles("admin")
+    del missing["confirmed"]
+    lead.call(path, missing, key=random_key(), seq=8, error=(400,"INVALID_INPUT"))
+    check(lead.call("people/"+deputy)["seq"] == 8, "role errors do not advance version")
     # More than a page of other actors must not displace the administrator's personal history.
     sql("""INSERT INTO audit_success(org_id,public_id,actor_id,action,resource_key,trace_key,auth_ref,result_ref,change_ref)
            SELECT 17,gen_random_uuid(),a.id,'login',a.public_id::text,gen_random_uuid(),'personal','login','test'
@@ -427,6 +476,8 @@ def old_holds(lead, sql):
 
 
 def main():
+    run("python3", "-B", "dev/check-problems.py")
+    run("python3", "-B", "dev/test-problems.py")
     with tempfile.TemporaryDirectory() as tmp, database() as (query, mapped, owner, runtime):
         root = Path(tmp)
         deploy = random_key()
@@ -463,6 +514,10 @@ def main():
             a = node(stack, "first")
             b = node(stack, "second")
             current = exercise(a, b, sql, password)
+            for log in [root/"first", root/"second"]:
+                text = log.read_text()
+                check(all(value not in text for value in ("private-verification-marker", password, current)),
+                      "sensitive marker appeared in application log")
             ui_port = port()
             ui = "http://127.0.0.1:" + ui_port
             stack.enter_context(server(["node", "frontend/node_modules/vite/bin/vite.js", "frontend",

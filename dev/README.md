@@ -4,6 +4,10 @@
 
 只体验合成业务可直接使用终端二的命令，按[前端说明](../frontend/README.md)登录。联调诊断探针时，前端和后端在宿主机运行，Docker 只运行独立的开发依赖。请使用本机生成的凭据，避免使用已有环境的账号或数据。
 
+## 统一异常
+
+新增业务接口、调整校验或失败恢复时，按[统一异常规则和领域目录](problems/README.md)登记原因及适用操作。运行 `python3 -B dev/check-problems.py` 和 `python3 -B dev/test-problems.py` 核对定义、生成结果和反例。真实身份联验会重复这两项检查。
+
 ## 启动
 
 从仓库根目录开始。使用 JDK 25、Maven 3.9、Node.js 24、npm、连接本机 Unix socket 的 Docker 与 Compose，并准备 shasum 和 openssl。首次构建要能解析 Maven、npm 和容器镜像。

@@ -84,10 +84,11 @@ export function CommandForm({
     'resolveIssue',
     'grantMcp',
   ].includes(op)
-  const { run, busy, button, notice, clear: clearIssue } = useAction()
+  const { run, busy, button, notice, serverIssue, clear: clearIssue } = useAction()
   return (
     <Form
       onEdit={clearIssue}
+      serverIssue={serverIssue}
       onFields={edit ? observe : undefined}
       checks={checks}
       data-operation={op}

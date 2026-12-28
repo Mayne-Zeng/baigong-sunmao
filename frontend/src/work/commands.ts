@@ -723,5 +723,6 @@ export async function lookup(intent: Intent, headers: Headers) {
   })
   if (result.state === 'committed' && result.operationId === operationId)
     return { key, message: write.message }
-  if (result.state === 'rejected') throw new Failure('REJECTED', '原命令已拒绝，请核对并重新提交。')
+  if (result.state === 'rejected' && result.operationId === operationId)
+    throw new Failure('REJECTED', '原命令已拒绝，请核对并重新提交。')
 }

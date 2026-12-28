@@ -1,5 +1,7 @@
 package cn.mayne.sunmao.identity;
 
+import cn.mayne.sunmao.problem.Problem;
+
 import java.sql.Savepoint;
 import java.sql.SQLException;
 import java.util.List;
@@ -17,8 +19,8 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 
 import static cn.mayne.sunmao.identity.IdentityMapper.*;
 import static cn.mayne.sunmao.identity.Inputs.*;
-import static cn.mayne.sunmao.identity.Problem.Code.*;
-import static cn.mayne.sunmao.identity.Problem.require;
+import static cn.mayne.sunmao.problem.CommonCode.*;
+import static cn.mayne.sunmao.problem.Problem.require;
 
 final class IdentityStore {
     private final SqlSessionFactory factory;
@@ -51,18 +53,17 @@ final class IdentityStore {
             if (tx.blocked) throw new Problem(HOLD_REQUIRED);
             return value;
         } catch (RuntimeException failure) {
-            Problem p = failure instanceof Problem known ? known
-                    : new Problem(committing ? RESULT_UNKNOWN : TEMPORARY);
-            if (tx != null) p.trace = tx.trace;
-            if (p.status() >= 500) LOG.log(System.Logger.Level.ERROR, "Identity operation stopped: {0} {1}", p.code, p.trace);
+            Problem p = Problem.transactionFailure(failure, committing, tx == null ? null : tx.trace);
+            if (p.status() >= 500)
+                LOG.log(System.Logger.Level.ERROR, "Identity operation stopped: {0} {1}", p.code().name(), p.traceId());
             try (var separate = factory.openSession(TransactionIsolationLevel.READ_COMMITTED)) {
                 separate.getMapper(IdentityMapper.class).failure(org, uuid(),
                         tx == null || tx.actor == null ? null : tx.actor.id(), action,
-                        tx == null ? "identity" : tx.target, p.trace, p.code.name());
+                        tx == null ? "identity" : tx.target, p.traceId(), p.code().name());
                 separate.commit(true);
             } catch (RuntimeException unavailable) {
-                LOG.log(System.Logger.Level.ERROR, "Identity audit unavailable: {0}", p.trace);
-                throw new Problem(AUDIT_UNAVAILABLE);
+                LOG.log(System.Logger.Level.ERROR, "Identity audit unavailable: {0} {1}", p.code().name(), p.traceId());
+                throw p.auditUnavailable();
             }
             throw p;
         }
@@ -154,7 +155,7 @@ final class IdentityStore {
             } catch (Problem unavailable) {
                 // Even before an atomic rename, the old file may still match. Persist a deny
                 // under the same lock instead of relying on the file to become unreadable.
-                if (unavailable.code != HOLD_REQUIRED) throw unavailable;
+                if (unavailable.code() != HOLD_REQUIRED) throw unavailable;
                 hold(scopes);
                 return null;
             }
