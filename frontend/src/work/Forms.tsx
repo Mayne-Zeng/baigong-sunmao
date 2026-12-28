@@ -14,6 +14,7 @@ import { ProductIcon } from '@/shared/Workspace'
 import type { Inbox } from '@/operations/model'
 import type { ReactNode } from 'react'
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { useDiscard } from '@/components/ui/use-discard'
 import { useConfirm } from '@/components/ui/confirm'
 import { DraftEdits } from '@/product/DraftEdits'
 import { versionHint, versionPattern, type Edition } from '@/product/model'
@@ -236,7 +237,9 @@ function NoteEditor({ n }: { n: Note }) {
   const { a, s } = useWork()
   const nav = useNavigation()
   const [show, toggle] = useState(false)
-  const own = nav.data?.products.filter((p) => p.ownerRef === a.id) ?? []
+  useDiscard(dirty, '放弃个人稿修改？', '离开后将丢失本次尚未保存的原话。')
+  const own = nav.data?.products.filter((p) => p.canEdit ?? (p.ownerRef === a.id)) ?? []
+  const canUse = canOwnProduct(a, s.presetEnabled) || own.some((p) => p.drafts.length)
   const [target, select] = useState('')
   const product = own.find((p) => p.drafts.some((draft) => draft.id === target))
   const idea = { id: n.id, seq: n.seq }
@@ -246,7 +249,7 @@ function NoteEditor({ n }: { n: Note }) {
       action={
         <div className="actions">
           <span className="badge">仅自己可见</span>
-          {canOwnProduct(a, s.presetEnabled) && (
+          {canUse && (
             <Button
               type="button"
               size="compact"
@@ -262,7 +265,7 @@ function NoteEditor({ n }: { n: Note }) {
         </div>
       }
     >
-      <CommandForm op="editIntake" data={{ id: n.id }} label="保存修改">
+      <CommandForm op="editIntake" data={{ id: n.id, seq: String(n.seq) }} label="保存修改">
         <FormArea
           name="statement"
           aria-label="原话"
@@ -271,16 +274,17 @@ function NoteEditor({ n }: { n: Note }) {
           onChange={(e) => setInput(e.target.value)}
         />
       </CommandForm>
+      {n.question && <p>个人稿 · 待确认　{n.question}</p>}
       <p>已保存原话　{n.statement}</p>
-      {show && !dirty && canOwnProduct(a, s.presetEnabled) && (
+      {show && !dirty && canUse && (
         <div className="idea-use">
-          <p>先核对要带入的文字。只有在目标页面确认保存后，内容才会对产品成员可见。</p>
+          <p>先核对要带入的文字。建品后业务范围对全员可见，版本草稿仅负责人和协作者可见。</p>
           <div className="actions" data-fn>
-            <Button asChild variant="outline">
+            {canOwnProduct(a, s.presetEnabled) && <Button asChild variant="outline">
               <Link to="/products/new" state={{ idea }}>
                 带入新产品
               </Link>
-            </Button>
+            </Button>}
             <Select value={target} onValueChange={select} aria-label="选择产品工作稿">
               <option value="">选择已有产品的工作稿</option>
               {own.flatMap((p) =>
@@ -362,6 +366,8 @@ export function MyWork() {
   const nav = useNavigation()
   const destination = useDestination()
   const log = useRef<HTMLDetailsElement>(null)
+  const [writing, trackIdea] = useState(false)
+  useDiscard(writing, '放弃未保存的想法？', '离开后将丢失本次填写的原话。')
   const recent = w.log.filter((entry) => entry.actor === a.id)
   return (
     <div className="stack work-page">
@@ -445,10 +451,11 @@ export function MyWork() {
         </>
       ) : null}
       <Panel title="个人想法">
-        <CommandForm op="startIntake" label="保存个人稿" clear>
+        <CommandForm op="startIntake" label="保存个人稿" clear onSaved={() => trackIdea(false)}>
           <FormArea
             name="statement"
             id="idea"
+            onChange={(event) => trackIdea(!!event.currentTarget.value)}
             placeholder="记下要解决的问题，可以稍后再补充。"
             aria-label="新的想法"
             required
@@ -569,14 +576,14 @@ export function FirstEdition({ p }: { p: Product }) {
   )
 }
 
-export function ProductManagement({ p }: { p: Product }) {
+export function ProductManagement({ p, candidates }: { p: Product; candidates?: { id: string; displayName: string }[] }) {
   const { a, w, s } = useWork()
   const ask = useConfirm()
   const [mode, setMode] = useState<'scope' | 'transfer'>()
   const [menu, setMenu] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const people = w.people.filter((x) => canOwnProduct(x, s.presetEnabled) && x.id !== a.id)
-  if (a.id !== p.ownerRef || (!people.length && !p.releases.length)) return null
+  const people = candidates ?? w.people.filter((x) => canOwnProduct(x, s.presetEnabled) && x.id !== a.id)
+  if (a.id !== p.ownerRef || (!people.length && (p.capabilityOnly || !p.releases.length))) return null
   const support = mode === 'scope'
   return (
     <>
@@ -595,7 +602,7 @@ export function ProductManagement({ p }: { p: Product }) {
               if (mode) e.preventDefault()
             }}
           >
-            {p.releases.length > 0 && (
+            {!p.capabilityOnly && p.releases.length > 0 && (
               <Popover.Close asChild>
                 <button onClick={() => setMode('scope')}>
                   <PackageCheck />
@@ -649,9 +656,10 @@ export function ProductManagement({ p }: { p: Product }) {
             ) : (
               <CommandForm
                 op="handover"
+                onSaved={() => setMode(undefined)}
                 label="确认移交"
                 cancel={() => setMode(undefined)}
-                data={{ productId: p.id, seq: String(p.seq) }}
+                data={{ productId: p.id, seq: String(p.seq), confirmed: "yes" }}
                 confirm={(f) =>
                   ask({
                     title:
@@ -663,6 +671,7 @@ export function ProductManagement({ p }: { p: Product }) {
                   })
                 }
               >
+                {p.capabilityOnly && <p>在途工作稿　{p.drafts.map((d) => d.label).join('、') || '无'}</p>}
                 <Select field name="owner" aria-label="接任人" defaultValue="" required>
                   <option value="">请选择接任人</option>
                   {people.map((x) => (

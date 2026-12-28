@@ -1,3 +1,4 @@
+import { Participants } from './Participants'
 import { productDirectory } from './productDirectory'
 import { Select } from '@/components/ui/select'
 import { useWork } from '@/work/Session'
@@ -122,6 +123,7 @@ export function ProductPage({
   const next = useLocation({
     select: (l) => l.state.draftFocus,
   })
+  const consumeFocus = useNavigate()
   const [consumed, consume] = useView('draft-focus-consumed', false)
   const [focus, requestEdit] = useState<Focus>()
   const [category, selectCategory] = useView<Kind>('feature-category', 'knowledge')
@@ -141,6 +143,14 @@ export function ProductPage({
   useEffect(() => {
     if (!next || consumed || !draft || next.id !== draft.edition.id || next.product !== productId) return
     consume(true)
+    // A carried intent is single-use, including after a full reload of the draft address.
+    void consumeFocus({
+      to: '/editions/$draftId',
+      params: { draftId: draft.edition.id },
+      replace: true,
+      resetScroll: false,
+      state: (prior) => ({ ...prior, draftFocus: undefined }),
+    })
     setTab('能力与资产')
     if (next.focus.cap) selectCap(next.focus.cap)
     selectCategory(next.focus.category)
@@ -204,9 +214,10 @@ export function ProductPage({
     (p.releases.some((r) => r.state === 'current') || !!p.drafts.length)
   const historical = !!releaseId && p.releases.find((r) => r.id === releaseId)?.state !== 'current'
   const release = nav.error ? undefined : summary?.releases.find((r) => r.id === releaseId)
-  const info = historical ? release?.info : nav.error ? undefined : summary
-  const identity = historical ? { ...p, name: info?.name ?? '历史发布', mode: info?.mode ?? p.mode } : p
-  const owner = p.ownerRef === a.id && canOwnProduct(a, s.presetEnabled)
+  const info = historical || (p.capabilityOnly && releaseId) ? release?.info : nav.error ? undefined : summary
+  const snapshot = historical || (p.capabilityOnly && !!releaseId)
+  const identity = snapshot ? { ...p, name: info?.name ?? '历史发布', mode: info?.mode ?? p.mode } : p
+  const owner = p.canEdit ?? (p.ownerRef === a.id && canOwnProduct(a, s.presetEnabled))
   const stale = !!nav.error || !summary || summary.seq !== p.seq
   const reload = () => {
     void nav.refetch()
@@ -216,7 +227,7 @@ export function ProductPage({
     ? {
         draft,
         // SessionGate already hides and locks the entire workspace while reconnecting.
-        canEdit: owner && !historical && (!draft || draft.owner === a.id),
+        canEdit: owner && !historical && (!draft || p.capabilityOnly || draft.owner === a.id),
         editInfo: () => editButton.current?.click(),
         publicAssets: draft ? draft.publicAssets : release?.publicAssets,
         focus,
@@ -228,7 +239,7 @@ export function ProductPage({
         product: identity,
         edition: current,
         dir: productDirectory(
-          dir.data,
+          current.definitions ? { ...dir.data, definitions: current.definitions } : dir.data,
           current,
           nav.error ? undefined : summary,
           nav.error || !summary ? undefined : nav.data?.contributions,
@@ -282,7 +293,8 @@ export function ProductPage({
             </div>
             {tab === '产品首页' && info?.scope && <p className="product-info-scope">{info.scope}</p>}
             <div className="facts">
-              {info && <span>产品负责人　{info.owner || '待核实'}</span>}
+              {info && <span>{p.capabilityOnly && snapshot ? '发布时负责人' : '产品负责人'}　{info.owner || '待核实'}</span>}
+              {p.capabilityOnly && snapshot && summary && <span>现任负责人　{summary.owner}</span>}
               {info?.department && <span>归属部门　{info.department}</span>}
               {info?.team && <span>维护团队　{info.team}</span>}
               {info?.lead && <span>产品牵头人　{info.lead}</span>}
@@ -291,7 +303,7 @@ export function ProductPage({
           <div className="actions product-actions" data-fn>
             {owner && !historical && (
               <div className="actions product-info-tools">
-                {summary && summary.ownerRef === a.id && (
+                {summary && (p.canEdit ?? (summary.ownerRef === a.id)) && (
                   <EditProduct
                     trigger={editButton}
                     key={p.id}
@@ -301,11 +313,12 @@ export function ProductPage({
                     retry={reload}
                   />
                 )}
-                <ProductManagement p={p} />
+                {!p.capabilityOnly && <ProductManagement p={p} />}
               </div>
             )}
+            {p.capabilityOnly && !historical && <Participants product={p} />}
             {!suspended && current && draft ? (
-              owner && (
+              owner && !p.capabilityOnly && (
                 <Button variant="outline" data-fn-tip="核对发布前的待处理项" onClick={() => go('整版清单')}>
                   <ClipboardCheck size={16} />
                   发布检查{draft.blockers.length ? ' ' + draft.blockers.length : ''}
@@ -339,7 +352,7 @@ export function ProductPage({
           owner ? (
             <FirstEdition p={p} />
           ) : (
-            <State>尚无可查看的版本。</State>
+            <State>未发布 · 尚无可查看的版本。</State>
           )
         ) : (
           <>
@@ -347,13 +360,13 @@ export function ProductPage({
               <div className="daily-start">
                 <div>
                   <b>从产品能力开始整理</b>
-                  <p>导入功能清单、从资产提炼，或手动定义能力。保存到当前草稿，发布前核对整版清单。</p>
+                  <p>{p.capabilityOnly ? '先写一句业务说明，稍后可补充分组、名称和适用范围。' : '导入功能清单、从资产提炼，或手动定义能力。保存到当前草稿，发布前核对整版清单。'}</p>
                 </div>
                 <Button onClick={() => go('能力与资产')}>整理产品能力</Button>
               </div>
             )}
             <div className="tabs product-tabs" ref={navBar}>
-              {tabs.map((t) => (
+              {tabs.filter((t) => !p.capabilityOnly || t === '产品首页' || t === '能力与资产').map((t) => (
                 <button key={t} aria-pressed={t === tab} onClick={() => go(t)}>
                   {t}
                   {t === '项目实例' &&
@@ -371,7 +384,7 @@ export function ProductPage({
               <State>正在核对版本清单…</State>
             ) : draft ? (
               <EditionPanels
-                key={draft.edition.id + ':' + draft.owner + ':' + a.id}
+                key={draft.edition.id + ':' + (p.capabilityOnly ? a.id : draft.owner + ':' + a.id)}
                 active={tab}
                 render={(currentTab) => <Overview {...view} tab={currentTab} />}
               />

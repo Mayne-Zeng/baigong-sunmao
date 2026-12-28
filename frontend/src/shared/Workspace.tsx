@@ -254,6 +254,8 @@ function Overlay({
             </div>
           ) : w.identity ? (
             <div className="help-list">
+              <h3>我的工作与产品管理</h3>
+              <p>个人想法仅本人可见。选择产品后，负责人和协作者可以编写版本草稿。其他成员可以查看基本信息和已发布版本。</p>
               <h3>个人中心</h3>
               <p>点击左下角头像可修改密码、查看本人记录或退出登录。点击齿轮打开设置。</p>
               {a.admin && (
@@ -334,7 +336,7 @@ export function Workspace({
   const visibleVersion = !suspended && !bad && product?.releases.find((x) => x.id === current?.releaseId)
   const [tool, set] = useState<Tool>()
   const [collapsed, fold] = useState(false)
-  const visiblePages = pages.filter((p) => !w.identity && (a.writer || p.to === '/work'))
+  const visiblePages = pages.filter((p) => w.identity ? p.to === '/' || p.to === '/work' : a.writer || p.to === '/work')
   const labels: Record<string, string> = {
     assistant: a.admin && !a.writer ? '系统设置' : '智能助手',
     editions: '版本工作稿',
@@ -346,8 +348,8 @@ export function Workspace({
     (p) => p.to === (section === 'products' || section === 'editions' ? '/' : '/' + section),
   )
   const home =
-    w.identity && !a.admin
-      ? ('/profile' as const)
+    w.identity
+      ? ('/' as const)
       : a.writer
         ? ('/' as const)
         : a.admin
@@ -376,7 +378,7 @@ export function Workspace({
           ? '定位到提问框'
           : '打开完整会话'
   function open(next: Tool) {
-    if (suspended || (!a.writer && ['search', 'question'].includes(next))) return
+    if (suspended || (!a.writer && (next === 'question' || (!w.identity && next === 'search')))) return
     if (next === 'question' && assistantBlocked) return
     if (next === 'question' && !inVersion) {
       if (section === 'assistant') {
@@ -456,7 +458,7 @@ export function Workspace({
               </Link>
             ))}
           </nav>
-          {a.writer && (
+          {(a.writer || w.identity) && (
             <div className="legend">
               工作区
               <button
@@ -521,7 +523,7 @@ export function Workspace({
               <>
                 <ChevronRight size={15} />
                 <b className="crumb">
-                  {(typeof visibleVersion === 'object' && visibleVersion.state !== 'current'
+                  {(typeof visibleVersion === 'object' && (visibleVersion.state !== 'current' || product?.canEdit !== undefined)
                     ? visibleVersion.info?.name
                     : undefined) ??
                     product?.name ??
@@ -546,7 +548,7 @@ export function Workspace({
                 </button>
               )}
               <span className="source">{w.identity ? '本地账号' : '本机模拟'}</span>
-              {a.writer && (
+              {(a.writer || w.identity) && (
                 <button
                   className="tool"
                   data-fn-tip="搜索工作台"
@@ -556,7 +558,7 @@ export function Workspace({
                   <Search />
                 </button>
               )}
-              {a.writer && !suspended && (
+              {(a.writer || w.identity) && !suspended && (
                 <ReleaseDialog
                   current={visibleVersion ? current : undefined}
                   draft={bad ? undefined : draft?.id}
@@ -592,7 +594,8 @@ export function Workspace({
             )}
             {a.writer ||
             (!bad && section === '') ||
-            (!w.identity && section === 'work') ||
+            section === 'work' ||
+            (w.identity && ['products', 'editions'].includes(section)) ||
             ['accounts', 'profile', 'settings'].includes(section) ||
             (!w.identity && a.admin && section === 'assistant') ? (
               children
@@ -606,7 +609,7 @@ export function Workspace({
             )}
             <footer>
               <span>产品标准与资产工作台</span>
-              <span>{w.identity ? '个人账号与权限管理' : '本机合成数据　·　仅用于体验'}</span>
+              <span>{w.identity ? '本地账号服务' : '本机合成数据　·　仅用于体验'}</span>
             </footer>
           </main>
         </div>

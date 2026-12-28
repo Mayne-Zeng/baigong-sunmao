@@ -102,7 +102,7 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
   const note = w.notes.find(
     (n) => n.owner === actor.id && n.id === focus.idea?.id && n.seq === focus.idea.seq,
   )
-  const [seq] = useState(() => ({
+  const [seq, rebase] = useState(() => ({
     draft: e.id,
     draftSeq: String(e.seq),
     productId: p.id,
@@ -140,7 +140,22 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
         ]
       : [],
   )
-  const current = items.find((x) => x.id === focus.cap)
+  const latest = items.find((x) => x.id === focus.cap)
+  const [baseline, remember] = useState(latest)
+  const [local, setLocal] = useState<Record<string, string>>({})
+  const current = p.capabilityOnly && focus.task === '编辑功能' ? baseline : latest
+  const changed = seq.draftSeq !== String(e.seq) || seq.productSeq !== String(p.seq)
+  const fields = { domain: '一级分组', name: '功能名称', statement: '业务定义', requirement: '统一要求', variation: '地方可调整范围' }
+  function input(key: keyof typeof fields) {
+    if (!p.capabilityOnly) return { defaultValue: current?.[key] }
+    return {
+      value: local[key] ?? current?.[key] ?? '',
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        const value = event.currentTarget.value
+        setLocal((previous) => ({ ...previous, [key]: value }))
+      },
+    }
+  }
   const { task, category } = focus
   const data = { ...seq, cap: focus.cap ?? '', category }
   const matched = dir.assets.filter(
@@ -181,6 +196,24 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
               if ((ev.target as HTMLInputElement).type !== 'search') mark(true)
             }}
           >
+            {p.capabilityOnly && changed && (
+              baseline && !latest ? (
+                <Feedback tone="warning">此功能已被移出本稿。你的输入已保留，可复制后关闭。不能写入其他功能。</Feedback>
+              ) : (
+                <Feedback tone="warning" actions={
+                  <Button type="button" variant="outline" onClick={() => {
+                    remember(latest)
+                    rebase({ ...seq, draftSeq: String(e.seq), productSeq: String(p.seq) })
+                  }}>已核对，按新版本继续</Button>
+                }>
+                  本稿有更新。请核对已保存的值，继续后保留你的修改，其他字段使用最新值。
+                  {latest && (Object.keys(fields) as (keyof typeof fields)[]).map((key) =>
+                    baseline?.[key] !== latest[key] && (
+                      <p key={key}>{fields[key]}　原值「{baseline?.[key] || '空'}」　最新「{latest[key] || '空'}」</p>
+                    ))}
+                </Feedback>
+              )
+            )}
             {focus.idea && (
               <Feedback tone="info">
                 {note
@@ -190,10 +223,12 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
             )}
             {batch ? (
               <Candidates
+                singleSentence={p.capabilityOnly}
                 mode={task}
                 initial={
                   note && task === '新建能力'
-                    ? [{ source: '本人确认的想法', name: '', domain: '', statement: note.statement }]
+                    ? [{ source: '本人确认的想法', name: '', domain: '', statement: note.statement,
+                        ...(p.capabilityOnly ? { intakeId: note.id, intakeSeq: note.seq } : {}) }]
                     : undefined
                 }
                 data={seq}
@@ -211,6 +246,7 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
               <CommandForm
                 op="maintainProduct"
                 label="保存到本稿"
+                disabled={p.capabilityOnly && (changed || !latest)}
                 data={{ ...data, action: 'define' }}
                 cancel={cancel}
                 onSaved={close}
@@ -221,7 +257,7 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
                     <FormInput
                       aria-label="一级分组"
                       name="domain"
-                      defaultValue={current.domain}
+                      {...input('domain')}
                       required
                       maxLength={80}
                     />
@@ -231,7 +267,7 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
                     <FormInput
                       aria-label="功能名称"
                       name="name"
-                      defaultValue={current.name}
+                      {...input('name')}
                       required
                       maxLength={120}
                     />
@@ -241,7 +277,7 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
                     <FormArea
                       aria-label="业务定义"
                       name="statement"
-                      defaultValue={current.statement}
+                      {...input('statement')}
                       required
                       maxLength={2000}
                     />
@@ -251,7 +287,7 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
                     <FormArea
                       aria-label="统一要求"
                       name="requirement"
-                      defaultValue={current.requirement}
+                      {...input('requirement')}
                       placeholder="例如，主号不可删除"
                     />
                   </label>
@@ -260,7 +296,7 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
                     <FormArea
                       aria-label="地方可调整范围"
                       name="variation"
-                      defaultValue={current.variation}
+                      {...input('variation')}
                       placeholder="例如，群组人数上限按业务配置确定"
                     />
                   </label>

@@ -29,3 +29,20 @@ it('成功状态也必须匹配当前账号及原操作，不能凭空对象或�
   expect(validIdentityWrite('login-policy', { presetEnabled: false, seq: 2 })).toBe(true)
   expect(validIdentityWrite('session/password', { state: 'anonymous', csrfToken: 'test' })).toBe(false)
 })
+
+it('产品回执只接受原动作、范围、目标和追踪号一致的结果', () => {
+  const scope = crypto.randomUUID()
+  const traceId = crypto.randomUUID()
+  const operationId = 'maintainProduct'
+  const query = JSON.stringify({ operationId, scope, key: crypto.randomUUID() })
+  const result = { id: scope, state: 'saved', operationId, scope, seq: 2, traceId }
+  const receipt = { operationId, state: 'committed', result, traceId }
+  const path = 'editions/' + scope + '/capabilities'
+  expect(validIdentityWrite(path, result)).toBe(true)
+  expect(validIdentityWrite('commands/lookup', receipt, query)).toBe(true)
+  for (const field of ['scope', 'operationId', 'id', 'state', 'seq', 'traceId']) {
+    const invalid = { ...result, [field]: 'unexpected' }
+    expect(validIdentityWrite(path, invalid)).toBe(false)
+    expect(validIdentityWrite('commands/lookup', { ...receipt, result: invalid }, query)).toBe(false)
+  }
+})

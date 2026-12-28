@@ -107,6 +107,7 @@ export function Overview(view: Props) {
   const data = nav.error ? undefined : nav.data
   const summary = data?.products.find((s) => s.id === p.id)
   const projects = projectsForRelease(data?.projects, p.id, releaseId)
+  if (p.capabilityOnly && tab === '能力与资产') return <Capabilities view={view} />
   if (tab === '产品首页') return <Board view={view} />
   if (tab === '能力与资产')
     return (

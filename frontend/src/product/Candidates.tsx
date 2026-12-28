@@ -15,6 +15,7 @@ export type BatchMode = '导入功能清单' | '从资产提炼' | '新建能力
 type Row = Candidate & { selected: boolean; key: string }
 export function Candidates({
   mode,
+  singleSentence,
   caps,
   assets,
   data,
@@ -22,6 +23,7 @@ export function Candidates({
   done,
   initial,
 }: {
+  singleSentence?: boolean
   initial?: Candidate[]
   mode: BatchMode
   caps: DraftFunction[]
@@ -47,6 +49,14 @@ export function Candidates({
     [search, filter] = useState('')
   const [chosen, choose] = useState<string[]>([])
   const selected = rows.filter((r) => r.selected)
+  const title = (row: Row) => row.name.trim() || [...row.statement.trim()].slice(0, 36).join('')
+  const occupied = new Set(caps.map((c) => c.name))
+  const collision = singleSentence && selected.some((row) => {
+    if (row.target || !title(row)) return false
+    if (occupied.has(title(row))) return true
+    occupied.add(title(row))
+    return false
+  })
   const update = (key: string, patch: Partial<Row>) =>
     set((old) => old.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   async function prepare(make: () => Promise<Candidate[]>) {
@@ -166,14 +176,16 @@ export function Candidates({
               {selected.length === rows.length ? '取消全选' : '全选'}
             </button>
           </div>
+          {singleSentence && <p>只填业务说明即可保存。未填写名称时，取说明开头作为名称。分组可稍后补充。</p>}
+          {collision && <Feedback tone="warning">本稿已有同名功能或说明开头相同。请另填名称，或在归属中明确选择已有功能。</Feedback>}
           <CommandForm
             op="maintainProduct"
             data={{ ...data, action: 'import', rows: JSON.stringify(selected) }}
             label={'确认加入本稿 · ' + selected.length}
-            disabled={busy || !selected.length}
+            disabled={busy || !selected.length || collision}
             onSaved={() => {
               const row = selected[0]!
-              done(caps.find((c) => c.id === row.target)?.name ?? row.name.trim())
+              done(caps.find((c) => c.id === row.target)?.name ?? (title(row)))
             }}
           >
             <div className="daily-rows">
@@ -220,7 +232,7 @@ export function Candidates({
                           aria-label={'业务域 ' + n}
                           value={row.domain}
                           disabled={!row.selected}
-                          required
+                          required={!singleSentence}
                           maxLength={80}
                           onChange={(e) => update(row.key, { domain: e.target.value })}
                         />
@@ -231,7 +243,7 @@ export function Candidates({
                           aria-label={'能力名称 ' + n}
                           value={row.name}
                           disabled={!row.selected}
-                          required
+                          required={!singleSentence}
                           maxLength={120}
                           onChange={(e) => update(row.key, { name: e.target.value, target: '' })}
                         />
@@ -243,7 +255,7 @@ export function Candidates({
                           value={row.target ?? ''}
                           onValueChange={(id) => update(row.key, { target: id })}
                         >
-                          <option value="">{match ? '归并同名能力' : '新增能力'}</option>
+                          <option value="">{match && !singleSentence ? '归并同名能力' : '新增能力'}</option>
                           {caps.map((c) => (
                             <option key={c.id} value={c.id}>
                               归入 · {c.name}

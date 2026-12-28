@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import cn.mayne.sunmao.identity.IdentityService;
+import cn.mayne.sunmao.product.ProductWorkspace;
 import org.flywaydb.core.Flyway;
 import org.postgresql.ds.PGSimpleDataSource;
 
@@ -40,7 +41,7 @@ public final class IdentitySetup {
         var data = source(offlineReview);
         data.setCurrentSchema("iam,pg_catalog");
         return new IdentityService(data, Path.of(required("IDENTITY_DIR")),
-                UUID.fromString(required("DEPLOYMENT")), Long.parseLong(required("ORG")));
+                UUID.fromString(required("DEPLOYMENT")), Long.parseLong(required("ORG")), new ProductWorkspace());
     }
 
     public static void run(String command) {

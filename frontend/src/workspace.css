@@ -1688,3 +1688,9 @@ button.op-measure {
   overflow-wrap: anywhere;
   margin-block: 8px;
 }
+
+/* Radix moves these surfaces outside the hidden workspace. Keep their form state
+   mounted while offline, but expose nothing until the session has been verified. */
+body:has(.offline-feedback) > :is(.overlay, .dialog, [data-radix-popper-content-wrapper], [role='dialog'], [role='alertdialog']) {
+  display: none !important;
+}

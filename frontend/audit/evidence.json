@@ -30,17 +30,17 @@
       "status": "passed",
       "steps": []
     },
-    "I11": {
-      "file": "intake.spec.ts",
-      "line": 11,
-      "title": "非群组资料按出处准备、暂缓、裁定、补传和撤回",
-      "status": "passed",
-      "steps": []
-    },
     "V23-W": {
       "file": "edition-workspace.spec.ts",
       "line": 23,
       "title": "工作稿共用版本详情，定位、编辑、取消与间距 1440",
+      "status": "passed",
+      "steps": []
+    },
+    "I11": {
+      "file": "intake.spec.ts",
+      "line": 11,
+      "title": "非群组资料按出处准备、暂缓、裁定、补传和撤回",
       "status": "passed",
       "steps": []
     },
@@ -58,13 +58,6 @@
       "status": "passed",
       "steps": []
     },
-    "C125": {
-      "file": "components.spec.ts",
-      "line": 125,
-      "title": "已选发布版只跟随同一产品的当前会话，返回名录后保留，刷新重置",
-      "status": "passed",
-      "steps": []
-    },
     "V58": {
       "file": "edition-workspace.spec.ts",
       "line": 58,
@@ -72,10 +65,10 @@
       "status": "passed",
       "steps": []
     },
-    "I139": {
-      "file": "intake.spec.ts",
-      "line": 144,
-      "title": "负责人自主确认，取消整批协助入口，其他人不能复核、预览、发布或读取本稿",
+    "C125": {
+      "file": "components.spec.ts",
+      "line": 125,
+      "title": "已选发布版只跟随同一产品的当前会话，返回名录后保留，刷新重置",
       "status": "passed",
       "steps": []
     },
@@ -83,6 +76,13 @@
       "file": "edition-workspace.spec.ts",
       "line": 141,
       "title": "直接打开多稿产品选中所属分支，高亮项间隔至少三像素",
+      "status": "passed",
+      "steps": []
+    },
+    "I139": {
+      "file": "intake.spec.ts",
+      "line": 144,
+      "title": "负责人自主确认，取消整批协助入口，其他人不能复核、预览、发布或读取本稿",
       "status": "passed",
       "steps": []
     },
@@ -114,6 +114,13 @@
       "status": "passed",
       "steps": []
     },
+    "V179": {
+      "file": "edition-workspace.spec.ts",
+      "line": 184,
+      "title": "同条标准被另一个窗口保存后，保留本地正文和修改依据",
+      "status": "passed",
+      "steps": []
+    },
     "R02": {
       "file": "page-audit.spec.ts",
       "line": 59,
@@ -121,10 +128,10 @@
       "status": "passed",
       "steps": []
     },
-    "V179": {
-      "file": "edition-workspace.spec.ts",
-      "line": 184,
-      "title": "同条标准被另一个窗口保存后，保留本地正文和修改依据",
+    "IN2": {
+      "file": "intake.spec.ts",
+      "line": 221,
+      "title": "资料中声明的两项功能同用一份字典，首次整理保留两条用例和引用，不替人采用",
       "status": "passed",
       "steps": []
     },
@@ -135,10 +142,10 @@
       "status": "passed",
       "steps": []
     },
-    "IN2": {
-      "file": "intake.spec.ts",
-      "line": 221,
-      "title": "资料中声明的两项功能同用一份字典，首次整理保留两条用例和引用，不替人采用",
+    "V201": {
+      "file": "edition-workspace.spec.ts",
+      "line": 206,
+      "title": "首次导入补充人工标准，撤回和再次导入保留独立原文及依据",
       "status": "passed",
       "steps": []
     },
@@ -163,10 +170,10 @@
       "status": "passed",
       "steps": []
     },
-    "V201": {
+    "V279": {
       "file": "edition-workspace.spec.ts",
-      "line": 206,
-      "title": "首次导入补充人工标准，撤回和再次导入保留独立原文及依据",
+      "line": 284,
+      "title": "同主题重复补传后撤回仍恢复第一次导入前的固定原件",
       "status": "passed",
       "steps": []
     },
@@ -177,13 +184,6 @@
       "status": "passed",
       "steps": []
     },
-    "R07": {
-      "file": "page-audit.spec.ts",
-      "line": 87,
-      "title": "登记间距 · 1440",
-      "status": "passed",
-      "steps": []
-    },
     "B65": {
       "file": "product-assets.spec.ts",
       "line": 65,
@@ -191,17 +191,17 @@
       "status": "passed",
       "steps": []
     },
-    "V279": {
-      "file": "edition-workspace.spec.ts",
-      "line": 284,
-      "title": "同主题重复补传后撤回仍恢复第一次导入前的固定原件",
-      "status": "passed",
-      "steps": []
-    },
     "B98": {
       "file": "product-assets.spec.ts",
       "line": 98,
       "title": "只读成员可在产品内查原文，不出现编辑入口",
+      "status": "passed",
+      "steps": []
+    },
+    "R07": {
+      "file": "page-audit.spec.ts",
+      "line": 87,
+      "title": "登记间距 · 1440",
       "status": "passed",
       "steps": []
     },
@@ -219,6 +219,13 @@
       "status": "passed",
       "steps": []
     },
+    "V353": {
+      "file": "edition-workspace.spec.ts",
+      "line": 358,
+      "title": "发布和工作稿间切换保留资产阅读条件，变更修订后不能沿用旧勾选",
+      "status": "passed",
+      "steps": []
+    },
     "P01": {
       "file": "page-audit.spec.ts",
       "line": 133,
@@ -226,10 +233,17 @@
       "status": "passed",
       "steps": []
     },
-    "V353": {
+    "V384": {
       "file": "edition-workspace.spec.ts",
-      "line": 358,
-      "title": "发布和工作稿间切换保留资产阅读条件，变更修订后不能沿用旧勾选",
+      "line": 389,
+      "title": "公共原件跨版本展示，建稿固定且无需绑定单项功能",
+      "status": "passed",
+      "steps": []
+    },
+    "CY2": {
+      "file": "product-cycle.spec.ts",
+      "line": 30,
+      "title": "按首版登记项目和原任务，只回传一条明确授权的片段",
       "status": "passed",
       "steps": []
     },
@@ -249,17 +263,24 @@
         "首页分类 工具与组件"
       ]
     },
-    "CY2": {
+    "CY3": {
       "file": "product-cycle.spec.ts",
-      "line": 30,
-      "title": "按首版登记项目和原任务，只回传一条明确授权的片段",
+      "line": 74,
+      "title": "采纳原回执，完成两项能力复测",
       "status": "passed",
       "steps": []
     },
-    "V384": {
+    "V407": {
       "file": "edition-workspace.spec.ts",
-      "line": 389,
-      "title": "公共原件跨版本展示，建稿固定且无需绑定单项功能",
+      "line": 412,
+      "title": "撤回与重新起批保留导入前的复测历史，不恢复旧复测资格",
+      "status": "passed",
+      "steps": []
+    },
+    "CY4": {
+      "file": "product-cycle.spec.ts",
+      "line": 112,
+      "title": "暂停来源时的预览在恢复后仍须重做，再发布后项目仍绑定首版",
       "status": "passed",
       "steps": []
     },
@@ -270,10 +291,10 @@
       "status": "passed",
       "steps": []
     },
-    "CY3": {
-      "file": "product-cycle.spec.ts",
-      "line": 74,
-      "title": "采纳原回执，完成两项能力复测",
+    "D57": {
+      "file": "product-daily.spec.ts",
+      "line": 57,
+      "title": "在同一版本草稿导入清单、按类新增规则、逐条修订并回读",
       "status": "passed",
       "steps": []
     },
@@ -293,38 +314,10 @@
         "功能分类 工具"
       ]
     },
-    "CY4": {
-      "file": "product-cycle.spec.ts",
-      "line": 112,
-      "title": "暂停来源时的预览在恢复后仍须重做，再发布后项目仍绑定首版",
-      "status": "passed",
-      "steps": []
-    },
-    "V407": {
-      "file": "edition-workspace.spec.ts",
-      "line": 412,
-      "title": "撤回与重新起批保留导入前的复测历史，不恢复旧复测资格",
-      "status": "passed",
-      "steps": []
-    },
     "P05": {
       "file": "page-audit.spec.ts",
       "line": 314,
       "title": "P05 产品支持范围启停、编辑及移交取消",
-      "status": "passed",
-      "steps": []
-    },
-    "D57": {
-      "file": "product-daily.spec.ts",
-      "line": 57,
-      "title": "在同一版本草稿导入清单、按类新增规则、逐条修订并回读",
-      "status": "passed",
-      "steps": []
-    },
-    "P06": {
-      "file": "page-audit.spec.ts",
-      "line": 333,
-      "title": "P06 手动候选、归并选择、移除功能及按需依赖",
       "status": "passed",
       "steps": []
     },
@@ -339,6 +332,34 @@
       "file": "product-daily.spec.ts",
       "line": 100,
       "title": "从发布版选择草稿，保留功能与分类，取消不建稿，已发布版只读",
+      "status": "passed",
+      "steps": []
+    },
+    "P06": {
+      "file": "page-audit.spec.ts",
+      "line": 333,
+      "title": "P06 手动候选、归并选择、移除功能及按需依赖",
+      "status": "passed",
+      "steps": []
+    },
+    "D131": {
+      "file": "product-daily.spec.ts",
+      "line": 131,
+      "title": "按资产提炼，拆分后确认，接口参数和技能目录原样回读",
+      "status": "passed",
+      "steps": []
+    },
+    "CY6": {
+      "file": "product-cycle.spec.ts",
+      "line": 242,
+      "title": "组合项目共用同一原件，按两个目标分别回传，撤一份后另一份可续办",
+      "status": "passed",
+      "steps": []
+    },
+    "D176": {
+      "file": "product-daily.spec.ts",
+      "line": 176,
+      "title": "只关联知识、模型和规格，补齐代码后单人自测、发布并复读固定清单",
       "status": "passed",
       "steps": []
     },
@@ -358,24 +379,10 @@
         "中心分类 工具与组件"
       ]
     },
-    "D131": {
+    "D244": {
       "file": "product-daily.spec.ts",
-      "line": 131,
-      "title": "按资产提炼，拆分后确认，接口参数和技能目录原样回读",
-      "status": "passed",
-      "steps": []
-    },
-    "CY6": {
-      "file": "product-cycle.spec.ts",
-      "line": 242,
-      "title": "组合项目共用同一原件，按两个目标分别回传，撤一份后另一份可续办",
-      "status": "passed",
-      "steps": []
-    },
-    "A02": {
-      "file": "page-audit.spec.ts",
-      "line": 436,
-      "title": "A02 登记内容保护 · 切类别确认、收起再开、避免隐式覆盖",
+      "line": 244,
+      "title": "在原标准资料入口选择功能表，也按行整理候选而不报同域争议",
       "status": "passed",
       "steps": []
     },
@@ -386,10 +393,10 @@
       "status": "passed",
       "steps": []
     },
-    "D176": {
+    "D264": {
       "file": "product-daily.spec.ts",
-      "line": 176,
-      "title": "只关联知识、模型和规格，补齐代码后单人自测、发布并复读固定清单",
+      "line": 264,
+      "title": "公共资产独立于功能与版本，新建时保护输入，切换版本后同一原件只出现一次",
       "status": "passed",
       "steps": []
     },
@@ -400,17 +407,10 @@
       "status": "passed",
       "steps": []
     },
-    "A03": {
+    "A02": {
       "file": "page-audit.spec.ts",
-      "line": 463,
-      "title": "A03 中心三种依赖、登记、查看依赖和历史对照收起",
-      "status": "passed",
-      "steps": []
-    },
-    "D244": {
-      "file": "product-daily.spec.ts",
-      "line": 244,
-      "title": "在原标准资料入口选择功能表，也按行整理候选而不报同域争议",
+      "line": 436,
+      "title": "A02 登记内容保护 · 切类别确认、收起再开、避免隐式覆盖",
       "status": "passed",
       "steps": []
     },
@@ -421,10 +421,10 @@
       "status": "passed",
       "steps": []
     },
-    "D264": {
+    "D287": {
       "file": "product-daily.spec.ts",
-      "line": 264,
-      "title": "公共资产独立于功能与版本，新建时保护输入，切换版本后同一原件只出现一次",
+      "line": 287,
+      "title": "发布版分类引导到指定工作稿，按产品范围关联、取消和解除，另稿与已发布不变",
       "status": "passed",
       "steps": []
     },
@@ -435,10 +435,17 @@
       "status": "passed",
       "steps": []
     },
-    "A04": {
+    "Y14": {
+      "file": "refund.spec.ts",
+      "line": 14,
+      "title": "从空白建立标准、补条款并在重新进入后读取",
+      "status": "passed",
+      "steps": []
+    },
+    "A03": {
       "file": "page-audit.spec.ts",
-      "line": 507,
-      "title": "A04 技能文件目录导入、编辑、分栏、预览、移除、封存与变更",
+      "line": 463,
+      "title": "A03 中心三种依赖、登记、查看依赖和历史对照收起",
       "status": "passed",
       "steps": []
     },
@@ -449,17 +456,24 @@
       "status": "passed",
       "steps": []
     },
-    "D287": {
-      "file": "product-daily.spec.ts",
-      "line": 287,
-      "title": "发布版分类引导到指定工作稿，按产品范围关联、取消和解除，另稿与已发布不变",
-      "status": "passed",
-      "steps": []
-    },
     "L804": {
       "file": "products.spec.ts",
       "line": 80,
       "title": "中断 阻止回退，原址重试",
+      "status": "passed",
+      "steps": []
+    },
+    "A04": {
+      "file": "page-audit.spec.ts",
+      "line": 507,
+      "title": "A04 技能文件目录导入、编辑、分栏、预览、移除、封存与变更",
+      "status": "passed",
+      "steps": []
+    },
+    "L100": {
+      "file": "products.spec.ts",
+      "line": 100,
+      "title": "无版本和失效链接分开处理",
       "status": "passed",
       "steps": []
     },
@@ -479,24 +493,17 @@
         "产品目录 工具与组件"
       ]
     },
-    "L100": {
-      "file": "products.spec.ts",
-      "line": 100,
-      "title": "无版本和失效链接分开处理",
-      "status": "passed",
-      "steps": []
-    },
-    "Y14": {
-      "file": "refund.spec.ts",
-      "line": 14,
-      "title": "从空白建立标准、补条款并在重新进入后读取",
-      "status": "passed",
-      "steps": []
-    },
     "L107": {
       "file": "products.spec.ts",
       "line": 107,
       "title": "键盘切版后焦点保留，Esc 不会离开选择框",
+      "status": "passed",
+      "steps": []
+    },
+    "L124": {
+      "file": "products.spec.ts",
+      "line": 124,
+      "title": "两侧都缺工作稿标识，拒绝展示并可重新读取",
       "status": "passed",
       "steps": []
     },
@@ -507,10 +514,10 @@
       "status": "passed",
       "steps": []
     },
-    "L124": {
-      "file": "products.spec.ts",
-      "line": 124,
-      "title": "两侧都缺工作稿标识，拒绝展示并可重新读取",
+    "Y36": {
+      "file": "refund.spec.ts",
+      "line": 36,
+      "title": "负责人登记六类退款原件，按文件定义能力、自测修正后发布",
       "status": "passed",
       "steps": []
     },
@@ -528,6 +535,13 @@
       "status": "passed",
       "steps": []
     },
+    "W72": {
+      "file": "work.spec.ts",
+      "line": 93,
+      "title": "产品管理内新建直达初始工作稿，负责人可在页签内定义能力",
+      "status": "passed",
+      "steps": []
+    },
     "S8": {
       "file": "studio.spec.ts",
       "line": 8,
@@ -542,6 +556,13 @@
       "status": "passed",
       "steps": []
     },
+    "W145": {
+      "file": "work.spec.ts",
+      "line": 198,
+      "title": "未保存定义不能直接确认，跨窗口编辑同一产品保留原输入",
+      "status": "passed",
+      "steps": []
+    },
     "E01": {
       "file": "page-audit.spec.ts",
       "line": 710,
@@ -552,17 +573,17 @@
         "关系 · 增改删"
       ]
     },
-    "Y36": {
-      "file": "refund.spec.ts",
-      "line": 36,
-      "title": "负责人登记六类退款原件，按文件定义能力、自测修正后发布",
-      "status": "passed",
-      "steps": []
-    },
     "S72": {
       "file": "studio.spec.ts",
       "line": 72,
       "title": "从原话建产品、首批资料、独立双用途核验、无项目发布",
+      "status": "passed",
+      "steps": []
+    },
+    "W241": {
+      "file": "work.spec.ts",
+      "line": 294,
+      "title": "工作定义可更新，责任移交后旧维护人失去写入入口",
       "status": "passed",
       "steps": []
     },
@@ -579,13 +600,6 @@
       "file": "studio.spec.ts",
       "line": 99,
       "title": "文件工作稿封存后历史原文及空白保留",
-      "status": "passed",
-      "steps": []
-    },
-    "W72": {
-      "file": "work.spec.ts",
-      "line": 72,
-      "title": "产品管理内新建直达初始工作稿，负责人可在页签内定义能力",
       "status": "passed",
       "steps": []
     },
@@ -608,10 +622,10 @@
         "异常 · 增改删"
       ]
     },
-    "W145": {
-      "file": "work.spec.ts",
-      "line": 149,
-      "title": "未保存定义不能直接确认，跨窗口编辑同一产品保留原输入",
+    "WS1": {
+      "file": "workspace-paths.spec.ts",
+      "line": 9,
+      "title": "个人想法核对后分别发起建品和新建功能，原话不被覆盖",
       "status": "passed",
       "steps": []
     },
@@ -631,6 +645,13 @@
       "status": "passed",
       "steps": []
     },
+    "T5": {
+      "file": "workspace.spec.ts",
+      "line": 5,
+      "title": "登录进入当前版，首页可按引用范围、八类与能力下钻",
+      "status": "passed",
+      "steps": []
+    },
     "E05": {
       "file": "page-audit.spec.ts",
       "line": 710,
@@ -638,10 +659,10 @@
       "status": "passed",
       "steps": []
     },
-    "W241": {
-      "file": "work.spec.ts",
-      "line": 245,
-      "title": "工作定义可更新，责任移交后旧维护人失去写入入口",
+    "T41": {
+      "file": "workspace.spec.ts",
+      "line": 41,
+      "title": "侧栏、搜索、智能助手和项目实例保持当前对象",
       "status": "passed",
       "steps": []
     },
@@ -663,13 +684,6 @@
         "角色 · 增改删"
       ]
     },
-    "WS1": {
-      "file": "workspace-paths.spec.ts",
-      "line": 9,
-      "title": "个人想法核对后分别发起建品和新建功能，原话不被覆盖",
-      "status": "passed",
-      "steps": []
-    },
     "S172": {
       "file": "studio.spec.ts",
       "line": 172,
@@ -677,10 +691,10 @@
       "status": "passed",
       "steps": []
     },
-    "T5": {
+    "T70": {
       "file": "workspace.spec.ts",
-      "line": 5,
-      "title": "登录进入当前版，首页可按引用范围、八类与能力下钻",
+      "line": 70,
+      "title": "从目录查原件、看修订和回到引用的历史发布",
       "status": "passed",
       "steps": []
     },
@@ -700,20 +714,6 @@
       "status": "passed",
       "steps": []
     },
-    "T41": {
-      "file": "workspace.spec.ts",
-      "line": 41,
-      "title": "侧栏、搜索、智能助手和项目实例保持当前对象",
-      "status": "passed",
-      "steps": []
-    },
-    "T70": {
-      "file": "workspace.spec.ts",
-      "line": 70,
-      "title": "从目录查原件、看修订和回到引用的历史发布",
-      "status": "passed",
-      "steps": []
-    },
     "T126": {
       "file": "workspace.spec.ts",
       "line": 126,
@@ -727,23 +727,6 @@
       "title": "本版待办直达回执，跨项目响应不能显示或操作",
       "status": "passed",
       "steps": []
-    },
-    "A05": {
-      "file": "page-audit.spec.ts",
-      "line": 759,
-      "title": "A05 在技能卡独立评测、许可、验收、共享和撤回",
-      "status": "passed",
-      "steps": []
-    },
-    "P11": {
-      "file": "page-audit.spec.ts",
-      "line": 808,
-      "title": "P11 零版本、空功能三入口、发布检查跳转",
-      "status": "passed",
-      "steps": [
-        "检查去向 同步代码",
-        "检查去向 核对能力与依赖"
-      ]
     },
     "T172": {
       "file": "workspace.spec.ts",
@@ -759,10 +742,10 @@
       "status": "passed",
       "steps": []
     },
-    "P12": {
+    "A05": {
       "file": "page-audit.spec.ts",
-      "line": 848,
-      "title": "P12 补件候选、编辑定义、核对并纳入、空类新增与批量用途",
+      "line": 759,
+      "title": "A05 在技能卡独立评测、许可、验收、共享和撤回",
       "status": "passed",
       "steps": []
     },
@@ -780,13 +763,14 @@
       "status": "passed",
       "steps": []
     },
-    "P13": {
+    "P11": {
       "file": "page-audit.spec.ts",
-      "line": 886,
-      "title": "P13 版本草稿校验、固定与批量替换、未通过复测",
+      "line": 808,
+      "title": "P11 零版本、空功能三入口、发布检查跳转",
       "status": "passed",
       "steps": [
-        "检查定位 登记复测"
+        "检查去向 同步代码",
+        "检查去向 核对能力与依赖"
       ]
     },
     "T302": {
@@ -795,6 +779,22 @@
       "title": "导航待核或失败时版本内快捷键不会跳到其他产品",
       "status": "passed",
       "steps": []
+    },
+    "P12": {
+      "file": "page-audit.spec.ts",
+      "line": 848,
+      "title": "P12 补件候选、编辑定义、核对并纳入、空类新增与批量用途",
+      "status": "passed",
+      "steps": []
+    },
+    "P13": {
+      "file": "page-audit.spec.ts",
+      "line": 886,
+      "title": "P13 版本草稿校验、固定与批量替换、未通过复测",
+      "status": "passed",
+      "steps": [
+        "检查定位 登记复测"
+      ]
     },
     "P14": {
       "file": "page-audit.spec.ts",

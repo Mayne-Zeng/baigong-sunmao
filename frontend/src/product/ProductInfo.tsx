@@ -136,7 +136,7 @@ export function NewProduct() {
       {idea && (
         <Feedback tone="info">
           {note
-            ? '已将个人想法带入业务范围，请先删去不打算共享的内容。个人稿不会改变。'
+            ? '已将个人想法带入业务范围。创建后所有成员可见，请先删去私人内容。个人稿不会改变。'
             : '个人稿已变更或无法读取，请返回我的工作重新选择。'}
         </Feedback>
       )}
@@ -174,7 +174,7 @@ export function NewProduct() {
           value={values.version}
           change={(version) => set((old) => ({ ...old, version }))}
         />
-        <p>创建后进入产品详情。在草稿的「能力与资产」里建立功能清单，按类别关联原件。</p>
+        <p>创建后进入产品详情。在草稿的「能力与资产」里建立功能清单。</p>
       </CommandForm>
     </div>
   )
@@ -236,12 +236,12 @@ export function EditProduct({
               </Dialog.Description>
               <CommandForm
                 op="editProduct"
-                data={{ productId: p.id, seq: String(p.seq) }}
+                data={{ productId: p.id, seq: String(p.seq), mode: values.mode, confirmMode: modified.includes('mode') ? 'yes' : 'no' }}
                 checks={checks}
                 disabled={stale || !modified.length}
                 label="保存修改"
                 confirm={
-                  modified.includes('mode') && p.drafts.length
+                  modified.includes('mode') && (p.capabilityOnly || p.drafts.length)
                     ? () =>
                         ask({
                           title: '更改产品分型？',

@@ -23,8 +23,12 @@ export const topics = [
   '质量与验收',
   '版本与交付',
 ]
-export type Row = { id: string; label: string; state: string; revision?: string; seq?: number }
+export type Row = { accepting?: boolean; id: string; label: string; state: string; revision?: string; seq?: number }
 export type Product = {
+  capabilityOnly?: boolean
+  canEdit?: boolean
+  canManage?: boolean
+  membership?: 'member' | 'editor' | 'none'
   id: string
   name: string
   seq: number
@@ -63,6 +67,7 @@ export type CodePin = {
   adaptationRef: string
 }
 export type Edition = {
+  definitions?: Definition[]
   id: string
   productId: string
   version: string
@@ -83,6 +88,7 @@ export type Edition = {
   edges: { fromCap: string; toCap: string; conditionRef: string; locatorRef: string }[]
 }
 export type Definition = {
+  question?: string
   capabilityId?: string
   requirement?: string
   variation?: string

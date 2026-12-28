@@ -17,6 +17,8 @@ export function businessLabel(person: Person) {
   return person.businessRoles?.map((key) => roles[key]).join('、') || roles.member
 }
 export type Person = {
+  accessStamp?: Record<string, 'owner' | 'editor' | 'member' | 'held'>
+  canCreate?: boolean
   held?: boolean
   loginName?: string
   samePerson?: boolean
@@ -37,7 +39,7 @@ export type Person = {
 export function canOwnProduct(person: Person, presetEnabled: boolean) {
   return (
     person.enabled &&
-    person.writer &&
+    (person.canCreate ?? person.writer) &&
     !!person.businessRoles?.includes('product') &&
     person.source === 'personal' &&
     (person.kind === 'personal' || presetEnabled)
@@ -51,6 +53,7 @@ export type Session = {
   presetEnabled: boolean
 }
 export type Note = {
+  question?: string
   seq: number
   contentRef: string
   decisionRefs: string[]

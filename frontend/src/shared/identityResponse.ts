@@ -10,6 +10,24 @@ function id(value: unknown) {
 function seq(n: unknown) {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 }
+const productCommands = {
+  startIntake: /^intakes$/,
+  editIntake: /^intakes\/([^/]+)$/,
+  createProduct: /^products$/,
+  editProduct: /^products\/([^/]+)$/,
+  setMember: /^products\/([^/]+)\/members$/,
+  leaveProduct: /^products\/([^/]+)\/leave$/,
+  handover: /^products\/([^/]+)\/handover$/,
+  createEdition: /^products\/([^/]+)\/editions$/,
+  maintainProduct: /^editions\/([^/]+)\/capabilities$/,
+}
+function productReceipt(operation: string, scope: unknown, value: ObjectValue) {
+  return value.state === 'saved' && value.operationId === operation && id(value.traceId) &&
+    seq(value.seq) && id(value.id) && value.scope === scope &&
+    (['startIntake', 'createProduct'].includes(operation)
+      ? scope === 'collection.' + operation
+      : id(scope) && (operation === 'createEdition' || value.id === scope))
+}
 function command(operation: unknown, value: unknown, target?: string) {
   if (!object(value) || !seq(value.seq)) return false
   if (operation === 'setPolicy') return typeof value.presetEnabled === 'boolean'
@@ -20,6 +38,11 @@ function command(operation: unknown, value: unknown, target?: string) {
 
 export function validIdentityWrite(path: string, result: unknown, submitted?: BodyInit | null): boolean {
   if (!object(result)) return false
+  for (const [op, route] of Object.entries(productCommands)) {
+    const match = route.exec(path)
+    if (match) return productReceipt(op, match[1] ?? 'collection.' + op, result) &&
+      (op !== 'createProduct' || (typeof submitted === 'string' && JSON.parse(submitted)?.productId === result.id))
+  }
   if (path.startsWith('session/')) {
     if (typeof result.csrfToken !== 'string' || !result.csrfToken) return false
     if (path === 'session/logout') return result.state === 'anonymous'
@@ -35,6 +58,11 @@ export function validIdentityWrite(path: string, result: unknown, submitted?: Bo
     if (typeof submitted !== 'string') return false
     const query = JSON.parse(submitted)
     if (!object(query) || result.operationId !== query.operationId || !id(result.traceId)) return false
+    if (typeof query.operationId === 'string' && Object.hasOwn(productCommands, query.operationId)) {
+      if (result.state === 'unknown') return true
+      return result.state === 'committed' && object(result.result) && result.traceId === result.result.traceId &&
+        productReceipt(query.operationId, query.scope, result.result)
+    }
     if (!['setPolicy', 'grantRole', 'restrict'].includes(String(query.operationId))) return false
     if (result.state === 'unknown' || result.state === 'pending' || result.state === 'rejected') return true
     if (result.state !== 'committed' || !object(result.result)) return false

@@ -63,7 +63,7 @@ export async function readSession(signal?: AbortSignal): Promise<Session> {
     if (s.state !== 'authenticated') return { presetEnabled: false, ...s, identity: true }
     const details = await request<Pick<Session, 'actor' | 'presetEnabled'>>('identity/context', { signal })
     if (details.actor?.id !== s.personId) unavailable()
-    return { ...s, ...details, identity: true }
+    return { ...s, ...details, actor: { ...details.actor!, canCreate: details.actor?.businessRoles?.includes('product') }, identity: true }
   }
   const details = await sample<Pick<Session, 'actor' | 'presetEnabled'>>('context', { signal })
   if (s.state === 'authenticated' ? details.actor?.id !== s.personId : !!details.actor) unavailable()
@@ -73,12 +73,13 @@ async function query(path: string, signal: AbortSignal): Promise<unknown> {
   if (identity) {
     if (path === 'session') return readSession(signal)
     if (path === 'work') {
-      const work = await request<object>('identity/work', { signal })
-      return { ...work, identity: true, transfers: [], notes: [], proposals: [] }
+      const [work, notes] = await Promise.all([
+        request<object>('identity/work', { signal }),
+        request<{ items: import('@/work/types').Note[] }>('intakes', { signal }),
+      ])
+      return { ...work, identity: true, transfers: [], notes: notes.items, proposals: [] }
     }
-    if (path === 'navigation')
-      return { products: [], projects: [], tasks: [], drafts: [], contributions: [], returned: [] }
-    unavailable()
+    return (await import('@/product/service')).productQuery(path, signal)
   }
   if (path === 'directory') return (await import('./projections')).directory(signal)
   if (path === 'operations') return (await import('./projections')).operations(signal)

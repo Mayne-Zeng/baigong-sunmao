@@ -649,6 +649,8 @@ export async function sendPrepared(intent: Intent, headers: Headers): Promise<Ou
     if (e instanceof Failure && e.code === 'DUPLICATE') {
       if (intent.op === 'addModel')
         throw new Failure(e.code, '模型名称或当前供应商的模型标识已存在。', e.traceId)
+      if (intent.op === 'maintainProduct' && write.path.startsWith('editions/'))
+        throw new Failure(e.code, '本稿已有同名功能或已带入这份个人稿，请核对现有清单。', e.traceId)
       if (intent.op === 'createEdition')
         throw new Failure(e.code, '目标版本已存在，请换一个版本号。', e.traceId)
       if (intent.op === 'registerProject')

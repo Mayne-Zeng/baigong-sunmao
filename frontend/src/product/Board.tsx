@@ -246,7 +246,7 @@ export function Board({ view }: { view: Props }) {
             </Link>
           )}
         </div>
-        {view.draft && (
+        {view.draft && !p.capabilityOnly && (
           <div className="draft-guidance">
             <span>
               {view.draft.blockers.length ? view.draft.blockers[0] : '已通过检查，可预览整版并确认发布。'}
@@ -257,7 +257,7 @@ export function Board({ view }: { view: Props }) {
           </div>
         )}
         <div className="metrics">
-          {metrics.map(({ name, icon: Icon, n, unit, tab, prior }) => (
+          {metrics.filter((m) => !p.capabilityOnly || m.tab === '能力与资产').map(({ name, icon: Icon, n, unit, tab, prior }) => (
             <button key={name} onClick={() => (tab === '产品资产' ? assets() : go(tab))}>
               <span className="actions">
                 <Icon size={17} />
@@ -280,7 +280,7 @@ export function Board({ view }: { view: Props }) {
           ))}
         </div>
       </div>
-      <div className="columns">
+      <div className={p.capabilityOnly ? "stack" : "columns"}>
         <div className="stack">
           <Section
             title="能力全景"
@@ -338,13 +338,13 @@ export function Board({ view }: { view: Props }) {
                         >
                           <div>
                             <b>{c.name ?? c.capabilityId}</b>
-                            <small>
+                            {p.capabilityOnly ? <small>{c.statement}</small> : <small>
                               {
                                 pins.filter((pin) => pin.uses.some((u) => u.capabilityId === c.capabilityId))
                                   .length
                               }{' '}
                               份资产
-                            </small>
+                            </small>}
                           </div>
                           <ChevronRight size={15} />
                         </button>
@@ -355,9 +355,9 @@ export function Board({ view }: { view: Props }) {
               })}
             </div>
           </Section>
-          <VersionChanges view={view} />
+          {!p.capabilityOnly && <VersionChanges view={view} />}
         </div>
-        <div className="stack">
+        {!p.capabilityOnly && <div className="stack">
           <Section
             title="本版资产"
             action={
@@ -447,7 +447,7 @@ export function Board({ view }: { view: Props }) {
               </>
             )}
           </Section>
-        </div>
+        </div>}
       </div>
     </div>
   )

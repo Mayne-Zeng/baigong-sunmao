@@ -153,6 +153,7 @@ export function Products({ rows }: { rows: Row[] }) {
                         <small>项</small>
                       </dd>
                     </div>
+                    {p.canEdit === undefined && <>
                     <div>
                       <dt>产品资产</dt>
                       <dd>
@@ -174,6 +175,7 @@ export function Products({ rows }: { rows: Row[] }) {
                         <small>个</small>
                       </dd>
                     </div>
+                    </>}
                   </dl>
                 ) : (
                   <p className="catalog-empty-release">暂无已发布套餐{draft ? '，可继续建设工作稿' : ''}</p>

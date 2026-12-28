@@ -1,9 +1,12 @@
+import { productWrite } from '@/product/service'
 import { Failure, request } from '@/shared/api'
 import type { AccountAction, AccountCreate, PolicyChange } from '@/shared/wire'
 import type { Fields, Work } from './types'
 
 // Only authorized, version-bound decisions issued by the server can be used as references.
 export async function identityWrite(op: string, f: Fields, w: Work, headers: Record<string, string>) {
+  const product = productWrite(op, f)
+  if (product) return product
   const person = w.people.find((p) => p.id === f.id)
   const path = 'people/' + encodeURIComponent(f.id ?? '')
   const scope = 'workspace'

@@ -28,8 +28,17 @@ public final class IdentityService {
     }
 
     IdentityService(DataSource source, Path directory, UUID deployment, long org, Runnable afterPasswordCommit) {
+        this(source, directory, deployment, org, afterPasswordCommit, null);
+    }
+
+    public IdentityService(DataSource source, Path directory, UUID deployment, long org, WorkspaceDomain domain) {
+        this(source, directory, deployment, org, () -> {}, domain);
+    }
+
+    private IdentityService(DataSource source, Path directory, UUID deployment, long org,
+                            Runnable afterPasswordCommit, WorkspaceDomain domain) {
         require(org > 0, INVALID_INPUT);
-        this.store = new IdentityStore(source, new RecoveryPoint(directory, deployment), org);
+        this.store = new IdentityStore(source, new RecoveryPoint(directory, deployment), org, domain);
         this.afterPasswordCommit = afterPasswordCommit;
     }
 
@@ -125,7 +134,10 @@ public final class IdentityService {
                     }
                     one(db.touch(org, account, owner.id(), account.name()));
                 }
-                default -> throw new Problem(BASIS_CHANGED);
+                default -> {
+                    require(tx.domain() != null, BASIS_CHANGED);
+                    tx.domain().resolve(new WorkspaceTransaction(tx), hold.action(), scope, reviewRef);
+                }
             }
             String event = tx.audit(hold.ref(), "restricted/" + hold.action());
             db.resolve(org, hold.ref(), event, reviewRef);
@@ -289,6 +301,8 @@ public final class IdentityService {
         String encoded = hash;
         return store.execute(op, tx -> {
             tx.authenticate(browser.token(), browser.csrf(), false);
+            if (tx.domain() != null && tx.domain().handles(request))
+                return tx.domain().execute(new WorkspaceTransaction(tx), request);
             return new IdentityActions(tx, request).run(encoded);
         });
     }

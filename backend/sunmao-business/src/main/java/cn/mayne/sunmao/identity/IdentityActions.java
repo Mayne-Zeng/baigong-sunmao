@@ -47,7 +47,12 @@ final class IdentityActions {
 
     Map<String,Object> run(String hash) {
         switch (op) {
-            case "context": return Map.of("actor", person(tx.actor), "presetEnabled", db.policy(org).enabled());
+            case "context": {
+                var current = person(tx.actor);
+                if (tx.domain() != null)
+                    current.put("accessStamp", tx.domain().accessStamp(new WorkspaceTransaction(tx)));
+                return Map.of("actor", current, "presetEnabled", db.policy(org).enabled());
+            }
             case "work": return work();
             case "account":
                 require(admin || scope.equals(tx.actor.ref()), NOT_FOUND);
@@ -267,6 +272,7 @@ final class IdentityActions {
             body.only("approvalRef", "confirmed");
             require(!tx.roleHeld(a), HOLD_REQUIRED);
             require(body.flag("confirmed") && !a.enabled()
+                    && (tx.domain() == null || tx.domain().removable(new WorkspaceTransaction(tx), a.id()))
                     && tx.grants(a).stream().allMatch(g -> g.role().equals("member")), ACCOUNT_REMOVAL_BLOCKED);
         } else if (action.equals("reset")) {
             body.only("action","ownerRef","approvalRef","initialPassword");

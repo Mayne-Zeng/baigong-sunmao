@@ -75,6 +75,60 @@ final class IdentityController {
         return result;
     }
 
+    @GetMapping({"/intakes", "/products"})
+    Map<String,Object> catalog() {
+        return call(request.getServletPath().endsWith("/intakes") ? "intakes" : "products", null, Map.of());
+    }
+
+    @GetMapping("/{kind:intakes|products|editions|releases}/{id}")
+    Map<String,Object> resource(@PathVariable String kind, @PathVariable String id) {
+        return call(switch (kind) {
+            case "intakes" -> "readIntake";
+            case "products" -> "product";
+            case "editions" -> "edition";
+            case "releases" -> "release";
+            default -> throw new Problem(CommonCode.NOT_FOUND);
+        }, id, Map.of());
+    }
+
+    @GetMapping("/releases/{id}/manifest")
+    Map<String,Object> manifest(@PathVariable String id) { return call("manifest", id, Map.of()); }
+
+    @GetMapping("/products/{id}/members")
+    Map<String,Object> members(@PathVariable String id) { return call("productMembers", id, Map.of()); }
+
+    @PostMapping({"/intakes", "/products"})
+    Map<String,Object> start(@RequestBody Map<String,Object> body) {
+        return call(request.getServletPath().endsWith("/intakes") ? "startIntake" : "createProduct", null, body);
+    }
+
+    @PostMapping("/intakes/{id}")
+    Map<String,Object> editNote(@PathVariable String id, @RequestBody Map<String,Object> body) {
+        return call("editIntake", id, body);
+    }
+
+    @PostMapping("/products/{id}")
+    Map<String,Object> editProfile(@PathVariable String id, @RequestBody Map<String,Object> body) {
+        return call("editProduct", id, body);
+    }
+
+    @PostMapping("/products/{id}/{action:members|leave|handover|editions}")
+    Map<String,Object> updateProduct(@PathVariable String id, @PathVariable String action,
+                                     @RequestBody Map<String,Object> body) {
+        return call(switch (action) {
+            case "members" -> "setMember";
+            case "leave" -> "leaveProduct";
+            case "handover" -> "handover";
+            case "editions" -> "createEdition";
+            default -> throw new Problem(CommonCode.NOT_FOUND);
+        }, id, body);
+    }
+
+    @PostMapping("/editions/{id}/capabilities")
+    Map<String,Object> definitions(@PathVariable String id, @RequestBody Map<String,Object> body) {
+        return call("maintainProduct", id, body);
+    }
+
     @GetMapping("/people/{person}")
     Map<String,Object> account(@PathVariable String person) { return call("account", person, Map.of()); }
 

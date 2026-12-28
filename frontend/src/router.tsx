@@ -83,7 +83,7 @@ function Shell() {
 }
 function Home() {
   const { a, w } = useWork()
-  if (w.identity && !a.admin) return <PersonalHome to="/profile" />
+  if (w.identity) return <DirectoryHome />
   if (!a.writer) return <PersonalHome to={a.admin ? '/accounts' : '/work'} />
   return <DirectoryHome />
 }

@@ -226,12 +226,29 @@ function Workspace({
   const [origin, track] = useState<string | null>()
   const detach = useCallback((id: string) => track((owner) => (owner === id ? null : owner)), [])
   const pending = useRef<Intent | null>(null)
+  const [receiptOnly, retainReceipt] = useState<Intent>()
+  const [checkingReceipt, checkReceipt] = useState(false)
+  const [receiptHint, reportReceipt] = useState('')
+  // A lost self-exit or handover can only be reconciled. Discard the payload and all form callbacks.
+  function releaseIntent(intent: Intent) {
+    if (intent !== pending.current) return
+    pending.current = null
+    if (intent.write && ['handover', 'leaveProduct'].includes(intent.op)) {
+      const { scope, message } = intent.write
+      reportReceipt('')
+      retainReceipt({ op: intent.op, key: intent.key, seq: 0, f: {}, write: { path: '', scope, message, body: {} } })
+    }
+    locate(undefined)
+    fail('')
+    mark(undefined)
+  }
   useEffect(() => {
     if (!message) return
     const timeout = window.setTimeout(() => show(''), 5000)
     return () => window.clearTimeout(timeout)
   }, [message])
   const w = work.data
+  const access = useRef(a.accessStamp)
   const [suspended, hide] = useState(!navigator.onLine)
   useEffect(() => {
     let live = true,
@@ -262,6 +279,39 @@ function Workspace({
           client.clear()
           location.reload()
           return
+        }
+        if (s.identity) {
+          const previous = access.current ?? {}
+          const next = latest.actor?.accessStamp
+          if (!next) return offline()
+          const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter((id) => previous[id] !== next[id]))
+          if (changed.size) {
+            hide(true)
+            const intent = pending.current
+            const id = intent?.f.productId
+            if (intent && id && changed.has(id) && intent.op !== 'createProduct') {
+              const allowed = next[id] === 'owner' ||
+                (next[id] === 'editor' && ['editProduct', 'createEdition', 'maintainProduct'].includes(intent.op))
+              if (!allowed) releaseIntent(intent)
+            }
+            const scoped = {
+              queryKey: ['workspace'],
+              predicate: (q: { queryKey: readonly unknown[]; state: { data: unknown } }) => {
+                const path = String(q.queryKey[1])
+                if (path === 'navigation' || path === 'products') return true
+                if (path.startsWith('products/')) return changed.has(path.split('/')[1]!)
+                if (path.startsWith('packages/')) {
+                  const data = q.state.data as { edition?: { productId: string } } | undefined
+                  return !data?.edition || changed.has(data.edition.productId)
+                }
+                return false
+              },
+            }
+            await client.cancelQueries(scoped)
+            await client.resetQueries(scoped)
+            if (!live || check !== epoch) return
+            access.current = next
+          }
         }
         if (paused) {
           await client.refetchQueries({
@@ -307,6 +357,9 @@ function Workspace({
           void verify()
         }
       }
+    // A reconnect may refresh the session query and replace this listener mid-verification.
+    // Complete that check immediately instead of leaving the workspace hidden until the timer.
+    if (s.identity && navigator.onLine && !document.hidden) void verify()
     const timer = setInterval(() => {
       if (!document.hidden) void verify()
     }, 15000)
@@ -344,6 +397,11 @@ function Workspace({
       if (result) return committed(result, '已查到原回执 · ')
     } catch (e) {
       if (pending.current !== intent) return false
+      if (w?.identity && intent.f.productId && e instanceof Failure && ['NOT_FOUND', 'HOLD_REQUIRED'].includes(e.code)) {
+        releaseIntent(intent)
+        await refresh()
+        return false
+      }
       if (e instanceof Failure && e.code === 'REJECTED') {
         pending.current = null
         fail(e.message)
@@ -370,7 +428,9 @@ function Workspace({
     try {
       if (!w) return false
       intent.write ??= await prepare(intent, a, w, headers)
+      if (!noReplay && pending.current !== intent) return false
       const result = await sendPrepared(intent, headers)
+      if (!noReplay && pending.current !== intent) return false
       if (
         [
           'endMcp',
@@ -389,6 +449,8 @@ function Workspace({
           'resolveIssue',
           'maintainProduct',
           'handover',
+          'setMember',
+          'leaveProduct',
         ].includes(op)
       ) {
         const changes = new BroadcastChannel('sunmao-scope')
@@ -398,7 +460,8 @@ function Workspace({
       if (noReplay) intent.complete?.()
       return await committed(result)
     } catch (e) {
-      if (intent.write && e instanceof Failure && (e.action === 'lookup' || e.code === 'TEMPORARY')) {
+      if (!noReplay && pending.current !== intent) return false
+      if (intent.write && e instanceof Failure && (e.action === 'lookup' || e.code === 'TEMPORARY' || (w?.identity && e.code === 'UNRECOGNIZED_RESPONSE'))) {
         if (!noReplay) return await reconcile()
         mark('unknown')
         fail('操作结果待核，请重新读取账号状态。')
@@ -406,7 +469,7 @@ function Workspace({
         return false
       }
       pending.current = null
-      if (w?.identity && e instanceof Failure && e.action === 'block') await refresh()
+      if (w?.identity && e instanceof Failure && (e.action === 'block' || e.code === 'NOT_FOUND')) await refresh()
       mark(e instanceof Failure && e.code === 'VERSION_CHANGED' ? 'version' : undefined)
       if (e instanceof Failure) locate(fieldIssue(op, e))
       fail(e instanceof Error ? e.message : '操作未完成，请核对当前状态。')
@@ -517,6 +580,28 @@ function Workspace({
         <div hidden={suspended}>{children}</div>
       </ConfirmProvider>
       {(origin === undefined || (origin === null && requiresAction)) && notice}
+      {!suspended && receiptOnly && (
+        <Feedback className="notice" tone="warning" actions={
+          <>
+            <button type="button" disabled={saving || checkingReceipt} aria-busy={checkingReceipt} onClick={async () => {
+              checkReceipt(true)
+              reportReceipt('')
+              try {
+                const result = await lookup(receiptOnly, headers)
+                if (result) {
+                  retainReceipt(undefined)
+                  show('已查到原回执 · ' + result.message)
+                } else reportReceipt('暂未查到原回执，请稍后再次核对。')
+              } catch {
+                reportReceipt('查询失败，已保留原命令键，请恢复连接后重试。')
+              } finally {
+                checkReceipt(false)
+              }
+            }}>{checkingReceipt ? '正在核对…' : '核对原回执'}</button>
+            <button type="button" disabled={checkingReceipt} onClick={() => retainReceipt(undefined)}>关闭</button>
+          </>
+        }>{receiptHint || '权限已改变，仅可核对本人交接或退出结果。'}</Feedback>
+      )}
       {!suspended && message && !error && (
         <Feedback
           className="notice"

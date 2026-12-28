@@ -261,8 +261,10 @@ try {
   await button(member, submitChange)
   await expect(member.getByRole('heading', { name: '个人中心', exact: true })).toBeVisible()
   assert.deepEqual(writes, [['newPassword'], ['newPassword']])
-  await expect(member.locator('.shell > aside .nav')).toHaveCount(0)
-  await expect(member.locator('.shell > aside')).toHaveCSS('width', '74px')
+  // M02 exposes exactly the two connected business areas, including read-only product access.
+  await expect(member.locator('.shell > aside .nav')).toHaveText(['我的工作', '产品管理'])
+  await expect(member.locator('.shell > aside')).toHaveCSS('width', '184px')
+  await expect(member.getByRole('link', { name: '新建产品' })).toHaveCount(0)
   await expect(member.locator('.settings-tabs')).not.toContainText('账号管理')
   await expect(member.locator('.profile-page .history-items')).toHaveCount(0)
   await snap(member, 'profile')

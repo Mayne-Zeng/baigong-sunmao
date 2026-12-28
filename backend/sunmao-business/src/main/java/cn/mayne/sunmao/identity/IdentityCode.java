@@ -16,7 +16,7 @@ public final class IdentityCode {
     public static final ProblemCode ROLE_CONFIRMATION_REQUIRED = new ProblemCode("ROLE_CONFIRMATION_REQUIRED", 422, "confirm", "请先确认要收回的角色。");
     public static final ProblemCode ACCOUNT_STATE_UNCHANGED = new ProblemCode("ACCOUNT_STATE_UNCHANGED", 409, "refresh", "账号已经处于目标状态，请刷新账号列表。");
     public static final ProblemCode POLICY_UNCHANGED = new ProblemCode("POLICY_UNCHANGED", 409, "refresh", "登录入口已处于目标状态，请刷新设置。");
-    public static final ProblemCode ACCOUNT_REMOVAL_BLOCKED = new ProblemCode("ACCOUNT_REMOVAL_BLOCKED", 409, "recheck", "请先停用账号并收回角色，再确认删除。");
+    public static final ProblemCode ACCOUNT_REMOVAL_BLOCKED = new ProblemCode("ACCOUNT_REMOVAL_BLOCKED", 409, "recheck", "请先移交负责的产品，停用账号并收回角色，再确认删除。");
     public static final ProblemCode WORKSPACE_NAME_INVALID = new ProblemCode("WORKSPACE_NAME_INVALID", 422, "edit", "工作台名称须为 1 至 24 个字符。");
     public static final ProblemCode ANNOUNCEMENT_TOO_LONG = new ProblemCode("ANNOUNCEMENT_TOO_LONG", 422, "edit", "工作台公告最多 120 个字符。");
     public static final ProblemCode SESSION_DURATION_INVALID = new ProblemCode("SESSION_DURATION_INVALID", 422, "edit", "请选择有效的会话时长。");

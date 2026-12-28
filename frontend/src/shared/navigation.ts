@@ -24,6 +24,7 @@ export type Summary = Row & {
 }
 export type ProductSummary = Pick<Product, 'id' | 'name' | 'mode' | 'drafts' | 'ownerRef'> & {
   scope?: string
+  canEdit?: boolean
   lead?: string
   seq?: number
   department?: string

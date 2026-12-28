@@ -109,6 +109,7 @@ export function Capabilities({ view }: { view: Props }) {
       draft: e.id,
       draftSeq: String(e.seq),
       action,
+      confirmed: 'yes',
       cap: current.capabilityId,
       asset: pin?.assetId ?? '',
       from: pin?.revision ?? '',
@@ -144,8 +145,10 @@ export function Capabilities({ view }: { view: Props }) {
             </h2>
             {canEdit && (
               <div className="action-strip" data-fn>
+                {!view.product.capabilityOnly && <>
                 <IconAction icon={FileUp} label="导入功能清单" onClick={() => edit('导入功能清单')} />
                 <IconAction icon={LibraryBig} label="从资产提炼" onClick={() => edit('从资产提炼')} />
+                </>}
                 <IconAction icon={Plus} label="新建能力" onClick={() => edit('新建能力')} />
               </div>
             )}
@@ -212,12 +215,14 @@ export function Capabilities({ view }: { view: Props }) {
             ) : (
               canEdit && (
                 <div className="actions">
+                  {!view.product.capabilityOnly && <>
                   <button className="link" onClick={() => edit('导入功能清单')}>
                     导入已有清单
                   </button>
                   <button className="link" onClick={() => edit('从资产提炼')}>
                     从原件整理
                   </button>
+                  </>}
                   <button className="link" onClick={() => edit('新建能力')}>
                     手动新建
                   </button>
@@ -235,7 +240,7 @@ export function Capabilities({ view }: { view: Props }) {
               <h2>{current.name}</h2>
               <div className="action-strip" data-fn>
                 {canEdit && <IconAction icon={Pencil} label="编辑功能" onClick={() => edit('编辑功能')} />}
-                <IconAction icon={Network} label="关系图与影响分析" onClick={() => graph()} />
+                {!view.product.capabilityOnly && <IconAction icon={Network} label="关系图与影响分析" onClick={() => graph()} />}
                 {draft && canEdit && (
                   <IconAction
                     icon={Trash2}
@@ -269,6 +274,12 @@ export function Capabilities({ view }: { view: Props }) {
                 </details>
               )}
             </div>
+            {view.product.capabilityOnly ? (
+              <>
+                {draft && current.question && <p>工作稿 · 待确认　{current.question}</p>}
+                {notice}
+              </>
+            ) : <>
             <div className="feature-row">
               <h3>
                 关联资产 <small>{refs.length} 份</small>
@@ -425,6 +436,7 @@ export function Capabilities({ view }: { view: Props }) {
                 )
               })}
             </section>
+            </>}
           </div>
         )}
       </div>

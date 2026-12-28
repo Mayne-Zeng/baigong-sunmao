@@ -26,9 +26,11 @@ final class IdentityStore {
     private final SqlSessionFactory factory;
     final RecoveryPoint point;
     final long org;
+    final WorkspaceDomain domain;
     private static final System.Logger LOG = System.getLogger(IdentityStore.class.getName());
 
-    IdentityStore(DataSource source, RecoveryPoint point, long org) {
+    IdentityStore(DataSource source, RecoveryPoint point, long org, WorkspaceDomain domain) {
+        this.domain = domain;
         this.org = org;
         this.point = point;
         var config = new MybatisConfiguration();
@@ -37,6 +39,7 @@ final class IdentityStore {
         config.setDefaultStatementTimeout(8);
         config.setLogImpl(org.apache.ibatis.logging.nologging.NoLoggingImpl.class);
         config.addMapper(IdentityMapper.class);
+        if (domain != null) config.addMapper(domain.mapper());
         factory = new MybatisSqlSessionFactoryBuilder().build(config);
     }
 
@@ -87,6 +90,8 @@ final class IdentityStore {
             this.action = action;
             db = session.getMapper(IdentityMapper.class);
         }
+
+        WorkspaceDomain domain() { return domain; }
 
         void authenticate(String token, String csrf, boolean allowChange) {
             require(token != null, SESSION_REQUIRED);

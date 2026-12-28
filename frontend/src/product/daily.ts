@@ -3,6 +3,8 @@ import { type Definition, type Kind } from './model.ts'
 export type ItemRef = { id: string; revision: string }
 export type DraftFunction = Definition & { assets: ItemRef[] }
 export type Candidate = {
+  intakeId?: string
+  intakeSeq?: number
   domain: string
   name: string
   statement: string

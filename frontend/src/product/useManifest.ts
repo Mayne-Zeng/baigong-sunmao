@@ -19,7 +19,10 @@ export function useManifest(
       if (!product || !productId || !releaseId) return unavailable()
       const r = await request<Release>('releases/' + releaseId, { signal })
       if (!matchesProduct(product, { productId, releaseId }, r)) return unavailable()
-      const e = await request<Edition>('releases/' + releaseId + '/manifest', { signal })
+      const path = 'releases/' + releaseId + '/manifest'
+      const e = product.capabilityOnly
+        ? await (await import('./service')).readContent(path, signal)
+        : await request<Edition>(path, { signal })
       if (!matchesManifest(r, e)) return unavailable()
       return e
     },
