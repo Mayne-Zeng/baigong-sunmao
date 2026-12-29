@@ -74,6 +74,7 @@ export function Profile() {
   return (
     <div className="stack profile-page">
       <PageHeader level={2} title="个人中心">
+        <Link className="link" to="/work/notes">个人备忘录</Link>
         <Link className="link" to="/settings/$area" params={{ area: 'audit' }} hash="mine">
           我的操作记录
         </Link>

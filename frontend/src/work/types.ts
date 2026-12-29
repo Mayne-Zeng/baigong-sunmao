@@ -52,7 +52,18 @@ export type Session = {
   actor?: Person
   presetEnabled: boolean
 }
+export type MemoLink = {
+  productId: string
+  editionId: string
+  capabilityId: string
+  name: string
+  intakeSeq: number
+  editing: boolean
+}
 export type Note = {
+  links?: MemoLink[]
+  createdAt?: string
+  updatedAt?: string
   question?: string
   seq: number
   contentRef: string

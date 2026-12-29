@@ -56,6 +56,8 @@ test('个人账号按契约登录，失败时不合榫，管理员不隐式取�
   await pass.press('Enter')
   expect((await call).postDataJSON().method).toBe('personal')
   await page.locator('.login-page.joined').waitFor({ state: 'attached' })
+  await expect(page).toHaveURL(/\/work$/)
+  await page.getByRole('main').getByRole('link', { name: '账号管理' }).click()
   await expect(page).toHaveURL(/\/accounts$/)
   await expect(page.getByRole('row').filter({ hasText: /工作台管理员.*admin.*系统管理员/ })).toBeVisible()
   const ctx = await (await page.request.get('/api/sample/context')).json()
@@ -83,7 +85,7 @@ for (const actor of ['product', 'project', 'member'] as const) {
     expect(result.actor).toMatchObject({
       id: actor,
       role: 'member',
-      businessRoles: actor === 'member' ? [] : ['product', 'project'],
+      businessRoles: actor === 'member' ? [] : actor === 'project' ? ['project', 'product'] : ['product', 'project'],
       kind: 'personal',
       admin: false,
     })

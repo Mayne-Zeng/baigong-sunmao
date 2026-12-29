@@ -186,6 +186,7 @@ export function maintain(db: Workspace, a: Person, f: Fields) {
   } else if (f.action === 'import') {
     const rows = JSON.parse(need(f.rows)) as Candidate[]
     check(Array.isArray(rows) && rows.length > 0 && rows.length <= 2000, '请选中 1 至 2000 项功能')
+    const used = new Set(db.memoLinks.filter((l) => l.edition === e.id).map((l) => l.note))
     for (const row of rows) {
       const name = field(row.name, 120),
         domain = field(row.domain, 80),
@@ -205,6 +206,13 @@ export function maintain(db: Workspace, a: Person, f: Fields) {
         db.definitions.push({ id, name, statement, domain, sources: [source] })
         p.capabilityIds.push(id)
         e.capabilities.push(scope(id))
+      }
+      if (row.intakeId) {
+        const note = need(db.notes.find((n) => n.id === row.intakeId && n.owner === a.id))
+        check(note.seq === row.intakeSeq, '备忘已修改，请重新核对', 'BASIS_CHANGED')
+        check(!used.has(note.id), '备忘已在本稿中使用', 'DUPLICATE')
+        if (!db.memoLinks.some((l) => l.edition === e.id && l.cap === id && l.note === note.id))
+          db.memoLinks.push({ note: note.id, edition: e.id, cap: id, seq: note.seq })
       }
       if (row.asset) addUse(id, row.asset.id, row.asset.revision)
     }
@@ -247,6 +255,7 @@ export function maintain(db: Workspace, a: Person, f: Fields) {
         '请先核对该功能与其他功能的依赖',
       )
       e.capabilities = e.capabilities.filter((c) => c.capabilityId !== id)
+      db.memoLinks = db.memoLinks.filter((l) => l.edition !== e.id || l.cap !== id)
       for (const pin of e.pins) {
         if (pin.uses.some((u) => u.capabilityId === id)) keep(pin.assetId)
         pin.uses = pin.uses.filter((u) => u.capabilityId !== id)

@@ -1,29 +1,22 @@
 import * as Popover from '@radix-ui/react-popover'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Ellipsis, UserRoundCog, PackageCheck, X } from 'lucide-react'
-import { Logs } from '@/settings/History'
 import { Feedback } from '@/components/ui/feedback'
-import { Form, FormArea, FormInput } from '@/components/ui/form'
-import { PageHeader } from '@/shared/ui'
+import { Form, FormInput } from '@/components/ui/form'
 import { DateInput } from '@/components/ui/date-input'
 import { Field } from '@/components/ui/field'
 import { Select } from '@/components/ui/select'
-import { ChevronRight, ClipboardCheck, FilePenLine, FolderOpen } from 'lucide-react'
-import { currentVersion, useDestination, useNavigation } from '@/shared/navigation'
-import { ProductIcon } from '@/shared/Workspace'
-import type { Inbox } from '@/operations/model'
+import { useNavigation } from '@/shared/navigation'
 import type { ReactNode } from 'react'
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
-import { useDiscard } from '@/components/ui/use-discard'
 import { useConfirm } from '@/components/ui/confirm'
 import { DraftEdits } from '@/product/DraftEdits'
 import { versionHint, versionPattern, type Edition } from '@/product/model'
 import { useNavigate } from '@tanstack/react-router'
-import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Panel, State } from '@/shared/ui'
 import { fields, useAction, useWork } from './Session'
-import { canOwnProduct, type Fields, type Note } from './types'
+import { canOwnProduct, type Fields } from './types'
 import type { Product, Release } from '@/product/model'
 import { useRead } from '@/shared/api'
 
@@ -41,7 +34,9 @@ export function CommandForm({
   danger,
   confirm: askBeforeSubmit,
   secondary,
+  footerStart,
 }: {
+  footerStart?: ReactNode
   confirm?: (submitted: Fields) => Promise<boolean>
   secondary?: { label: string; data: Fields }
   cancel?: () => void
@@ -112,6 +107,7 @@ export function CommandForm({
       {children}
       {cancel ? (
         <div className="modal-footer">
+          {footerStart}
           <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
             取消
           </Button>
@@ -229,250 +225,6 @@ export function Input({
         )
       }
     </Field>
-  )
-}
-function NoteEditor({ n }: { n: Note }) {
-  const [input, setInput] = useState<string>()
-  const dirty = input !== undefined && n.statement !== input
-  const { a, s } = useWork()
-  const nav = useNavigation()
-  const [show, toggle] = useState(false)
-  useDiscard(dirty, '放弃个人稿修改？', '离开后将丢失本次尚未保存的原话。')
-  const own = nav.data?.products.filter((p) => p.canEdit ?? (p.ownerRef === a.id)) ?? []
-  const canUse = canOwnProduct(a, s.presetEnabled) || own.some((p) => p.drafts.length)
-  const [target, select] = useState('')
-  const product = own.find((p) => p.drafts.some((draft) => draft.id === target))
-  const idea = { id: n.id, seq: n.seq }
-  return (
-    <Panel
-      title="我的想法"
-      action={
-        <div className="actions">
-          <span className="badge">仅自己可见</span>
-          {canUse && (
-            <Button
-              type="button"
-              size="compact"
-              variant="outline"
-              aria-expanded={show}
-              data-fn-tip={dirty ? '请先保存原话' : '把已保存的原话带入产品表单，确认后才会写入'}
-              disabled={dirty}
-              onClick={() => toggle(!show)}
-            >
-              {show ? '收起' : '用于产品'}
-            </Button>
-          )}
-        </div>
-      }
-    >
-      <CommandForm op="editIntake" data={{ id: n.id, seq: String(n.seq) }} label="保存修改">
-        <FormArea
-          name="statement"
-          aria-label="原话"
-          required
-          value={input ?? n.statement}
-          onChange={(e) => setInput(e.target.value)}
-        />
-      </CommandForm>
-      {n.question && <p>个人稿 · 待确认　{n.question}</p>}
-      <p>已保存原话　{n.statement}</p>
-      {show && !dirty && canUse && (
-        <div className="idea-use">
-          <p>先核对要带入的文字。建品后业务范围对全员可见，版本草稿仅负责人和协作者可见。</p>
-          <div className="actions" data-fn>
-            {canOwnProduct(a, s.presetEnabled) && <Button asChild variant="outline">
-              <Link to="/products/new" state={{ idea }}>
-                带入新产品
-              </Link>
-            </Button>}
-            <Select value={target} onValueChange={select} aria-label="选择产品工作稿">
-              <option value="">选择已有产品的工作稿</option>
-              {own.flatMap((p) =>
-                p.drafts.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {p.name} · {d.label}
-                  </option>
-                )),
-              )}
-            </Select>
-            {product && (
-              <Button asChild>
-                <Link
-                  to="/editions/$draftId"
-                  params={{ draftId: target }}
-                  state={{
-                    draftFocus: {
-                      id: target,
-                      product: product.id,
-                      focus: { task: '新建能力', category: 'knowledge', idea },
-                    },
-                  }}
-                >
-                  核对功能草稿
-                </Link>
-              </Button>
-            )}
-          </div>
-          {!own.some((p) => p.drafts.length) && <small>没有可用工作稿。可在产品详情中先新建版本套餐。</small>}
-        </div>
-      )}
-      {dirty && <p role="note">原话有未保存输入，请先核对并保存。</p>}
-    </Panel>
-  )
-}
-function InboxLinks() {
-  const { a } = useWork()
-  const { data, error } = useRead<Inbox>('operations')
-  if (!data || error) return <State error={error} />
-  const assigned = data.items.filter(
-    (x) =>
-      x.assignee === a.id && !data.candidates.some((c) => c.sources.includes(x.id) && c.state === '已纳入'),
-  )
-  return (
-    <Panel
-      title={
-        <>
-          待我处理　<span className="count">{assigned.length}</span>
-        </>
-      }
-    >
-      {!assigned.length && (
-        <div className="quiet">
-          <ClipboardCheck />
-          <p>暂无待核实差异</p>
-        </div>
-      )}
-      {assigned.map((i) => (
-        <Link className="line" key={i.id} to="/operations/$receiptId" params={{ receiptId: i.id }}>
-          <div className="identity">
-            <span className="tile hue-1">
-              <ClipboardCheck />
-            </span>
-            <div>
-              <b>{i.asset}</b>
-              <small>
-                {i.name} · {i.receipt}
-              </small>
-            </div>
-          </div>
-          <small>继续核实 →</small>
-        </Link>
-      ))}
-    </Panel>
-  )
-}
-export function MyWork() {
-  const { w, a } = useWork()
-  const nav = useNavigation()
-  const destination = useDestination()
-  const log = useRef<HTMLDetailsElement>(null)
-  const [writing, trackIdea] = useState(false)
-  useDiscard(writing, '放弃未保存的想法？', '离开后将丢失本次填写的原话。')
-  const recent = w.log.filter((entry) => entry.actor === a.id)
-  return (
-    <div className="stack work-page">
-      <PageHeader
-        title="我的工作"
-        subtitle={
-          <>
-            {a.displayName} · {a.id}
-          </>
-        }
-      >
-        {a.writer ? (
-          <Button asChild>
-            <Link to="/products/new">
-              <FilePenLine />
-              新建产品
-            </Link>
-          </Button>
-        ) : (
-          <Button onClick={() => document.getElementById('idea')?.focus()}>
-            <FilePenLine />
-            记录想法
-          </Button>
-        )}
-      </PageHeader>
-      <div className="work-summary">
-        {a.writer && <InboxLinks />}
-        <Panel
-          title="最近操作"
-          action={
-            <button
-              className="link"
-              type="button"
-              onClick={() => {
-                if (!log.current) return
-                log.current.open = true
-                log.current.querySelector('summary')?.focus()
-                log.current.scrollIntoView({ block: 'start' })
-              }}
-            >
-              查看回执
-            </button>
-          }
-        >
-          {recent.length ? (
-            recent.slice(0, 3).map((l, i) => (
-              <div className="line" key={i}>
-                <b>{l.result}</b>
-                <small>{new Date(l.when).toLocaleString()}</small>
-              </div>
-            ))
-          ) : (
-            <div className="quiet">
-              <FolderOpen />
-              <p>你的操作会显示在这里</p>
-            </div>
-          )}
-        </Panel>
-      </div>
-      {nav.data?.products.some((p) => p.ownerRef === a.id) ? (
-        <>
-          <h2>我的产品</h2>
-          <div className="panel directory-list">
-            {nav.data.products
-              .filter((p) => p.ownerRef === a.id)
-              .map((p, i) => (
-                <Link {...destination(p)} key={p.id} className="line">
-                  <div className="identity">
-                    <ProductIcon index={i} />
-                    <div>
-                      <b>{p.name}</b>
-                      <small>
-                        {[p.department, currentVersion(p)?.label ?? '草稿'].filter(Boolean).join(' · ')}
-                      </small>
-                    </div>
-                  </div>
-                  <ChevronRight size={15} />
-                </Link>
-              ))}
-          </div>
-        </>
-      ) : null}
-      <Panel title="个人想法">
-        <CommandForm op="startIntake" label="保存个人稿" clear onSaved={() => trackIdea(false)}>
-          <FormArea
-            name="statement"
-            id="idea"
-            onChange={(event) => trackIdea(!!event.currentTarget.value)}
-            placeholder="记下要解决的问题，可以稍后再补充。"
-            aria-label="新的想法"
-            required
-          />
-        </CommandForm>
-      </Panel>
-      {w.notes.map((n) => (
-        <NoteEditor key={n.id} n={n} />
-      ))}
-      {w.transfers.map((t, i) => (
-        <p key={i}>交接记录　{t}</p>
-      ))}
-      <details ref={log}>
-        <summary>查看操作记录</summary>
-        <Logs personal />
-      </details>
-    </div>
   )
 }
 function Support({ id, productId }: { id: string; productId: string }) {

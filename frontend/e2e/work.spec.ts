@@ -1,7 +1,7 @@
 import { logout } from './auth'
 import { pick } from './select'
 import { test, expect, type Page } from '@playwright/test'
-import { login } from './auth'
+import { login, loginHome } from './auth'
 export const fill = (p: Page, name: string, value: string) =>
   p.getByLabel(name, { exact: true }).filter({ visible: true }).fill(value)
 export const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
@@ -64,7 +64,7 @@ test('错误密码、管理员重置后首次改密和跨窗口退出', async ({
 })
 test('丢响应后按原命令查，旧稿合并前保留输入', async ({ page, context }) => {
   await login(page)
-  await page.goto('/work')
+  await page.goto('/work/notes')
   await page.route(
     '**/api/v1/intakes',
     async (route) => {
@@ -78,17 +78,19 @@ test('丢响应后按原命令查，旧稿合并前保留输入', async ({ page,
   await expect(page.getByText(/已查到原回执/)).toBeVisible()
   await expect(page.getByLabel('原话')).toHaveCount(1)
   const tab = await context.newPage()
-  await tab.goto('/work')
+  await tab.goto('/work/notes')
+  await press(tab, '编辑')
+  await press(page, '编辑')
   await fill(tab, '原话', '保留输入')
   await fill(page, '原话', '已有三名副号')
   await press(page, '保存修改')
-  await expect(page.getByRole('status')).toContainText('已更新')
+  await expect(page.getByRole('status').filter({ hasText: '已更新' })).toBeVisible()
   await press(tab, '保存修改')
   await expect(tab.getByRole('alert')).toContainText('有更新')
   await press(tab, '载入更新并保留输入')
-  await expect(tab.getByLabel('原话')).toHaveValue('保留输入')
+  await expect(tab.getByLabel('原话')).toHaveText('保留输入')
   await tab.reload()
-  await expect(tab.getByLabel('原话')).toHaveValue('已有三名副号')
+  await expect(tab.getByLabel('原话')).toHaveText('已有三名副号')
 })
 test('产品管理内新建直达初始工作稿，负责人可在页签内定义能力', async ({ page }) => {
   await login(page)
@@ -116,7 +118,7 @@ test('产品管理内新建直达初始工作稿，负责人可在页签内定�
   await fill(page, '业务域 1', '群组')
   await fill(page, '业务说明 1', '按群组查成员')
   await fill(page, '能力名称 1', '成员查询')
-  await press(page, '确认加入本稿 · 1')
+  await press(page, '加入本稿')
   await expect(page.locator('.cap-body h2')).toHaveText('成员查询')
 })
 test('管理员新增、授权和停用，个人登录不展示预置入口', async ({ page }) => {
@@ -183,16 +185,27 @@ test('管理员新增、授权和停用，个人登录不展示预置入口', as
 })
 test('未送达时可按原文原键重投，离线遮蔽', async ({ page, context }) => {
   await login(page)
-  await page.goto('/work')
+  await page.goto('/work/notes')
   await page.route('**/api/v1/intakes', (r) => r.abort(), { times: 1 })
   await fill(page, '新的想法', '核对原文')
   await press(page, '保存个人稿')
   await press(page, '原键补投')
-  await expect(page.getByLabel('原话')).toHaveValue('核对原文')
-  await expect(page.getByLabel('新的想法')).toHaveValue('')
+  await expect(page.getByLabel('原话')).toHaveText('核对原文')
+  await press(page, '新建备忘')
+  await expect(page.getByLabel('新的想法').locator('.cm-placeholder')).toBeVisible()
+  await expect(page.getByText(/Markdown.*0 字/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '保存个人稿' })).toBeDisabled()
+  await page.locator('.memo-list button').filter({ hasText: '核对原文' }).click()
+  await expect(page.getByLabel('Markdown 预览')).toBeVisible()
+  await press(page, '转为产品能力')
+  await expect(page.locator('.memo-use')).toBeVisible()
   await context.setOffline(true)
+  await expect(page.locator('.memo-use')).toHaveCount(0)
+  await expect(page.getByLabel('Markdown 预览')).toBeHidden()
   await expect(page.getByLabel('原话')).not.toBeVisible()
   await context.setOffline(false)
+  await expect(page.getByLabel('Markdown 预览')).toBeVisible()
+  await press(page, '编辑')
   await expect(page.getByLabel('原话')).toBeVisible()
 })
 test('未保存定义不能直接确认，跨窗口编辑同一产品保留原输入', async ({ page, context }) => {
@@ -205,7 +218,7 @@ test('未保存定义不能直接确认，跨窗口编辑同一产品保留原�
   await fill(page, '业务域 1', '订单')
   await fill(page, '能力名称 1', '查询')
   await fill(page, '业务说明 1', '初稿')
-  await press(page, '确认加入本稿 · 1')
+  await press(page, '加入本稿')
   await press(page, '编辑功能')
   await fill(page, '业务定义', '未保存的新输入')
   await expect(page.getByRole('button', { name: '确认能力' })).toHaveCount(0)
@@ -229,7 +242,7 @@ test('未保存定义不能直接确认，跨窗口编辑同一产品保留原�
 })
 test('保存期间继续输入，原回执不清空新稿', async ({ page }) => {
   await login(page)
-  await page.goto('/work')
+  await page.goto('/work/notes')
   let release!: () => void
   const gate = new Promise<void>((r) => {
     release = r
@@ -242,8 +255,14 @@ test('保存期间继续输入，原回执不清空新稿', async ({ page }) => 
   await press(page, '保存个人稿')
   await fill(page, '新的想法', '第二稿')
   release()
-  await expect(page.getByLabel('原话')).toHaveValue('第一稿')
-  await expect(page.getByLabel('新的想法')).toHaveValue('第二稿')
+  await expect(page.locator('.memo-list button')).toHaveText(/第一稿/)
+  await expect(page.getByLabel('新的想法')).toHaveText('第二稿')
+  await page.locator('.memo-list button').click()
+  await press(page, '继续编辑')
+  await expect(page.getByLabel('新的想法')).toHaveText('第二稿')
+  await page.locator('.memo-list button').click()
+  await press(page, '放弃修改')
+  await expect(page.getByLabel('原话')).toHaveText('第一稿')
 })
 
 test('首页登录只跳转一次，导航数据延迟时不被本标签身份刷新覆盖', async ({ page }) => {
@@ -260,7 +279,8 @@ test('首页登录只跳转一次，导航数据延迟时不被本标签身份�
     },
     { times: 1 },
   )
-  await login(page)
+  await loginHome(page)
+  await page.getByRole('main').getByRole('link', { name: /统一工作台/ }).click()
   await expect(page).toHaveURL(/\/products\/p-1\/releases\/r2$/)
   await expect(page.getByRole('main').getByRole('button', { name: /^公共资产/ })).toBeVisible()
   expect(roots).toBe(1)
@@ -273,7 +293,7 @@ test('本人通用偏好独立于项目，切换用户不显示，清除后旧�
   await expect(p.getByRole('button', { name: '删除偏好' })).toBeVisible()
   await pick(p.getByLabel('通用偏好', { exact: true }), '显示原文定位和修订')
   await press(p, '更新偏好')
-  await expect(p.getByRole('status')).toContainText('修改本人')
+  await expect(p.getByRole('status').filter({ hasText: '已修改本人通用偏好' })).toBeVisible()
   await p.reload()
   await expect(p.getByLabel('通用偏好', { exact: true })).toHaveAttribute('data-value', '显示原文定位和修订')
   await p.goto('/assets')
@@ -301,7 +321,7 @@ test('工作定义可更新，责任移交后旧维护人失去写入入口', as
   await fill(p, '业务域 1', '订单')
   await fill(p, '业务说明 1', '订单核对')
   await fill(p, '能力名称 1', '核对订单')
-  await press(p, '确认加入本稿 · 1')
+  await press(p, '加入本稿')
   await press(p, '编辑功能')
   await fill(p, '业务定义', '付款后核对原订单')
   await press(p, '保存到本稿')

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FormInput, FormArea } from '@/components/ui/form'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ type Row = Candidate & { selected: boolean; key: string }
 export function Candidates({
   mode,
   singleSentence,
+  locked = false,
   caps,
   assets,
   data,
@@ -24,6 +25,7 @@ export function Candidates({
   initial,
 }: {
   singleSentence?: boolean
+  locked?: boolean
   initial?: Candidate[]
   mode: BatchMode
   caps: DraftFunction[]
@@ -50,13 +52,23 @@ export function Candidates({
   const [chosen, choose] = useState<string[]>([])
   const selected = rows.filter((r) => r.selected)
   const title = (row: Row) => row.name.trim() || [...row.statement.trim()].slice(0, 36).join('')
-  const occupied = new Set(caps.map((c) => c.name))
-  const collision = singleSentence && selected.some((row) => {
-    if (row.target || !title(row)) return false
-    if (occupied.has(title(row))) return true
-    occupied.add(title(row))
-    return false
-  })
+  function nameConflict() {
+    const occupied = new Map(caps.map((c) => [c.name, 0]))
+    for (const [i, row] of rows.entries()) {
+      if (!row.selected || row.target) continue
+      const name = title(row)
+      if (!name) continue
+      const first = occupied.get(name)
+      if (first === 0)
+        return (rows.length > 1 ? '第 ' + (i + 1) + ' 条与本稿已有能力重名。' : '本稿已有同名能力。') +
+          '请另填名称，或在「归属」中选择已有能力。'
+      if (first)
+        return '第 ' + (i + 1) + ' 条与第 ' + first + ' 条重名。' +
+          (row.name.trim() ? '请修改能力名称。' : '请修改业务说明开头，或填写不同的能力名称。')
+      occupied.set(name, i + 1)
+    }
+  }
+  const conflict = singleSentence && nameConflict()
   const update = (key: string, patch: Partial<Row>) =>
     set((old) => old.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   async function prepare(make: () => Promise<Candidate[]>) {
@@ -73,15 +85,32 @@ export function Candidates({
       wait(false)
     }
   }
+  const list = useRef<HTMLDivElement>(null)
+  const manual = mode === '新建能力'
+  const multiple = !manual || rows.length > 1
+  function insert(index: number, row: Row) {
+    set([...rows.slice(0, index), row, ...rows.slice(index)])
+    requestAnimationFrame(() => {
+      const section = list.current?.children[index]
+      if (manual && section) {
+        section.scrollIntoView({ block: 'nearest' })
+        section.querySelector<HTMLElement>(singleSentence ? 'textarea' : 'input:not([type=hidden],[type=checkbox])')?.focus()
+      }
+    })
+  }
+  const add = (
+    <Button type="button" disabled={locked} className="cap-add" variant={manual ? 'subtle' : 'outline'}
+      onClick={() => insert(rows.length, empty())}><Plus />再加一条</Button>
+  )
   const visible = assets.filter((a) => a.name.includes(search.trim()))
   return (
     <div className="daily-batch stack">
-      <div className="line">
+      {!manual && <div className="line">
         <b>核对候选功能</b>
         <Button variant="outline" onClick={close}>
           {initial ? '取消整理' : '取消'}
         </Button>
-      </div>
+      </div>}
       {!initial && mode === '导入功能清单' && (
         <div className="daily-upload">
           <label className="link">
@@ -164,31 +193,30 @@ export function Candidates({
       {error && <Feedback>{error}</Feedback>}
       {rows.length > 0 && (
         <>
-          <div className="line">
-            <b>
-              候选能力 · 已选 {selected.length} / {rows.length}
-            </b>
+          {multiple && <div className={manual ? 'cap-selection' : 'line'}>
+            <b>候选能力 <span>已选 {selected.length} / {rows.length}</span></b>
             <button
               className="link"
               type="button"
+              disabled={locked}
               onClick={() => set(rows.map((x) => ({ ...x, selected: selected.length !== rows.length })))}
             >
               {selected.length === rows.length ? '取消全选' : '全选'}
             </button>
-          </div>
-          {singleSentence && <p>只填业务说明即可保存。未填写名称时，取说明开头作为名称。分组可稍后补充。</p>}
-          {collision && <Feedback tone="warning">本稿已有同名功能或说明开头相同。请另填名称，或在归属中明确选择已有功能。</Feedback>}
+          </div>}
           <CommandForm
             op="maintainProduct"
+            cancel={manual ? close : undefined}
+            footerStart={manual ? add : undefined}
             data={{ ...data, action: 'import', rows: JSON.stringify(selected) }}
-            label={'确认加入本稿 · ' + selected.length}
-            disabled={busy || !selected.length || collision}
+            label={multiple ? '确认加入本稿 · ' + selected.length : '加入本稿'}
+            disabled={busy || !selected.length || !!conflict}
             onSaved={() => {
               const row = selected[0]!
-              done(caps.find((c) => c.id === row.target)?.name ?? (title(row)))
+              done(caps.find((c) => c.id === row.target)?.name ?? title(row))
             }}
           >
-            <div className="daily-rows">
+            <div className="daily-rows" ref={list}>
               {rows.map((row, i) => {
                 const n = i + 1,
                   match =
@@ -199,59 +227,66 @@ export function Candidates({
                         (x) =>
                           x.selected && !x.target && x.name.trim() === row.name.trim() && row.name.trim(),
                       )
+                const statementField = (
+                    <label>
+                      {multiple && '业务说明'}
+                      <FormArea
+                        aria-label={'业务说明 ' + n}
+                        placeholder={manual ? '描述这项能力要解决的问题，例如「一个群组最多可添加四名成员」' : undefined}
+                        required
+                        disabled={locked || !row.selected}
+                        maxLength={2000}
+                        value={row.statement}
+                        onChange={(e) => update(row.key, { statement: e.target.value })}
+                      />
+                    </label>
+                )
                 return (
                   <section key={row.key}>
-                    <div className="line">
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={row.selected}
-                          onChange={(e) => update(row.key, { selected: e.target.checked })}
-                        />{' '}
-                        {n}　{row.source}
-                      </label>
-                      <button
-                        className="link"
-                        type="button"
-                        onClick={() =>
-                          set([
-                            ...rows.slice(0, n),
-                            { ...row, key: crypto.randomUUID(), name: '', target: '' },
-                            ...rows.slice(n),
-                          ])
-                        }
-                      >
-                        <Split size={14} />
-                        拆分
+                    <div className="cap-row-heading">
+                      {multiple ? (
+                        <label>
+                          <input type="checkbox" disabled={locked} checked={row.selected}
+                            onChange={(e) => update(row.key, { selected: e.target.checked })} />
+                          <span>{n}　{row.source}</span>
+                        </label>
+                      ) : <span>业务说明 <em>必填</em></span>}
+                      <button className="link" type="button" disabled={locked} onClick={() => insert(n,
+                        { ...row, key: crypto.randomUUID(), name: '', target: '' })}>
+                        <Split size={14} />拆分
                       </button>
                     </div>
+                    {manual && statementField}
                     <div className="daily-cols">
                       <label>
-                        业务域
-                        <FormInput
-                          aria-label={'业务域 ' + n}
-                          value={row.domain}
-                          disabled={!row.selected}
-                          required={!singleSentence}
-                          maxLength={80}
-                          onChange={(e) => update(row.key, { domain: e.target.value })}
-                        />
-                      </label>
-                      <label>
-                        能力名称
+                        {singleSentence ? '能力名称（选填）' : '能力名称'}
                         <FormInput
                           aria-label={'能力名称 ' + n}
+                          placeholder={singleSentence ? '默认取业务说明开头' : '例如，成员上限'}
                           value={row.name}
-                          disabled={!row.selected}
+                          disabled={locked || !row.selected}
                           required={!singleSentence}
                           maxLength={120}
                           onChange={(e) => update(row.key, { name: e.target.value, target: '' })}
                         />
                       </label>
                       <label>
+                        {singleSentence ? '业务域（选填）' : '业务域'}
+                        <FormInput
+                          aria-label={'业务域 ' + n}
+                          placeholder={manual ? '例如，群组管理' : undefined}
+                          value={row.domain}
+                          disabled={locked || !row.selected}
+                          required={!singleSentence}
+                          maxLength={80}
+                          onChange={(e) => update(row.key, { domain: e.target.value })}
+                        />
+                      </label>
+                      <label>
                         归属
                         <Select
                           aria-label={'能力归属 ' + n}
+                          disabled={locked || !row.selected}
                           value={row.target ?? ''}
                           onValueChange={(id) => update(row.key, { target: id })}
                         >
@@ -264,25 +299,13 @@ export function Candidates({
                         </Select>
                       </label>
                     </div>
-                    <label>
-                      业务说明
-                      <FormArea
-                        aria-label={'业务说明 ' + n}
-                        required
-                        disabled={!row.selected}
-                        maxLength={2000}
-                        value={row.statement}
-                        onChange={(e) => update(row.key, { statement: e.target.value })}
-                      />
-                    </label>
+                    {!manual && statementField}
                   </section>
                 )
               })}
             </div>
-            <Button type="button" variant="outline" onClick={() => set([...rows, empty()])}>
-              <Plus />
-              再加一条
-            </Button>
+            {conflict && <Feedback tone="warning">{conflict}</Feedback>}
+            {!manual && add}
           </CommandForm>
         </>
       )}

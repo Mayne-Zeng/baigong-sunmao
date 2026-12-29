@@ -119,7 +119,10 @@ export function ProductPage({
   const product = useRead<Product>('products/' + productId)
   const dir = useRead<Directory>('directory')
   const { suspended, a, s } = useWork()
-  const [tab, setTab] = useView<Tab>('tab', '产品首页')
+  const target = useLocation({ select: (l) => l.state.memoTarget })
+  const linkedCap = target?.product === productId && target.edition === (draft?.edition.id ?? releaseId)
+    ? target.cap : ''
+  const [tab, setTab] = useView<Tab>('tab', linkedCap ? '能力与资产' : '产品首页')
   const next = useLocation({
     select: (l) => l.state.draftFocus,
   })
@@ -139,7 +142,7 @@ export function ProductPage({
   const [scope, setScope] = useView('scope', '')
   const [filter, setFilter] = useView('filter', '')
   const [kind, setKind] = useView('kind', '')
-  const [cap, selectCap] = useView('cap', '')
+  const [cap, selectCap] = useView('cap', linkedCap)
   useEffect(() => {
     if (!next || consumed || !draft || next.id !== draft.edition.id || next.product !== productId) return
     consume(true)
@@ -249,6 +252,7 @@ export function ProductPage({
         filter,
         setFilter,
         cap,
+        linkedCap,
         selectCap,
         kind,
         setKind,

@@ -1,0 +1,97 @@
+.work-home .page-head { margin-bottom: 20px }
+.work-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-block: 21px;
+  margin-bottom: 20px;
+}
+.work-stats > div {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.25vw, 24px);
+  padding-inline: clamp(16px, 2vw, 32px);
+}
+.work-stats > div + div { border-left: 1px solid var(--faint) }
+.work-stats span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  color: var(--jade);
+  background: var(--soft);
+}
+.work-stats > div:nth-child(2) span { color: var(--blue); background: var(--blue-soft) }
+.work-stats > div:nth-child(3) span { color: var(--amber); background: var(--amber-soft) }
+.work-stats p, .work-muted { font-size: 13px; color: var(--color-muted); line-height: 1.65 }
+.work-stats strong { display: block; font-size: 26px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums }
+.work-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(292px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.work-side { display: grid; gap: 18px; min-width: 0 }
+.work-home .bar { min-height: 54px; justify-content: space-between }
+.work-home h2 { display: flex; gap: 9px; align-items: center; font-size: 16px; font-weight: 600 }
+.work-home h2 svg { color: var(--jade) }
+.work-home .link { font-size: 13px; gap: 5px }
+.work-scroll { padding: 7px 10px; max-height: max(230px, calc(100dvh - 368px)); overflow: auto }
+.work-side .work-scroll { max-height: max(112px, calc((100dvh - 467px) / 2)) }
+.work-scroll > * + * { margin-top: var(--item-gap) }
+.work-products .work-scroll { display: grid; gap: 10px; padding: 14px; grid-template-columns: minmax(0, 1fr) }
+.work-product { border: 1px solid var(--color-line); border-radius: 10px; margin: 0 }
+.work-product:focus-within, .work-product:hover { border-color: #aacbc0 }
+.work-product-open, .work-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 9px;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+}
+.work-product-open:hover, .work-item:hover { background: var(--tint) }
+.work-product-open > div, .work-item > div, .work-item > b, .work-product-name b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-product-name { display: flex; align-items: center; flex-wrap: wrap; gap: 9px }
+.work-product-name b { font-size: 16px; font-weight: 600 }
+.work-product-name span { border-radius: 5px; background: var(--soft); color: var(--jade); font-size: 12px; padding: 2px 7px }
+.work-product-open p, .work-item p { color: var(--color-muted); margin-top: 4px; font-size: 13px; overflow-wrap: anywhere }
+.work-item span { margin-left: auto; flex: none; color: var(--color-muted); font-size: 13px }
+.work-item span { display: flex; align-items: center; gap: 3px; color: var(--jade) }
+.work-item > svg { margin-left: auto }
+.work-home svg { flex: none }
+.work-product-open .tile { width: 39px; height: 39px; flex: none }
+.work-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+  max-width: 40%;
+}
+.work-version b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.work-version small { color: var(--color-muted); font-size: 12px; border-radius: 5px; padding: 3px 7px; background: var(--tint) }
+.work-version small[data-state=editing] { color: var(--amber); background: var(--amber-soft) }
+.work-version small[data-state=current] { color: var(--jade); background: var(--soft) }
+.work-drafts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0 14px;
+  border-top: 1px solid var(--faint);
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.work-drafts a { padding: 5px 9px; border-radius: 6px; color: var(--jade); background: var(--tint); display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere }
+.work-drafts a:hover { background: var(--soft) }
+.work-empty { min-height: 176px; display: grid; place-items: center; align-content: center; gap: 12px; color: var(--color-muted) }
+.work-muted { padding: 23px 20px }

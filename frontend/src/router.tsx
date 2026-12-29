@@ -1,12 +1,13 @@
 import { Feedback } from '@/components/ui/feedback'
 import { ViewMemory } from './shared/HistoryView'
 import { Workspace } from './shared/Workspace'
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense } from 'react'
 import { SessionGate, useWork } from './work/Session'
-const MyWork = lazy(() => import('./work/Forms').then((m) => ({ default: m.MyWork })))
+const MyWork = lazy(() => import('./work/MyWork'))
+const Notes = lazy(() => import('./work/Notes'))
 const Settings = lazy(() => import('./settings/Settings'))
 import {
-  useNavigate,
+  Navigate,
   createRootRoute,
   createRoute,
   createRouter,
@@ -82,31 +83,7 @@ function Shell() {
   )
 }
 function Home() {
-  const { a, w } = useWork()
-  if (w.identity) return <DirectoryHome />
-  if (!a.writer) return <PersonalHome to={a.admin ? '/accounts' : '/work'} />
-  return <DirectoryHome />
-}
-
-function PersonalHome({ to }: { to: '/accounts' | '/work' | '/profile' }) {
-  const navigate = useNavigate()
-  const requested = useRef<string | null>(null)
-  // The root stays mounted while its destination loads. Do not restart the
-  // transition on each workspace render or StrictMode effect replay.
-  useEffect(() => {
-    if (requested.current === to) return
-    requested.current = to
-    void navigate({ to, replace: true })
-  }, [navigate, to])
-  return (
-    <State>
-      {to === '/accounts'
-        ? '正在打开账号与权限…'
-        : to === '/profile'
-          ? '正在打开个人中心…'
-          : '正在打开我的工作…'}
-    </State>
-  )
+  return <Navigate to="/work" replace />
 }
 function DirectoryHome() {
   const products = useRead<{ items: Row[] }>('products')
@@ -115,6 +92,8 @@ function DirectoryHome() {
 }
 const root = createRootRoute({ component: Layout, notFoundComponent: Invalid })
 const home = createRoute({ getParentRoute: () => root, path: '/', component: Home })
+const directory = createRoute({ getParentRoute: () => root, path: '/products', component: DirectoryHome })
+const notes = createRoute({ getParentRoute: () => root, path: '/work/notes', component: Notes })
 const newProduct = createRoute({
   getParentRoute: () => root,
   path: '/products/new',
@@ -197,6 +176,8 @@ export const router = createRouter({
     original,
     assistantPage,
     home,
+    directory,
+    notes,
     newProduct,
     product,
     release,

@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('产品筛选共用菜单，键盘退出、清空条件和悬停均不改变选择', async ({ page: p }) => {
-  await p.goto('/')
+  await p.goto('/products')
   const field = combo(p, '产品分型')
   await field.click()
   const list = p.getByRole('listbox')
@@ -96,7 +96,7 @@ test('公共登记可筛出未纳入的原件，不改变已发布版本的固�
 })
 test('项目条件按关联产品归组，空结果可恢复；助手建议跟随检索产品', async ({ page: p }) => {
   await p.goto('/projects')
-  const project = p.getByRole('link', { name: /高原工作台/ })
+  const project = p.getByRole('main').getByRole('link', { name: /高原工作台/ })
   await expect(project).toBeVisible()
   await pick(combo(p, '关联产品筛选'), 'p-2')
   await expect(p.getByText(/没有匹配项目/)).toBeVisible()
@@ -129,7 +129,7 @@ test('已选发布版只跟随同一产品的当前会话，返回名录后保�
   const title = p.getByRole('heading', { name: '统一工作台' })
   await title.click()
   await expect(p).toHaveURL(/releases\/r1$/)
-  await p.goto('/')
+  await p.goto('/products')
   await title.click()
   await expect(p).toHaveURL(/releases\/r2$/)
 })
@@ -227,14 +227,16 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
     return out
   }
   const ready: Record<string, string> = {
-    '/': '.catalog-row',
+    '/': '.work-products',
+    '/products': '.catalog-row',
     '/products/new': 'form .modal-footer',
     '/products/p-1/releases/r2': '.domain',
     '/assets': '.kind-list button',
     '/projects': '.project-row:not(.list-heading)',
     '/projects/west': '.project-detail .page-head',
     '/operations': '.ops-row',
-    '/work': '.work-page .directory-list',
+    '/work': '.work-products .work-product-open',
+    '/work/notes': '.memo-source .cm-content',
     '/profile': '.profile-basics',
     '/settings/workspace': '.settings-config .panel',
     能力与资产: '.cap-group button',
@@ -247,6 +249,7 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
   }
   const pages: [string, string[]][] = [
     ['/', []],
+    ['/products', []],
     ['/products/new', []],
     [
       '/products/p-1/releases/r2',
@@ -257,6 +260,7 @@ test('相邻可高亮条目之间保留间距', async ({ page }) => {
     ['/projects/west', []],
     ['/operations', []],
     ['/work', []],
+    ['/work/notes', []],
     ['/profile', []],
     ['/settings/workspace', []],
   ]

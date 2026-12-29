@@ -1,7 +1,8 @@
 import { ActionTips } from '@/components/ui/ActionTips'
+import { useView } from './HistoryView'
 import { UserCard } from './UserCard'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useLinkProps, useLocation, useNavigate, useParams } from '@tanstack/react-router'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   ArrowUpRight,
@@ -15,8 +16,10 @@ import {
   FolderKanban,
   House,
   LayoutGrid,
+  MessageSquareText,
   Monitor,
   Network,
+  NotebookPen,
   PanelLeft,
   Plus,
   Search,
@@ -26,9 +29,10 @@ import {
   X,
 } from 'lucide-react'
 import { useWork } from '@/work/Session'
+import { canOwnProduct, type BusinessRole } from '@/work/types'
 import { ReleaseDialog } from '@/components/ReleaseDialog'
 import type { ReleaseLocation } from '@/location'
-import { useDestination, useNavigation, type Navigation, type ProductSummary } from './navigation'
+import { useDestination, useNavigation, type Navigation, type ProjectSummary } from './navigation'
 import { useRead } from './api'
 import type { Directory } from '@/product/model'
 
@@ -42,14 +46,22 @@ export function ProductIcon({ index = 0 }: { index?: number }) {
   )
 }
 type Tool = 'search' | 'question' | 'help' | 'inbox'
-const Tools = createContext<{ open: (tool: Tool) => void; asking: boolean }>({
+const Tools = createContext<{
+  open: (tool: Tool) => void
+  asking: boolean
+  projectTab?: string
+  openProjectTab: (tab: string | undefined) => void
+  setAssistantScope: (product?: string) => void
+}>({
+  openProjectTab: () => {},
+  setAssistantScope: () => {},
   open: () => {},
   asking: false,
 })
 export const useTools = () => useContext(Tools)
 const pages = [
   { name: '我的工作', to: '/work', icon: House },
-  { name: '产品管理', to: '/', icon: LayoutGrid },
+  { name: '产品管理', to: '/products', icon: LayoutGrid },
   { name: '资产中心', to: '/assets', icon: Box },
   { name: '项目管理', to: '/projects', icon: FolderKanban },
   { name: '运营分析', to: '/operations', icon: ChartNoAxesCombined },
@@ -94,66 +106,60 @@ function ScrolledVersion({ version }: { version: string }) {
     </button>
   )
 }
-function Branch({
-  product,
-  index,
-  nav,
-  selected,
-}: {
-  product: ProductSummary
-  index: number
-  nav: Navigation
-  selected: boolean
+function Branch({ name, current, child, caption, children }: {
+  name: string
+  current: boolean
+  child?: string
+  caption: ReactNode
+  children: ReactNode
 }) {
-  const destination = useDestination()
-  const [open, toggle] = useState(selected)
+  const [open, toggle] = useState(current || !!child)
   useEffect(() => {
-    if (selected) toggle(true)
-  }, [selected])
-  const rank = (p: Navigation['projects'][number]) =>
-    product.releases.findIndex((r) => p.bindings.some((b) => b.releaseId === r.id))
-  const projects = nav.projects
-    .filter((p) => p.bindings.some((b) => b.productId === product.id))
-    .sort((a, b) => rank(a) - rank(b))
+    if (current || child) toggle(true)
+  }, [current, child])
   return (
     <div className="tree-branch">
-      <div className={'tree-caption ' + (selected ? 'selected' : '')}>
-        {projects.length || product.drafts.length ? (
-          <button
-            aria-expanded={open}
-            aria-label={(open ? '收起' : '展开') + product.name}
-            data-fn-tip={open ? '收起产品目录' : '展开产品目录'}
-            onClick={() => toggle(!open)}
-          >
-            {open ? <ChevronDown /> : <ChevronRight />}
-          </button>
-        ) : (
-          <span className="leaf-space" />
-        )}
-        <Link {...destination(product)}>
-          <ProductIcon index={index} />
-          <span>{product.name}</span>
-        </Link>
+      <div className={current ? 'tree-caption selected' : 'tree-caption'}>
+        <button type="button" aria-expanded={open} aria-label={(open ? '收起' : '展开') + name}
+          data-fn-tip={open ? '收起目录' : '展开目录'} onClick={() => toggle(!open)}>
+          {open ? <ChevronDown /> : <ChevronRight />}
+        </button>
+        {caption}
       </div>
-      {open && projects.length > 0 && (
-        <div className="leafs">
-          {projects.map((p) => (
-            <Link key={p.id} to="/projects/$projectId" params={{ projectId: p.id }} data-fn-tip={p.name}>
-              <Folder size={14} />
-              <span>{p.name}</span>
-              <small>{p.bindings.find((b) => b.productId === product.id)?.version}</small>
-            </Link>
-          ))}
-        </div>
-      )}
-      {open &&
-        product.drafts.map((d) => (
-          <Link className="draft-leaf" key={d.id} to="/editions/$draftId" params={{ draftId: d.id }}>
-            <BookOpen size={13} />
-            {d.label} · 工作稿
-          </Link>
-        ))}
+      {open && <div className="leafs">{children}</div>}
     </div>
+  )
+}
+
+function ProjectBranch({ project, current, chat }: { project: ProjectSummary; current: boolean; chat: boolean }) {
+  const navigate = useNavigate()
+  const { openProjectTab } = useTools()
+  const target = { to: '/projects/$projectId' as const, params: { projectId: project.id } }
+  // The detail and conversation share a route. Only the visible destination is current.
+  const link = useLinkProps({
+    ...target,
+    onClick(event) {
+      if (!current || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      openProjectTab(undefined)
+    },
+  })
+  return (
+    <Branch name={project.name} current={current && !chat} child={chat ? 'chat' : undefined}
+      caption={
+        <a {...link} className="project-caption" aria-current={current && !chat ? 'page' : undefined}
+          data-status={current && !chat ? 'active' : undefined} data-fn-tip={project.name}>
+          <span className="tile"><Folder size={14} /></span>
+          <span>{project.name}</span>
+          {project.bindings.length === 1 && <small>{project.bindings[0]!.version}</small>}
+        </a>
+      }>
+      <button type="button" aria-label={project.name + '的 AI 会话'} aria-current={chat ? 'page' : undefined}
+        onClick={() => current ? openProjectTab('交付智能体')
+          : void navigate({ ...target, state: { projectConversation: project.id } })}>
+        <MessageSquareText size={14} />AI 会话
+      </button>
+    </Branch>
   )
 }
 
@@ -255,7 +261,7 @@ function Overlay({
           ) : w.identity ? (
             <div className="help-list">
               <h3>我的工作与产品管理</h3>
-              <p>个人想法仅本人可见。选择产品后，负责人和协作者可以编写版本草稿。其他成员可以查看基本信息和已发布版本。</p>
+              <p>工作区可切换产品和项目。展开产品可继续编辑工作稿。点右上角的笔记本图标打开个人备忘录。选择产品后，负责人和协作者可以编写版本草稿。其他成员可以查看基本信息和已发布版本。</p>
               <h3>个人中心</h3>
               <p>点击左下角头像可修改密码、查看本人记录或退出登录。点击齿轮打开设置。</p>
               {a.admin && (
@@ -285,7 +291,7 @@ function Overlay({
             <div className="help-list">
               <h3>查看产品</h3>
               <p>
-                从左侧工作区进入产品，选择版本套餐。「产品资产」查看最新原件，「整版清单」查看本版的固定修订。右上角的版本链接可复制或打开指定版本。
+                在左侧工作区切换产品或项目，展开目录可打开对应的 AI 会话。「产品资产」查看最新原件，「整版清单」查看本版的固定修订。右上角的版本链接可复制或打开指定版本。
               </p>
               <h3>创建和维护版本</h3>
               <p>
@@ -322,12 +328,12 @@ export function Workspace({
   current?: ReleaseLocation
   bad: boolean
 }) {
-  const { a, w, suspended } = useWork()
+  const { a, w, s, suspended } = useWork()
   const location = useLocation()
   const navigate = useNavigate()
   const { productId, projectId, draftId } = useParams({ strict: false })
   const section = location.pathname.split('/')[1] ?? ''
-  const { data, error } = useNavigation()
+  const { data, error, refetch } = useNavigation()
   const nav = error || !data ? blank : data
   const project = nav.projects.find((p) => p.id === projectId)
   const product = nav.products.find((p) => p.id === productId || p.drafts.some((d) => d.id === draftId))
@@ -336,7 +342,7 @@ export function Workspace({
   const visibleVersion = !suspended && !bad && product?.releases.find((x) => x.id === current?.releaseId)
   const [tool, set] = useState<Tool>()
   const [collapsed, fold] = useState(false)
-  const visiblePages = pages.filter((p) => w.identity ? p.to === '/' || p.to === '/work' : a.writer || p.to === '/work')
+  const visiblePages = pages.filter((p) => w.identity ? p.to === '/products' || p.to === '/work' : a.writer || p.to === '/work')
   const labels: Record<string, string> = {
     assistant: a.admin && !a.writer ? '系统设置' : '智能助手',
     editions: '版本工作稿',
@@ -345,18 +351,22 @@ export function Workspace({
     profile: '设置',
   }
   const page = pages.find(
-    (p) => p.to === (section === 'products' || section === 'editions' ? '/' : '/' + section),
+    (p) => p.to === (section === 'products' || section === 'editions' ? '/products' : '/' + section),
   )
-  const home =
-    w.identity
-      ? ('/' as const)
-      : a.writer
-        ? ('/' as const)
-        : a.admin
-          ? ('/accounts' as const)
-          : ('/work' as const)
+  const home = '/work' as const
   const count = nav.tasks.length
-  const standalone = nav.projects.filter((x) => x.bindings.length === 0)
+  const destination = useDestination()
+  const initial = section === 'projects' ? 'project' : ['products', 'editions', 'assistant'].includes(section)
+    ? 'product' : a.businessRoles?.[0] ?? 'product'
+  const [mode, switchMode] = useView<BusinessRole>('workspace-mode', initial, false)
+  // Location state and pathname arrive together, before the project's route params can settle.
+  const projectChat = location.state.projectConversation
+  const [projectTab, openProjectTab] = useView<string | undefined>('project-section',
+    projectChat && location.pathname === '/projects/' + projectChat ? '交付智能体' : undefined, false)
+  const [assistantScope, setAssistantScope] = useState<string>()
+  const canChat = !w.identity && a.writer
+  const projectUnavailable = mode === 'project' && w.identity
+  const atObject = !!(draftId || productId || projectId)
   const inVersion = !bad && !!(visibleVersion || draft)
   // A pending or missing navigation record cannot change a scoped route into a general chat.
   const assistantBlocked =
@@ -384,7 +394,7 @@ export function Workspace({
       if (section === 'assistant') {
         document.querySelector<HTMLTextAreaElement>('.assistant-page textarea[name="question"]')?.focus()
       } else if (project) {
-        document.getElementById('project-assistant')?.click()
+        openProjectTab('交付智能体')
         requestAnimationFrame(() =>
           document.querySelector<HTMLInputElement>('input[name="question"]')?.focus(),
         )
@@ -419,7 +429,8 @@ export function Workspace({
     return () => window.removeEventListener('keydown', key)
   })
   return (
-    <Tools.Provider value={{ open, asking: !assistantBlocked && tool === 'question' }}>
+    <Tools.Provider value={{ open, asking: !assistantBlocked && tool === 'question',
+      projectTab, openProjectTab, setAssistantScope }}>
       {!suspended && <ActionTips />}
       <div
         className={
@@ -447,7 +458,7 @@ export function Workspace({
             {visiblePages.map(({ name, to, icon: Icon }) => (
               <Link
                 key={to}
-                className={'nav ' + (page?.to === to ? 'selected' : '')}
+                className={'nav ' + (!atObject && page?.to === to ? 'selected' : '')}
                 to={to}
                 aria-label={name}
                 activeOptions={{ exact: true }}
@@ -459,44 +470,72 @@ export function Workspace({
             ))}
           </nav>
           {(a.writer || w.identity) && (
-            <div className="legend">
-              工作区
-              <button
-                className="tool"
-                data-fn-tip="搜索工作区"
-                aria-label="搜索工作区"
-                onClick={() => open('search')}
-              >
-                <Search />
-              </button>
-              {a.businessRoles?.includes('product') && (
-                <Link className="tool" data-fn-tip="新建产品" to="/products/new" aria-label="新建产品">
-                  <Plus />
-                </Link>
-              )}
-            </div>
+            <>
+              <div className="legend">
+                工作区
+                {!projectUnavailable && (
+                  <button className="tool" data-fn-tip="搜索工作区" aria-label="搜索工作区" onClick={() => open('search')}>
+                    <Search />
+                  </button>
+                )}
+                {mode === 'product' && canOwnProduct(a, s.presetEnabled) && (
+                  <Link className="tool" data-fn-tip="新建产品" to="/products/new" aria-label="新建产品">
+                    <Plus />
+                  </Link>
+                )}
+              </div>
+              <div className="workspace-modes" role="group" aria-label="工作区模式">
+                <button type="button" aria-pressed={mode === 'product'} onClick={() => switchMode('product')}>
+                  <Monitor size={14} />产品
+                </button>
+                <button type="button" aria-pressed={mode === 'project'} onClick={() => switchMode('project')}>
+                  <FolderKanban size={14} />项目
+                </button>
+              </div>
+            </>
           )}
           <div className="tree">
-            {nav.products.map((p, i) => (
-              <Branch
-                key={p.id}
-                index={i}
-                product={p}
-                nav={nav}
-                selected={p.id === product?.id || !!project?.bindings.some((x) => x.productId === p.id)}
-              />
-            ))}
-            {standalone.length > 0 && (
-              <details>
-                <summary>独立项目</summary>
-                {standalone.map((p) => (
-                  <Link className="nav" to="/projects/$projectId" key={p.id} params={{ projectId: p.id }}>
-                    <Folder />
-                    {p.name}
-                  </Link>
-                ))}
-              </details>
-            )}
+            {projectUnavailable ? (
+              <p className="tree-note">项目工作区尚未接入</p>
+            ) : error ? (
+              <div className="tree-note">目录暂时无法读取 <button className="link" onClick={() => void refetch()}>重试</button></div>
+            ) : !data ? (
+              <p className="tree-note">正在读取工作区…</p>
+            ) : mode === 'project' ? (
+              nav.projects.length ? nav.projects.map((p) => (
+                <ProjectBranch key={p.id} project={p} current={p.id === project?.id}
+                  chat={p.id === project?.id && projectTab === '交付智能体'} />
+              )) : <p className="tree-note">暂无可访问的项目</p>
+            ) : nav.products.length ? nav.products.map((p, i) => {
+              const selected = p.id === product?.id
+              const chat = canChat && section === 'assistant' && p.id === assistantScope
+              const target = destination(p)
+              // With no release the product page resolves the draft. Its child owns the draft URL.
+              const parent = target.to === '/editions/$draftId'
+                ? { to: '/products/$productId' as const, params: { productId: p.id } } : target
+              return (
+                <Branch key={p.id} name={p.name} current={selected && !draft}
+                  child={chat ? 'chat' : selected ? draft?.id : undefined}
+                  caption={
+                    <Link {...parent} activeOptions={{ exact: true }} data-fn-tip={p.name}>
+                      <ProductIcon index={i} />
+                      <span>{p.name}</span>
+                    </Link>
+                  }>
+                  {p.drafts.map((d) => (
+                    <Link key={d.id} className="draft-leaf" to="/editions/$draftId" params={{ draftId: d.id }}>
+                      <BookOpen size={14} /><span>{d.label} · 工作稿</span>
+                    </Link>
+                  ))}
+                  {canChat ? (
+                    <button type="button" aria-label={p.name + '的 AI 会话'} aria-current={chat ? 'page' : undefined}
+                      onClick={() => void navigate({ to: '/assistant', state: { assistantProduct: p.id } })}>
+                      <MessageSquareText size={14} />AI 会话
+                    </button>
+                  ) : <span className="tree-note">AI 会话尚未接入</span>}
+                </Branch>
+              )
+            }) : (a.writer || w.identity) && <p className="tree-note">暂无可访问的产品</p>}
           </div>
           <UserCard help={() => open('help')} />
         </aside>
@@ -513,6 +552,7 @@ export function Workspace({
             <Link to={home}>{w.config.name}</Link>
             <ChevronRight size={15} />
             {page ? <Link to={page.to}>{page.name}</Link> : labels[section]}
+            {location.pathname === '/work/notes' && <><ChevronRight size={15} /><b className="crumb">个人备忘录</b></>}
             {creating && (
               <>
                 <ChevronRight size={15} />
@@ -558,6 +598,17 @@ export function Workspace({
                   <Search />
                 </button>
               )}
+              <Link
+                className="tool"
+                to="/work/notes"
+                aria-label="打开个人备忘录"
+                data-fn-tip="个人备忘录"
+                onClick={(event) => {
+                  if (location.pathname === '/work/notes') event.preventDefault()
+                }}
+              >
+                <NotebookPen aria-hidden />
+              </Link>
               {(a.writer || w.identity) && !suspended && (
                 <ReleaseDialog
                   current={visibleVersion ? current : undefined}
@@ -603,7 +654,7 @@ export function Workspace({
               <section className="stack">
                 <h1>当前账号没有此页面的访问权限</h1>
                 <Link to={home} className="link">
-                  {a.admin ? '进入账号管理' : w.identity ? '进入个人中心' : '进入我的工作'}
+                  进入我的工作
                 </Link>
               </section>
             )}

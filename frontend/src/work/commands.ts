@@ -24,7 +24,7 @@ type Write = {
   message: string
   local?: boolean
 }
-export type Intent = { complete?: () => void; op: string; f: Fields; key: string; seq: number; write?: Write }
+export type Intent = { complete?: (createdId?: string) => void; op: string; f: Fields; key: string; seq: number; write?: Write }
 function requireText(s: string | undefined) {
   if (!s?.trim()) throw new Failure('INVALID_INPUT', '缺少输入或操作依据，请核对后再提交。')
   return s
@@ -636,7 +636,11 @@ export async function sendPrepared(intent: Intent, headers: Headers): Promise<Ou
   const init = { method: 'POST', headers: h, body: JSON.stringify(write.body) }
   if (write.local) return sample<Outcome>(write.path, init)
   try {
-    await request(write.path, init)
+    const result = await request<{ id?: string }>(write.path, init)
+    if (intent.op === 'startIntake') {
+      if (!result?.id) throw new Failure('RESULT_UNKNOWN', '请核对备忘保存结果。')
+      return { key, message: write.message, id: result.id }
+    }
   } catch (e) {
     if (
       intent.op === 'confirmCapability' &&
@@ -723,8 +727,13 @@ export async function lookup(intent: Intent, headers: Headers) {
     headers,
     body: JSON.stringify({ operationId, scope: write.scope, key }),
   })
-  if (result.state === 'committed' && result.operationId === operationId)
+  if (result.state === 'committed' && result.operationId === operationId) {
+    if (result.operationId === 'startIntake') {
+      if (!result.result?.id) return
+      return { key, message: write.message, id: result.result.id }
+    }
     return { key, message: write.message }
+  }
   if (result.state === 'rejected' && result.operationId === operationId)
     throw new Failure('REJECTED', '原命令已拒绝，请核对并重新提交。')
 }

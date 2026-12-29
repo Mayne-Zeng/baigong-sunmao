@@ -699,6 +699,17 @@
   padding: 12px 0;
   border-top: 1px solid var(--color-line);
 }
+/* The edit footer owns the bottom inset, including when it sticks during scrolling. */
+.dialog.feature-editor.feature-narrow {
+  padding-bottom: 0;
+}
+.feature-narrow form.command.actions {
+  margin-bottom: 0;
+}
+.feature-narrow .command > .modal-footer {
+  bottom: 0;
+  padding-block: 16px;
+}
 .dialog.feature-editor {
   max-width: calc(100vw - 56px);
   max-height: calc(100vh - 64px);

@@ -58,6 +58,7 @@ export type Props = {
   filter: string
   setFilter: (s: string) => void
   cap: string
+  linkedCap?: string
   selectCap: (s: string) => void
   kind: string
   setKind: (s: string) => void

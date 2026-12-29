@@ -137,7 +137,7 @@ export function NewProduct() {
         <Feedback tone="info">
           {note
             ? '已将个人想法带入业务范围。创建后所有成员可见，请先删去私人内容。个人稿不会改变。'
-            : '个人稿已变更或无法读取，请返回我的工作重新选择。'}
+            : '个人稿已变更或无法读取，请返回个人备忘录重新选择。'}
         </Feedback>
       )}
       <CommandForm
@@ -145,7 +145,7 @@ export function NewProduct() {
         data={{ productId }}
         checks={checks}
         label="创建产品"
-        cancel={() => void navigate({ to: idea ? '/work' : '/' })}
+        cancel={() => void navigate({ to: idea ? '/work/notes' : '/products' })}
         onSaved={async () => {
           // The product and its first working draft already exist; open the draft directly.
           const { data } = await nav.refetch()

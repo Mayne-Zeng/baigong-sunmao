@@ -35,7 +35,11 @@ for (const width of [1024, 1440])
     await action(p, '创建产品').click()
     await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
     await expect(p.locator('.product-tabs button')).toHaveCount(8)
-    await expect(p.locator('.tree-caption.selected')).toContainText('服务样本')
+    const branch = p.locator('.tree-branch').filter({ has: p.locator('.draft-leaf.active') })
+    await expect(branch.locator('.tree-caption')).toContainText('服务样本')
+    await expect(branch.locator('.draft-leaf')).toHaveText('V1.0 · 工作稿')
+    await expect(p.locator('.shell > aside [aria-current=page]')).toHaveCount(1)
+    await expect(p.locator('.shell > aside .selected')).toHaveCount(0)
     await expect(p.locator('header .crumb-version')).toHaveCount(0)
     await tab(p, '整版清单')
     await action(p, '完善产品信息').click()
@@ -119,10 +123,10 @@ test('换版后重比同一候选，个人操作不使预览失效，稿件可�
   await expect(p.getByText('0 项待处理')).toBeVisible()
   await action(p, '预览整版').click()
   await expect(action(p, '确认发布')).toBeVisible()
-  await p.goto('/work')
+  await p.goto('/work/notes')
   await p.getByLabel('新的想法').fill('记录编辑区反馈')
   await action(p, '保存个人稿').click()
-  await expect(p.getByText(/已保存原话/)).toBeVisible()
+  await expect(p.getByLabel('原话', { exact: true })).toHaveText('记录编辑区反馈')
   await p.goto(draft)
   await tab(p, '整版清单')
   await expect(action(p, '确认发布')).toBeVisible()
@@ -142,9 +146,16 @@ test('直接打开多稿产品选中所属分支，高亮项间隔至少三像�
   await inherit(p)
   await inherit(p, 'V3.1')
   await p.reload()
-  const branch = p.locator('.tree-branch').filter({ has: p.locator('.tree-caption.selected') })
+  const branch = p.locator('.tree-branch').filter({ has: p.locator('.draft-leaf.active') })
+  await expect(branch.locator('.tree-caption')).toContainText('统一工作台')
+  await expect(branch.locator('.tree-caption button')).toHaveAttribute('aria-expanded', 'true')
+  await expect(p.locator('.shell > aside .selected')).toHaveCount(0)
   const drafts = branch.locator('.draft-leaf')
   await expect(drafts).toHaveCount(2)
+  const parent = (await branch.locator('.tree-caption').boundingBox())!
+  const leaf = (await drafts.first().boundingBox())!
+  expect(leaf.x - parent.x).toBeGreaterThanOrEqual(24)
+  await expect(p.locator('.shell > aside [aria-current=page]')).toHaveCount(1)
   await drafts.last().hover()
   await expect(drafts.first()).toHaveClass(/active/)
   for (const rows of [drafts, p.locator('.tree-caption'), p.locator('aside nav .nav')]) {
@@ -434,7 +445,7 @@ test('撤回与重新起批保留导入前的复测历史，不恢复旧复测�
   await fill('业务域 1', '订单')
   await fill('能力名称 1', '查询订单')
   await fill('业务说明 1', '核对订单')
-  await click('确认加入本稿 · 1')
+  await click('加入本稿')
   await p.getByText('批量调整引用与运行依赖').click()
   await tab(p, '产品资产')
   await click('从资产中心引入')
@@ -481,4 +492,51 @@ test('撤回与重新起批保留导入前的复测历史，不恢复旧复测�
   await tab(p, '整版清单')
   await expect(p.locator('#use-checks')).toContainText('待复测')
   await expect(p.locator('#use-checks')).not.toContainText('prior-case')
+})
+
+test('新建和编辑能力等待保存回执时锁定本次提交的字段', async ({ page: p }) => {
+  await inherit(p)
+  await tab(p, '能力与资产')
+  const field = (name: string) => p.getByLabel(name, { exact: true })
+  const save = async (name: string, check: () => Promise<void>) => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => { release = resolve })
+    const endpoint = '**/api/sample/actions/maintain-product'
+    await p.route(endpoint, async (route) => {
+      const response = await route.fetch()
+      await hold
+      await route.fulfill({ response })
+    }, { times: 1 })
+    const sent = p.waitForRequest(endpoint)
+    await action(p, name).click()
+    await sent
+    try {
+      await check()
+    } finally {
+      release()
+    }
+    await expect(p.getByRole('dialog')).toHaveCount(0)
+  }
+  await action(p, '新建能力').click()
+  await field('业务域 1').fill('客户')
+  await field('能力名称 1').fill('确认客户')
+  await field('业务说明 1').fill('核对客户资料')
+  await action(p, '拆分').click()
+  const second = p.getByRole('checkbox', { name: /2.*手动录入/ })
+  await second.uncheck()
+  await save('确认加入本稿 · 1', async () => {
+    await expect(field('业务说明 1')).not.toBeEditable()
+    await expect(action(p, '再加一条')).toBeDisabled()
+    await expect(action(p, '拆分').first()).toBeDisabled()
+    await expect(action(p, '全选')).toBeDisabled()
+    await expect(second).toBeDisabled()
+  })
+  await expect(p.locator('.function-body')).toContainText('核对客户资料')
+  await action(p, '编辑功能').click()
+  await field('业务定义').fill('确认客户资料')
+  await save('保存到本稿', async () => {
+    await expect(field('业务定义')).not.toBeEditable()
+    await expect(field('功能名称')).not.toBeEditable()
+  })
+  await expect(p.locator('.function-body')).toContainText('确认客户资料')
 })

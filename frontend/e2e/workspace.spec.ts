@@ -1,9 +1,10 @@
 import { pick } from './select'
 import { test, expect } from '@playwright/test'
-import { login } from './auth'
+import { login, loginHome } from './auth'
 
-test('登录进入当前版，首页可按引用范围、八类与能力下钻', async ({ page }) => {
-  await login(page)
+test('从我的工作进入当前版，产品首页可按引用范围、八类与能力下钻', async ({ page }) => {
+  await loginHome(page)
+  await page.getByRole('main').getByRole('link', { name: /统一工作台/ }).click()
   await expect(page).toHaveURL(/products\/p-1\/releases\/r2$/)
   const main = page.getByRole('main')
   await expect(main.getByText('六项公共标准', { exact: true })).toHaveCount(0)
@@ -55,6 +56,8 @@ test('侧栏、搜索、智能助手和项目实例保持当前对象', async ({
   await dock.getByRole('link', { name: /高原工作台/ }).click()
   await expect(main.getByRole('heading', { name: '高原工作台' })).toBeVisible()
   await expect(main.locator('.facts-strip')).toContainText('V1.0')
+  await page.getByRole('group', { name: '工作区模式' }).getByRole('button', { name: '产品' }).click()
+  await expect(main.getByRole('heading', { name: '高原工作台' })).toBeVisible()
   await page.getByRole('complementary').getByRole('link', { name: '统一工作台', exact: true }).click()
   await main
     .locator('.product-tabs')
@@ -144,7 +147,7 @@ test('首页下钻重置矩阵视图，历史记录分别保留每版的筛选',
   await expect(search).toHaveValue('订单')
   await page.goForward()
   await expect(search).toHaveValue('客户')
-  await page.goto('/')
+  await page.goto('/products')
   await main.getByLabel('搜索产品').fill('统一')
   await main.getByRole('heading', { name: '统一工作台' }).click()
   await page.goBack()

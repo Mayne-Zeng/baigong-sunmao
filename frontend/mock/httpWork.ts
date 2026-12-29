@@ -355,7 +355,7 @@ function mutate(db: Workspace, a: Person, call: Call, traceId: string): unknown 
     case 'actIntake':
       throw Object.assign(new Error('请在产品管理中新建产品'), { code: 'INVALID_INPUT' })
     case 'editIntake': {
-      const n = need(work(db, a).notes.find((n) => n.id === params.intakeId))
+      const n = need(db.notes.find((n) => n.id === params.intakeId && n.owner === a.id))
       version(call, n.seq)
       const { contentRef } = body as Wire.IntakeEdit
       execute({ id: n.id, statement: ref('content', n.id, contentRef), contentRef })

@@ -132,7 +132,7 @@ async function draft(p: Page) {
 }
 test('P01 产品列表筛选、空结果、历史版和创建取消', async ({ page: p }) => {
   await login(p)
-  await p.goto('/')
+  await p.goto('/products')
   const mine = p.locator('.segmented button').filter({ hasText: '我负责的' })
   const all = p.locator('.segmented button').filter({ hasText: '全部产品' })
   await mine.click()
@@ -153,7 +153,7 @@ test('P01 产品列表筛选、空结果、历史版和创建取消', async ({ p
   await click(p, '清除筛选')
   await p.locator('.catalog-actions').getByText('V1.0 · 历史发布').click()
   await expect(p.getByText('历史发布 · 只读')).toBeVisible()
-  await p.goto('/')
+  await p.goto('/products')
   await p.locator('main').getByText('新建产品', { exact: true }).click()
   await click(p, '创建产品')
   await expect(field(p, '产品名称')).toBeFocused()
@@ -166,7 +166,7 @@ test('P01 产品列表筛选、空结果、历史版和创建取消', async ({ p
   await expect(p.locator('.catalog-row')).toHaveCount(2)
   await logout(p)
   await signInHere(p, 'member')
-  await p.goto('/')
+  await p.goto('/products')
   await expect(p.locator('.catalog-row').first()).toBeVisible()
   await mine.click()
   await expect(p.locator('.catalog-row')).toHaveCount(0)
@@ -837,7 +837,7 @@ test('P11 零版本、空功能三入口、发布检查跳转', async ({ page: p
     .first()
     .click()
   await expect(p.locator('.check-actions')).toBeVisible()
-  await p.goto('/')
+  await p.goto('/products')
   await p
     .locator('.catalog-actions a')
     .filter({ hasText: /工作稿/ })

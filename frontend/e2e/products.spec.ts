@@ -11,7 +11,7 @@ import { expect, test } from '@playwright/test'
 const url = '/products/p-1/releases/'
 test('产品列表、固定清单、复制、历史和筛选上下文', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto('/')
+  await page.goto('/products')
   await page.getByRole('heading', { name: '统一工作台' }).click()
   await page.getByText(/V2.0.*当前发布/).click()
   await expect(page.getByText('群组成员查询', { exact: true })).toBeVisible()
@@ -147,7 +147,7 @@ test('列表失败时仍可诊断', async ({ page }) => {
   await page.route('**/internal/health/ready', (r) =>
     r.fulfill({ json: { status: 'UP', assistant: 'UNAVAILABLE' } }),
   )
-  await page.goto('/')
+  await page.goto('/products')
   await expect(page.getByRole('alert')).toBeVisible()
   await serviceStatus(page)
   await expect(page.getByText('已就绪')).toBeVisible()

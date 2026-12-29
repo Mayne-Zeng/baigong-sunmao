@@ -285,6 +285,8 @@ test('新增个人账号首次改密后可登录，撤销账号后历史登录�
 
 test('协作成员可在助手查看本人用量，不能修改系统模型策略', async ({ page }) => {
   await login(page, 'member')
+  await page.locator('.tree-caption').getByRole('link', { name: '统一工作台', exact: true }).click()
+  await expect(page.getByLabel('选择版本')).toBeVisible()
   await page.getByRole('button', { name: '智能助手', exact: true }).click()
   await page.getByRole('link', { name: '完整会话' }).click()
   const usage = page.waitForResponse((r) => r.url().endsWith('/api/v1/models/usage'))

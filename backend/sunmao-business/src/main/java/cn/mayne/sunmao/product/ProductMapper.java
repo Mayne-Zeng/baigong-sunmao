@@ -1,5 +1,6 @@
 package cn.mayne.sunmao.product;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
@@ -7,8 +8,11 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 interface ProductMapper {
-    record Intake(String id, String statement, long seq) {}
-    String INTAKE = "SELECT public_id::text,statement,lock_version FROM product_intake WHERE org_id=#{org} AND created_by=#{user}";
+    record Intake(String id, String statement, long seq, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+    String INTAKE = """
+        SELECT public_id::text,statement,lock_version,created_at,updated_at
+        FROM product_intake WHERE org_id=#{org} AND created_by=#{user}
+        """;
     @Select(INTAKE + " ORDER BY updated_at DESC,id DESC")
     List<Intake> notes(long org, long user);
     @Select(INTAKE + " AND public_id=#{ref}::uuid")
@@ -155,6 +159,22 @@ interface ProductMapper {
     int revise(long org, Edition e, Definition d, long user);
     @Delete("DELETE FROM capability_definition " + DEFINITION)
     int remove(long org, Edition e, Definition d);
+
+    record IntakeLink(String productId, String editionId, String capabilityId, String name,
+                      long intakeSeq, boolean editing) {}
+    @Select("""
+        SELECT p.public_id::text AS product_ref,e.public_id::text AS edition_ref,c.identity_key::text,
+               d.name,c.intake_version,e.status='editing' AS editing
+        FROM product_intake i
+        JOIN capability_intake c ON (c.org_id,c.intake_id)=(i.org_id,i.id)
+        JOIN product p ON (p.org_id,p.id)=(c.org_id,c.product_id)
+        JOIN product_edition e ON (e.org_id,e.product_id,e.id)=(c.org_id,c.product_id,c.edition_id)
+        JOIN capability_definition d ON (d.org_id,d.product_id,d.edition_id,d.identity_key)
+                                      =(c.org_id,c.product_id,c.edition_id,c.identity_key)
+        WHERE i.org_id=#{org} AND i.created_by=#{user} AND i.public_id=#{ref}::uuid
+        ORDER BY e.id DESC,d.id
+        """)
+    List<IntakeLink> intakeLinks(long org, long user, String ref);
 
     @Insert("""
         INSERT INTO capability_intake(org_id,product_id,edition_id,identity_key,intake_id,intake_version,created_by)

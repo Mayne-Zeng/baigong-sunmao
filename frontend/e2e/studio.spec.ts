@@ -93,7 +93,7 @@ test('固定代码可读，停止新采用不切换原项目', async ({ page: p 
   await expect(p.getByRole('listbox').locator('[data-value="r1"]')).toHaveCount(0)
   await p.keyboard.press('Escape')
   await click(p, '取消创建')
-  await p.getByText('高原工作台').click()
+  await p.getByRole('main').getByText('高原工作台').click()
   await expect(p.locator('.project-detail .page-head').getByText(/整版 · V1.0/)).toBeVisible()
 })
 test('文件工作稿封存后历史原文及空白保留', async ({ page: p }) => {

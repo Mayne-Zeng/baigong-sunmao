@@ -4,7 +4,6 @@ import { Feedback } from '@/components/ui/feedback'
 import { X } from 'lucide-react'
 import { useId, useCallback } from 'react'
 import { type Intent, prepare, lookup, sendPrepared } from './commands'
-import { currentVersion, type Navigation } from '@/shared/navigation'
 import { Login } from './login/Login'
 import { assemble } from './login/Joinery'
 import { sensitive } from './types'
@@ -14,7 +13,7 @@ import { State } from '@/shared/ui'
 import { request, sample, readSession, useRead, Failure } from '@/shared/api'
 import type { Fields, Outcome, Person, Session, Work } from './types'
 
-type Command = (op: string, f?: Fields, complete?: () => void, origin?: string) => Promise<boolean>
+type Command = (op: string, f?: Fields, complete?: (createdId?: string) => void, origin?: string) => Promise<boolean>
 type Context = {
   s: Session
   a: Person
@@ -23,7 +22,14 @@ type Context = {
   sign: (action: string, f?: Fields, onFailure?: (failure: Failure) => void) => void
   busy: boolean
   suspended: boolean
-  active?: { id: string; saving: boolean; notice: ReactNode; serverIssue?: FieldIssue; clear: () => void }
+  active?: {
+    id: string
+    saving: boolean
+    pending: boolean
+    notice: ReactNode
+    serverIssue?: FieldIssue
+    clear: (reason?: 'discard') => void
+  }
   detach: (id: string) => void
 }
 const Current = createContext<Context | null>(null)
@@ -49,6 +55,7 @@ export function useAction() {
   const local = active?.id === id ? active : undefined
   return {
     busy,
+    pending: !!local?.pending,
     notice: local?.notice,
     serverIssue: local?.serverIssue,
     clear: local?.clear,
@@ -58,7 +65,7 @@ export function useAction() {
       failed: !!local?.notice,
       'aria-describedby': local?.notice ? id + '-action' : undefined,
     },
-    run: (op: string, f?: Fields, complete?: () => void) => run(op, f, complete, id),
+    run: (op: string, f?: Fields, complete?: (createdId?: string) => void) => run(op, f, complete, id),
   }
 }
 export function fields(form: HTMLFormElement) {
@@ -76,6 +83,13 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState<Failure>()
   const [busy, setBusy] = useState(false)
   const identity = useRef<BroadcastChannel | null>(null)
+  const signingOut = useRef(false)
+  // A read started before logout may report an expired session after the POST succeeds.
+  // All paths in this tab must agree where the next account starts.
+  const reopen = useCallback(() => {
+    if (signingOut.current) location.replace('/work')
+    else location.reload()
+  }, [])
   useEffect(() => {
     const bc = new BroadcastChannel('sunmao-identity')
     identity.current = bc
@@ -83,7 +97,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
       document.getElementById('root')?.setAttribute('hidden', '')
       void client.cancelQueries()
       client.clear()
-      location.reload()
+      reopen()
     }
     // Only an originating auth failure broadcasts. A receiving tab never echoes it.
     const expired = () => {
@@ -97,11 +111,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
       bc.close()
       window.removeEventListener('session-ended', expired)
     }
-  }, [client])
+  }, [client, reopen])
   if (!s || auth.error)
     return <State error={auth.error} retry={auth.error ? () => void auth.refetch() : undefined} />
   async function sign(action: string, f: Fields = {}, onFailure?: (failure: Failure) => void) {
     if (!s || busy) return
+    signingOut.current = action === 'logout' && !!s.actor
     setBusy(true)
     setError(undefined)
     try {
@@ -116,41 +131,16 @@ export function SessionGate({ children }: { children: ReactNode }) {
       identity.current?.postMessage('changed')
       if (action === 'logout' || action === 'reset') {
         client.clear()
-        location.reload()
+        reopen()
         return
       }
       const next = await readSession()
-      if (action === 'login' && next.actor) {
-        await assemble()
-        if (
-          next.actor.admin &&
-          !next.actor.writer &&
-          location.pathname === '/' &&
-          !location.search &&
-          !location.hash
-        ) {
-          client.clear()
-          location.replace('/accounts')
-          return
-        }
-      }
-      if (
-        action === 'login' &&
-        next.actor?.writer &&
-        location.pathname === '/' &&
-        !location.search &&
-        !location.hash
-      ) {
-        const nav = await sample<Navigation>('navigation').catch(() => undefined)
-        const product = nav?.products.find((p) => currentVersion(p))
-        const release = product && currentVersion(product)
-        if (product && release) {
-          client.clear()
-          location.replace(
-            '/products/' + encodeURIComponent(product.id) + '/releases/' + encodeURIComponent(release.id),
-          )
-          return
-        }
+      if (action === 'login' && next.actor) await assemble()
+      // Keep explicit links. Ordinary sign-in and first-time setup share a single landing page.
+      if (next.actor && location.pathname === '/' && !location.search && !location.hash) {
+        client.clear()
+        location.replace('/work')
+        return
       }
       client.clear()
       location.reload()
@@ -163,9 +153,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
       ) {
         // Never replay a password or login after a response was lost.
         client.clear()
-        location.reload()
+        reopen()
         return
       }
+      signingOut.current = false
       const report = onFailure ?? setError
       report(e instanceof Failure ? e : transportFailure(true))
       setBusy(false)
@@ -184,7 +175,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
       />
     )
   return (
-    <Workspace s={s} a={s.actor} sign={sign} busy={busy}>
+    <Workspace s={s} a={s.actor} sign={sign} busy={busy} reopen={reopen}>
       {children}
       {error && (
         <Feedback
@@ -211,8 +202,9 @@ function Workspace({
   a,
   sign,
   busy,
+  reopen,
   children,
-}: Omit<Context, 'run' | 'w' | 'suspended' | 'active' | 'detach'> & { children: ReactNode }) {
+}: Omit<Context, 'run' | 'w' | 'suspended' | 'active' | 'detach'> & { children: ReactNode; reopen: () => void }) {
   const client = useQueryClient()
   const work = useRead<Work>('work')
   const [saving, setSaving] = useState(false)
@@ -277,7 +269,7 @@ function Workspace({
         ) {
           hide(true)
           client.clear()
-          location.reload()
+          reopen()
           return
         }
         if (s.identity) {
@@ -298,7 +290,7 @@ function Workspace({
               queryKey: ['workspace'],
               predicate: (q: { queryKey: readonly unknown[]; state: { data: unknown } }) => {
                 const path = String(q.queryKey[1])
-                if (path === 'navigation' || path === 'products') return true
+                if (path === 'navigation' || path === 'products' || path.startsWith('intakes/')) return true
                 if (path.startsWith('products/')) return changed.has(path.split('/')[1]!)
                 if (path.startsWith('packages/')) {
                   const data = q.state.data as { edition?: { productId: string } } | undefined
@@ -341,7 +333,7 @@ function Workspace({
       void client.invalidateQueries({
         queryKey: ['workspace'],
         predicate: (q) =>
-          /^(directory|products|projects|instances|assistant|packages|imports|operations|issues|agents|models|memories)(\/|$)/.test(
+          /^(directory|navigation|intakes|products|projects|instances|assistant|packages|imports|operations|issues|agents|models|memories)(\/|$)/.test(
             String(q.queryKey[1]),
           ),
       })
@@ -372,7 +364,7 @@ function Workspace({
       window.removeEventListener('online', verify)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [s, a, client])
+  }, [s, a, client, reopen])
   if (!w || work.error)
     return <State error={work.error} retry={work.error ? () => void work.refetch() : undefined} />
   async function refresh() {
@@ -380,7 +372,9 @@ function Workspace({
   }
   const headers = { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': s.csrfToken }
   async function committed(result: Outcome, prefix = '') {
-    pending.current?.complete?.()
+    const intent = pending.current
+    if (intent?.op === 'startIntake') intent.complete?.(result.id)
+    else intent?.complete?.()
     pending.current = null
     locate(undefined)
     fail('')
@@ -550,10 +544,12 @@ function Workspace({
     ? {
         id: origin,
         saving,
+        pending: saving || !!pending.current,
         notice,
         serverIssue,
-        clear: () => {
-          if (!requiresAction && error) dismiss()
+        clear: (reason?: 'discard') => {
+          if (pending.current || saving) return
+          if (error && (!recovery || (reason === 'discard' && recovery === 'version'))) dismiss()
         },
       }
     : undefined

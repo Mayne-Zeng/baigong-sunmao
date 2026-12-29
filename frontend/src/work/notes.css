@@ -1,0 +1,157 @@
+.desk main:has(> .work-notes) { padding-bottom: 12px }
+.work-notes + footer { margin: 18px 0 0 }
+.work-notes .page-head { margin-bottom: 18px }
+.work-notes .link { font-size: 13px; gap: 5px }
+.memo-layout {
+  --memo-pad: clamp(16px, 1.65vw, 28px);
+  display: grid;
+  grid-template-columns: clamp(285px, 24vw, 352px) minmax(0, 1fr);
+  height: max(488px, calc(100dvh - 204px));
+  overflow: hidden;
+}
+.memo-calendar, .memo-page, .memo-writing {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.memo-calendar {
+  background: var(--tint);
+  border-right: 1px solid var(--color-line);
+  padding: 18px 16px 12px;
+}
+.memo-month, .memo-month > div, .memo-list-heading, .memo-list-heading h3,
+.memo-list button, .memo-meta, .memo-times, .memo-private, .memo-modes, .memo-tools, .memo-tools > div,
+.memo-footer, .memo-status { display: flex; align-items: center }
+.memo-month, .memo-list-heading, .memo-meta, .memo-tools { justify-content: space-between }
+.memo-month { padding-inline: 4px; gap: 6px }
+.memo-month h2 { font-size: 16px; font-variant-numeric: tabular-nums }
+.memo-month > div, .memo-tools [data-fn] { gap: var(--item-gap) }
+.memo-month .tool, .memo-tools .tool { width: 29px; height: 29px; color: var(--quiet) }
+.memo-month .tool svg, .memo-tools .tool svg { width: 16px; height: 16px }
+.memo-today {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--jade);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: white;
+  padding: 3px 8px;
+}
+.memo-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 15px 0 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.memo-days small { padding-block: 4px 7px; font-size: 12px; color: var(--color-muted) }
+.memo-days button {
+  justify-self: center;
+  position: relative;
+  width: min(100%, clamp(31px, 4.2vh, 39px));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 14px;
+  color: var(--quiet);
+}
+.memo-days button[data-outside] { color: #879c96 }
+.memo-days button[aria-current=date] { color: var(--jade); box-shadow: inset 0 0 0 1px var(--jade); font-weight: 600 }
+.memo-days button:hover, .memo-today:hover, .memo-tools .tool:hover { background: var(--hover) }
+.memo-days button[aria-pressed=true] { background: var(--jade); color: white; font-weight: 600 }
+.memo-days i { position: absolute; width: 4px; height: 4px; left: calc(50% - 2px); bottom: 3px; background: var(--jade); border-radius: 50% }
+.memo-days [aria-pressed=true] i { background: white }
+.memo-list-heading { gap: 8px; padding: 16px 4px 12px; border-top: 1px solid var(--color-line) }
+.memo-list-heading h3 { gap: 8px; font-size: 14px; font-weight: 600 }
+.memo-list { display: flex; flex-direction: column; gap: var(--item-gap); overflow-y: auto; padding: 3px }
+.memo-list button {
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 14px;
+  flex: none;
+}
+.memo-list button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.memo-list button svg { flex: none }
+.memo-list time { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-muted) }
+.memo-list button:hover { background: var(--hover) }
+.memo-list button[aria-pressed=true] { background: var(--soft); color: var(--jade); font-weight: 600 }
+.memo-list button[aria-pressed=true] time { color: inherit; font-weight: 500 }
+.memo-page { overflow: auto }
+.memo-meta { padding: 19px var(--memo-pad) 16px; gap: 10px; flex-wrap: wrap }
+.memo-meta h2 { font-size: 18px; font-weight: 600; margin-bottom: 4px }
+.memo-meta small, .memo-times, .memo-footer small, .memo-status, .memo-private { font-size: 12px; color: var(--color-muted) }
+.memo-times { flex-wrap: wrap; gap: 10px; font-variant-numeric: tabular-nums }
+.memo-times time + time { padding-left: 10px; border-left: 1px solid var(--color-line) }
+.memo-meta .actions { flex: none }
+.memo-private, .memo-status { gap: 5px }
+.memo-writing { flex: 1; min-height: 186px }
+.memo-tools {
+  border-block: 1px solid var(--faint);
+  background: #fbfcfc;
+  padding: 7px var(--memo-pad);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.memo-writing:has(.memo-source[hidden]) { border-top: 1px solid var(--faint) }
+.memo-modes { gap: var(--item-gap); border-radius: 7px; padding: 3px; background: #edf2f0 }
+.memo-modes button { border-radius: 5px; padding: 3px 13px; font-size: 13px; color: var(--color-muted) }
+.memo-modes button[aria-pressed=true] { color: var(--jade); background: white; font-weight: 600; box-shadow: 0 1px 4px #172f2714 }
+.memo-source, .memo-preview { min-height: 0; flex: 1; overflow: auto }
+.memo-source .cm-editor { height: 100%; font-size: 16px; outline: none }
+.memo-source .cm-editor.cm-focused { outline: none }
+.memo-source .cm-scroller { font-family: inherit; line-height: 1.9; overflow: auto }
+.memo-source .cm-content { padding: 19px var(--memo-pad); caret-color: var(--jade) }
+.memo-source .cm-line { padding: 0 }
+.memo-source .cm-placeholder { color: #758982 }
+.memo-compare { color: var(--quiet); font-size: 13px; overflow-wrap: anywhere }
+.memo-compare { max-height: 74px; overflow: auto; white-space: pre-wrap }
+.memo-page > .feedback { flex: none; margin: 0 var(--memo-pad) 12px }
+.memo-page > .feedback.action-feedback { width: auto }
+.memo-links { max-height: 84px; overflow: auto }
+.memo-links a { display: block; width: fit-content; text-decoration: underline; text-underline-offset: 3px; padding-block: 2px }
+.memo-links a:hover { color: var(--color-ink) }
+.memo-footer { gap: 16px; padding: 13px var(--memo-pad); border-top: 1px solid var(--faint); flex: none }
+.memo-status { margin-left: auto }
+.memo-muted, .memo-blank { padding: 26px; text-align: center; font-size: 14px; color: var(--color-muted) }
+.memo-blank { flex: 1; display: grid; justify-items: center; align-content: center; gap: 15px }
+.memo-use {
+  z-index: 52;
+  display: grid;
+  width: 338px;
+  padding: 16px;
+  gap: 12px;
+  background: white;
+  border: 1px solid var(--color-line);
+  box-shadow: var(--menu-shadow);
+  border-radius: 12px;
+}
+.memo-use p { font-size: 13px; color: var(--quiet); line-height: 1.6 }
+.memo-preview { padding: 18px var(--memo-pad) 32px; line-height: 1.85; overflow-wrap: anywhere; font-size: 16px }
+.memo-preview :is(h1,h2,h3,h4,h5,h6) { margin-block: 20px 9px; font-weight: 600; line-height: 1.4 }
+.memo-preview h1 { font-size: 25px }
+.memo-preview h2 { font-size: 21px }
+.memo-preview h3 { font-size: 18px }
+.memo-preview > :first-child { margin-top: 0 }
+.memo-preview p { margin: 0 0 12px; white-space: normal; color: inherit; font-size: inherit }
+.memo-preview ul, .memo-preview ol { padding-left: 24px; margin-block: 12px }
+.memo-preview ul { list-style: disc }
+.memo-preview ol { list-style: decimal }
+.memo-preview .contains-task-list { padding-left: 0; list-style: none }
+.memo-preview blockquote { margin-block: 15px; padding: 3px 15px; background: var(--tint); border-left: 3px solid var(--jade) }
+.memo-preview blockquote p:last-child { margin-bottom: 0 }
+.memo-preview code { font-size: .9em; background: var(--paper); padding: 2px 5px; border-radius: 4px }
+.memo-preview pre { padding: 13px 16px; margin-block: 12px; background: var(--paper); border-radius: 8px; overflow: auto; white-space: pre }
+.memo-preview pre code { padding: 0 }
+.memo-preview a { color: var(--jade); text-decoration: underline }
+.memo-preview table { width: 100%; border-collapse: collapse; margin-block: 12px }
+.memo-preview :is(th,td) { padding: 6px 10px; border: 1px solid var(--color-line); text-align: left }
+.memo-preview th { background: var(--tint) }
+.memo-preview hr { border: 0; border-top: 1px solid var(--color-line); margin-block: 16px }
+@media (max-height: 800px) {
+  .memo-days { gap: 3px; padding: 9px 0 12px }
+  .memo-meta { padding-block: 12px }
+  .memo-calendar { padding-top: 12px }
+}

@@ -1,4 +1,6 @@
 import * as Popover from '@radix-ui/react-popover'
+import { Link } from '@tanstack/react-router'
+import { Feedback } from '@/components/ui/feedback'
 import { Affected } from './Draft'
 import { Search, State } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
@@ -68,7 +70,10 @@ export function Capabilities({ view }: { view: Props }) {
       v?.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   )
-  const current = matches.find((c) => c.capabilityId === view.cap || c.name === view.cap) ?? matches[0]
+  const missingLink = view.linkedCap && view.cap === view.linkedCap && !query &&
+    !caps.some((c) => c.capabilityId === view.linkedCap)
+  const current = missingLink ? undefined :
+    matches.find((c) => c.capabilityId === view.cap) ?? matches.find((c) => c.name === view.cap) ?? matches[0]
   const id = current?.capabilityId
   const refs = pins.filter((p) => p.uses.some((u) => u.capabilityId === id))
   const ofKind = (k: Kind) => refs.filter((p) => p.asset?.category === k)
@@ -204,7 +209,13 @@ export function Capabilities({ view }: { view: Props }) {
             {!matches.length && <p>{query ? '没有找到匹配的功能' : '暂无功能'}</p>}
           </div>
         </aside>
-        {!current ? (
+        {missingLink ? (
+          <div className="function-empty">
+            <Feedback tone="warning" actions={<Link to="/work/notes">返回备忘录</Link>}>
+              当前版本中已找不到这项能力。
+            </Feedback>
+          </div>
+        ) : !current ? (
           <div className="function-empty">
             <FolderOpen size={30} />
             <h2>{query ? '未找到匹配的功能' : '为本版建立功能清单'}</h2>

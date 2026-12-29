@@ -1,3 +1,4 @@
+import { useTools } from '@/shared/Workspace'
 import { useView } from '@/shared/HistoryView'
 import { Pagination, paginate, firstPage } from '@/components/ui/pagination'
 import { useDiscard } from '@/components/ui/use-discard'
@@ -617,7 +618,7 @@ export function Detail({ id }: { id: string }) {
   const { a } = useWork()
   const { data: t, error, refetch } = useRead<TaskView>('projects/' + id)
   const nav = useNavigation()
-  const [part, open] = useView<string | undefined>('project-section', undefined)
+  const { projectTab: part, openProjectTab: open } = useTools()
   const expiry = t?.connection.expiresAt
   const [expired, expire] = useState('')
   useEffect(() => {

@@ -1,0 +1,35 @@
+.dialog.team-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(590px, 90vw);
+  padding: 22px 0 0;
+  overflow: hidden;
+}
+.team-heading, .team-name, .team-row-actions { display: flex; gap: 10px; align-items: center }
+.team-heading { justify-content: space-between }
+.team-drawer > .team-heading, .team-drawer > p { padding-inline: 24px }
+.team-drawer > p { overflow-wrap: anywhere; margin: 6px 0 18px; font-size: 14px }
+.team-content { overflow: auto; border-top: 1px solid var(--color-line); padding: 22px 24px }
+.team-heading h3 { font-size: 16px; font-weight: 600 }
+.team-heading h3 .count { margin-left: 6px }
+.team-table { border-spacing: 0; border-collapse: separate; width: 100%; margin-top: 14px; table-layout: fixed }
+.team-table th, .team-table td { padding: 13px 10px; border-bottom: 1px solid var(--faint); text-align: left; font-size: 14px }
+.team-table th { background: var(--paper); color: var(--color-muted); font-weight: 500; font-size: 13px; padding-block: 10px }
+.team-table th:nth-child(2) { width: 108px }
+.team-table th:last-child { width: 163px; text-align: right; padding-right: 20px }
+.team-table td[colspan] { padding: 22px 10px; text-align: center; color: var(--color-muted) }
+.team-name > span { flex: none; display: grid; place-items: center; background: var(--soft); color: var(--jade); width: 32px; height: 32px; font-weight: 600; border-radius: 50% }
+.team-name b, .team-fields b, .team-content p { overflow-wrap: anywhere }
+.team-role { font-size: 12px; padding: 4px 8px; background: var(--paper); border-radius: 5px }
+.team-role[data-role=editor] { background: var(--blue-soft); color: var(--blue) }
+.team-row-actions { justify-content: flex-end }
+.team-row-actions .link { font-size: 13px }
+.team-row-actions .team-remove { color: var(--color-danger); font-size: 13px }
+.team-row-actions .team-remove:hover { background: #fff2ef }
+.team-row-actions button:disabled { opacity: .5 }
+.team-guidance { margin: 20px 0 26px; display: grid; gap: 8px; color: var(--color-muted); font-size: 13px }
+.team-guidance b { margin-right: 8px; color: var(--color-ink) }
+.team-edit { margin: 14px 0; padding: 16px; background: var(--tint); border-radius: 10px }
+.team-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px }
+.team-fields > div:first-child { display: grid; align-content: center; gap: 5px }
+.team-edit .modal-footer { padding-top: 0; border-top: none }

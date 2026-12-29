@@ -9,8 +9,9 @@ import { Select } from '@/components/ui/select'
 import { RunStatus, Usage } from './RunStatus'
 import { Author } from './Author'
 import { Settings2, Sparkles, ArrowUpRight, FileText, ArrowLeft } from 'lucide-react'
-import { useBlocker, useLocation } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useTools } from '@/shared/Workspace'
+import { useBlocker, useLocation, useNavigate } from '@tanstack/react-router'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useRead, useWire } from '@/shared/api'
 import { Panel, State } from '@/shared/ui'
@@ -352,16 +353,18 @@ function ModelSettings({ data }: { data: Assistant }) {
 }
 export function AssistantPage() {
   const requested = useLocation({
-    select: (l) => (l.state as { assistantProduct?: string }).assistantProduct,
+    select: (l) => l.state.assistantProduct,
   })
   const { data, error, refetch } = useRead<Assistant>('assistant')
   if (error || !data) return <State error={error} retry={error ? () => void refetch() : undefined} />
-  return <Conversations key={requested} data={data} requested={requested} />
+  return <Conversations data={data} requested={requested} />
 }
 function Conversations({ data, requested }: { data: Assistant; requested?: string }) {
   const directory = useRead<Directory>('directory')
   const products = useRead<import('@/shared/wire').Page>('products')
-  const [scope, choose] = useState(requested ?? '')
+  const scope = requested
+  const navigate = useNavigate()
+  const { setAssistantScope } = useTools()
   const activeId = scope || data?.chats[0]?.productId
   const productId =
     products.data?.items.find((p) => p.id === activeId)?.id ??
@@ -392,6 +395,16 @@ function Conversations({ data, requested }: { data: Assistant; requested?: strin
   const [config, showConfig] = useState(false)
   const [chat, select] = useState('')
   const [query, search] = useState('')
+  const activeProduct = useRef(productId)
+  useLayoutEffect(() => {
+    activeProduct.current = productId
+    setAssistantScope(products.error ? undefined : productId)
+    return () => setAssistantScope(undefined)
+  }, [productId, products.error, setAssistantScope])
+  useLayoutEffect(() => {
+    search('')
+    select('')
+  }, [productId])
   const visible = chats.filter((j) =>
     j.question.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   )
@@ -420,9 +433,7 @@ function Conversations({ data, requested }: { data: Assistant; requested?: strin
             field
             value={productId}
             onValueChange={(next) => {
-              choose(next)
-              search('')
-              select('')
+              void navigate({ to: '/assistant', state: { assistantProduct: next } })
             }}
           >
             {products.data?.items.map((x) => (
@@ -509,7 +520,7 @@ function Conversations({ data, requested }: { data: Assistant; requested?: strin
               data={{ productId }}
               label="提交问题"
               onSaved={(f) => {
-                select('')
+                if (activeProduct.current === productId) select('')
                 write((prev) => (prev.trim() === f.question ? '' : prev))
               }}
               clear

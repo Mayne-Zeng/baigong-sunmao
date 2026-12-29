@@ -2,9 +2,24 @@ import { expect, type Page } from '@playwright/test'
 import { localPasswords } from '../mock/localAccounts'
 import type { Role } from '../src/work/types'
 
-export async function login(page: Page, id: Role = 'product', password?: string) {
+export async function loginHome(page: Page, id: Role = 'product', password?: string) {
   await page.goto('/')
-  return signInHere(page, id, password)
+  await signInHere(page, id, password)
+  if (!password) {
+    await expect(page).toHaveURL(/\/work$/)
+    await expect(page.getByRole('heading', { name: '我的工作', exact: true })).toBeVisible()
+  }
+}
+
+// Open the existing scenario explicitly. Signing in alone always leaves the user at My Work.
+export async function login(page: Page, id: Role = 'product', password?: string) {
+  await loginHome(page, id, password)
+  if (password) return
+  if (id === 'admin') await page.getByRole('main').getByRole('link', { name: '账号管理' }).click()
+  if (id === 'product') {
+    await page.locator('.tree-caption').getByRole('link', { name: '统一工作台', exact: true }).click()
+    await expect(page).toHaveURL(/\/products\/p-1\/releases\/r2$/)
+  }
 }
 export async function signInHere(page: Page, id: Role, password?: string) {
   await page.getByLabel('账号', { exact: true }).fill(id)

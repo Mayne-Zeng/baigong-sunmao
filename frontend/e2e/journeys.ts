@@ -148,6 +148,8 @@ export async function switchUser(p: Page, id: import('../src/work/types').Role) 
   await logout(p)
   await p.getByRole('button', { name: '登录工作台', exact: true }).waitFor()
   await signInHere(p, id)
+  await expect(p).toHaveURL(/\/work$/)
+  await p.goto(url)
   await expect(p).toHaveURL(url)
 }
 

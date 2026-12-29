@@ -22,7 +22,7 @@ export type Summary = Row & {
   ready: number
   parent?: string
 }
-export type ProductSummary = Pick<Product, 'id' | 'name' | 'mode' | 'drafts' | 'ownerRef'> & {
+export type ProductSummary = Pick<Product, 'id' | 'name' | 'mode' | 'drafts' | 'ownerRef' | 'membership' | 'canManage'> & {
   scope?: string
   canEdit?: boolean
   lead?: string

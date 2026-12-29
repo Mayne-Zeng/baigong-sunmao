@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('键盘打开与关闭、错误聚焦、固定地址刷新和后退', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/products')
   const open = page.getByRole('button', { name: '版本链接', exact: true })
   await open.focus()
   await page.keyboard.press('Enter')

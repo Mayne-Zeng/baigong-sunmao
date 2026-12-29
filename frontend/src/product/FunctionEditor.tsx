@@ -5,7 +5,7 @@ import { FormArea, FormInput } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Feedback } from '@/components/ui/feedback'
 import { Search } from '@/shared/ui'
-import { useWork } from '@/work/Session'
+import { DialogActionScope, useAction, useWork } from '@/work/Session'
 import { useRead } from '@/shared/api'
 import { useDiscard } from '@/components/ui/use-discard'
 import { useConfirm } from '@/components/ui/confirm'
@@ -96,7 +96,17 @@ function OriginalForm({
   )
 }
 
-export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
+type EditorProps = { view: Props; focus: Focus }
+
+export function FunctionEditor(props: EditorProps) {
+  const editor = <Editor {...props} />
+  return props.focus.task === '新建能力' || props.focus.task === '编辑功能'
+    ? <DialogActionScope>{editor}</DialogActionScope>
+    : editor
+}
+
+function Editor({ view, focus }: EditorProps) {
+  const { pending, button } = useAction()
   const { product: p, edition: e, dir } = view
   const { w, a: actor } = useWork()
   const note = w.notes.find(
@@ -147,8 +157,9 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
   const changed = seq.draftSeq !== String(e.seq) || seq.productSeq !== String(p.seq)
   const fields = { domain: '一级分组', name: '功能名称', statement: '业务定义', requirement: '统一要求', variation: '地方可调整范围' }
   function input(key: keyof typeof fields) {
-    if (!p.capabilityOnly) return { defaultValue: current?.[key] }
+    if (!p.capabilityOnly) return { defaultValue: current?.[key], readOnly: pending }
     return {
+      readOnly: pending,
       value: local[key] ?? current?.[key] ?? '',
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const value = event.currentTarget.value
@@ -171,18 +182,23 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
     <Dialog.Root
       open
       onOpenChange={(value) => {
-        if (!value) void cancel()
+        if (!value && !button.loading) void cancel()
       }}
     >
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
-          className={'dialog feature-editor ' + (task === '编辑功能' ? 'feature-narrow' : '')}
+          className={'dialog feature-editor ' + (task === '编辑功能' ? 'feature-narrow' : task === '新建能力' ? 'cap-create' : '')}
+          onOpenAutoFocus={(event) => {
+            if (task !== '新建能力') return
+            const field = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(p.capabilityOnly ? 'textarea' : 'input:not([type=hidden],[type=checkbox])')
+            if (field) { event.preventDefault(); field.focus() }
+          }}
           onPointerDownOutside={(ev) => ev.preventDefault()}
         >
           <div className="heading">
             <Dialog.Title>{task}</Dialog.Title>
-            <Dialog.Close className="tool" aria-label="关闭">
+            <Dialog.Close className="tool" aria-label="关闭" disabled={button.loading}>
               <X />
             </Dialog.Close>
           </div>
@@ -218,17 +234,18 @@ export function FunctionEditor({ view, focus }: { view: Props; focus: Focus }) {
               <Feedback tone="info">
                 {note
                   ? '请核对业务说明并删去私人内容。确认加入后只改本工作稿。'
-                  : '个人稿已变更或无法读取，请返回我的工作重新选择。'}
+                  : '个人稿已变更或无法读取，请返回个人备忘录重新选择。'}
               </Feedback>
             )}
             {batch ? (
               <Candidates
+                locked={pending}
                 singleSentence={p.capabilityOnly}
                 mode={task}
                 initial={
                   note && task === '新建能力'
                     ? [{ source: '本人确认的想法', name: '', domain: '', statement: note.statement,
-                        ...(p.capabilityOnly ? { intakeId: note.id, intakeSeq: note.seq } : {}) }]
+                        intakeId: note.id, intakeSeq: note.seq }]
                     : undefined
                 }
                 data={seq}

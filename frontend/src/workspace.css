@@ -68,6 +68,7 @@ body,
   font-size: 13px;
 }
 .open-search:hover,
+header .tool[aria-current='page'],
 .tool:hover {
   background: #e5f0eb;
   color: var(--color-primary);
@@ -98,12 +99,12 @@ kbd {
 .nav.selected,
 .nav.active,
 .tree-caption.selected,
-.tree-caption:hover,
-.leafs a:hover,
-.leafs a.active {
+.leafs [aria-current='page'] {
   background: var(--hover);
   color: var(--jade);
 }
+.tree-caption:not(.selected):hover,
+.leafs :is(a,button):not([aria-current='page']):hover,
 .nav:hover:not(.selected):not(.active) {
   background: color-mix(in srgb, var(--hover) 55%, transparent);
 }
@@ -114,7 +115,7 @@ kbd {
 .nav.selected,
 .nav.active,
 .tree-caption.selected a,
-.leafs a.active {
+.leafs [aria-current='page'] {
   font-weight: 600;
 }
 .nav.selected svg,
@@ -183,15 +184,42 @@ aside > nav,
 .tree-branch > * {
   flex-shrink: 0;
 }
-.draft-leaf:hover {
-  background: var(--row-hover);
+.workspace-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--item-gap);
+  margin: 0 0 10px;
+  padding: 3px;
+  background: #e8efec;
+  border-radius: 8px;
 }
-.draft-leaf.active,
-.leafs a.active,
-.tree-caption.selected {
+.workspace-modes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 29px;
+  font-size: 13px;
+  color: var(--color-muted);
+  border-radius: 6px;
+}
+.workspace-modes button:hover { color: var(--jade) }
+.workspace-modes [aria-pressed=true] {
   color: var(--jade);
-  background: var(--hover);
-  box-shadow: inset 0 0 0 1px #92bcb0;
+  font-weight: 600;
+  background: white;
+  box-shadow: 0 1px 3px #12382d1a;
+}
+.tree-note {
+  display: block;
+  padding: 6px 8px;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.tree-caption.selected,
+.leafs [aria-current='page'] {
+  box-shadow: inset 0 0 0 1px #abcfc3;
 }
 .tree {
   overflow: auto;
@@ -200,8 +228,7 @@ aside > nav,
 }
 .tree-caption,
 .tree-caption a,
-.leafs a,
-.draft-leaf,
+.leafs :is(a,button),
 .identity {
   display: flex;
   align-items: center;
@@ -212,8 +239,7 @@ aside > nav,
   border-radius: 8px;
   color: var(--quiet);
 }
-.tree-caption button,
-.leaf-space {
+.tree-caption button {
   display: grid;
   place-items: center;
   width: 21px;
@@ -230,7 +256,7 @@ aside > nav,
   flex: 1;
   height: 100%;
 }
-.tree-caption a > span:last-child,
+.tree-caption a > span:not(.tile),
 .leafs a span,
 .crumb {
   white-space: nowrap;
@@ -247,33 +273,33 @@ aside > nav,
 .tree-caption .tile svg {
   width: 14px;
 }
+.project-caption small {
+  margin-left: auto;
+  padding-right: 6px;
+  font-size: 11px;
+  color: var(--color-muted);
+}
 .leafs {
   display: flex;
   flex-direction: column;
   gap: var(--item-gap);
-  border-left: 1px solid #d4e3de;
-  margin-left: 15px;
-  padding-left: 6px;
-  margin-block: 4px;
+  border-left: 1px solid var(--color-line);
+  margin-left: 32px;
+  padding-left: 9px;
 }
-.leafs a,
-.draft-leaf {
-  font-size: 12.5px;
+.leafs :is(a, button) {
+  width: 100%;
+  min-height: 31px;
+  padding: 6px 8px;
+  border-radius: 6px;
   gap: 7px;
-  color: #465d57;
-  padding: 7px 6px;
-  border-radius: 7px;
+  color: var(--quiet);
+  font-size: 13px;
+  text-align: left;
 }
-.leafs small {
-  font-size: 11px;
-  margin-left: auto;
-}
-.leafs svg {
-  flex: none;
-}
-.draft-leaf {
-  padding-left: 27px;
-}
+.leafs :is(a, button)[aria-current='page'] { color: var(--jade) }
+.leafs svg { flex: none }
+.tree :focus-visible, .workspace-modes :focus-visible { outline-offset: -2px }
 .shell > aside > .tree {
   flex: 1;
 }
@@ -594,12 +620,12 @@ main a.bg-primary:hover {
     font-size: 13px;
   }
   .leafs {
-    margin-left: 9px;
-    padding-left: 2px;
+    padding-left: 6px;
   }
-  .leafs a {
+  .leafs :is(a, button) {
     font-size: 12px;
-    gap: 4px;
+    gap: 5px;
+    padding-inline: 6px;
   }
   .desk header {
     padding-left: 34px;

@@ -97,7 +97,7 @@ test('从项目保存组合模板，再次采用时核对固定发布', async ({
   await pick(p.getByLabel('组合模板'), { label: '固定历史版 · r1' })
   await expect(p.getByLabel('接收整版')).toBeDisabled()
   await click(p, '核对并登记')
-  await expect(p.getByRole('link', { name: /新项目.*V1.0/ })).toBeVisible()
+  await expect(p.getByRole('main').getByRole('link', { name: /新项目.*V1.0/ })).toBeVisible()
 })
 test('任务说明、工具收窄与恢复继承，重新授权前不再显示旧依据', async ({ page: p }) => {
   await login(p)

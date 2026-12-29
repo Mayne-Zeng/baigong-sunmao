@@ -20,7 +20,8 @@ import type { Job } from '../src/studio/model.ts'
 import { createHash, randomUUID as uid, scryptSync } from 'node:crypto'
 import type { Fields, Log, Note, Person, Role, Session, Work, Outcome } from '../src/work/types.ts'
 export { canReadEdition } from './productInfo.ts'
-import { saveProduct, transferProduct } from './productInfo.ts'
+import { definitionFor } from '../src/product/model.ts'
+import { canReadEdition, saveProduct, transferProduct } from './productInfo.ts'
 import { catalog, emptyEdition, scope } from './catalog.ts'
 
 export function check(ok: unknown, message = '当前状态不允许此操作', code = 'INVALID_INPUT'): asserts ok {
@@ -75,7 +76,7 @@ function initialPeople(passwords?: InitialPasswords) {
   return [
     // The two sample leads also take project creation and product handover in the continuous journeys.
     seed('product', '产品负责人', true, ['product', 'project']),
-    seed('project', '项目负责人', true, ['product', 'project']),
+    seed('project', '项目负责人', true, ['project', 'product']),
     seed('member', '普通成员', true),
     seed('admin', '工作台管理员', false),
   ]
@@ -138,6 +139,7 @@ export function workspace(passwords?: InitialPasswords) {
     people: initialPeople(passwords),
     transfers: [] as string[],
     notes: [] as Note[],
+    memoLinks: [] as { note: string; edition: string; cap: string; seq: number }[],
     log: [] as Log[],
     proposals: [] as Work['proposals'],
     results: [] as {
@@ -238,7 +240,18 @@ export function work(db: Workspace, a: Person): Work {
           : p.displayName,
       })),
     transfers: a.writer ? db.transfers : [],
-    notes: db.notes.filter((n) => n.owner === a.id),
+    notes: db.notes.filter((n) => n.owner === a.id).map((note) => ({
+      ...note,
+      links: db.memoLinks.filter((l) => l.note === note.id).flatMap((l) => {
+        const e = db.editions.find((row) => row.id === l.edition)
+        if (!e || !canReadEdition(db, a, e)) return []
+        const definition = definitionFor(db.definitions, e.capabilities, l.cap)
+        const editing = e.state !== 'published'
+        const editionId = editing ? e.id : db.releases.find((r) => r.draftId === e.id && r.productId === e.productId)?.releaseId
+        if (!definition || !editionId) return []
+        return [{ productId: e.productId, editionId, capabilityId: l.cap, name: definition.name, intakeSeq: l.seq, editing }]
+      }),
+    })),
     log: db.log.filter((l) => l.actor === a.id || a.admin),
     proposals: a.writer
       ? db.proposals.filter((x) => db.products.some((p) => p.id === x.productId && p.ownerRef === a.id))
@@ -328,9 +341,12 @@ function accounts(db: Workspace, a: Person, op: string, f: Fields) {
 }
 function intake(db: Workspace, a: Person, op: string, f: Fields) {
   if (op === 'startIntake') {
-    check(f.statement, '请填写想法')
+    check(f.statement && f.statement.trim(), '请填写想法')
     const id = uid()
+    const now = new Date().toISOString()
     db.notes.unshift({
+      createdAt: now,
+      updatedAt: now,
       id,
       seq: 1,
       contentRef: f.contentRef ?? uid(),
@@ -350,6 +366,7 @@ function intake(db: Workspace, a: Person, op: string, f: Fields) {
   n.seq++
   n.contentRef = f.contentRef ?? uid()
   n.statement = need(f.statement)
+  n.updatedAt = new Date().toISOString()
   return '已更新原话'
 }
 export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
@@ -420,6 +437,7 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
       const e = emptyEdition(p.id, f.version)
       if (parent) {
         const base = structuredClone(need(db.editions.find((x) => x.id === parent.draftId)))
+        db.memoLinks.push(...db.memoLinks.filter((l) => l.edition === base.id).map((l) => ({ ...l, edition: e.id })))
         Object.assign(e, {
           capabilities: base.capabilities,
           pins: base.pins,

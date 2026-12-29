@@ -60,7 +60,7 @@ def exercise(a, b, sql, admin, secret):
     member = person("helper", "苏禾")
     other = person("reader", "袁立")
     person("second-owner", "陈秋", True)
-    original = dict(statement="群组成员最多四人 private-note")
+    original = dict(statement="    群组成员最多四人 private-note  \n\n**原文**  \n")
     k = key()
     lookup = dict(operationId="startIntake", scope="collection.startIntake", key=k)
     check(member.call("commands/lookup", lookup)["state"] == "unknown", "pre-submit")
@@ -72,6 +72,13 @@ def exercise(a, b, sql, admin, secret):
     path = "intakes/"+note["id"]
     read = member.call(path,node=b)
     check(read["statement"] == original["statement"] and "群主" in read["question"] and read["state"]=="个人稿", "note")
+    from datetime import datetime
+    def instant(note, field):
+        at = datetime.fromisoformat(note[field].replace("Z","+00:00"))
+        check(at.utcoffset() is not None, "zoned memo timestamp")
+        return at
+    check(instant(read,"createdAt")==instant(read,"updatedAt") and member.call("intakes")["items"]==[read],
+          "creation time on both reads")
     for outsider in [other, admin, lead]:
         outsider.call(path, error=missing)
         outsider.call(path, original, key=key(), seq=1, error=missing)
@@ -79,7 +86,10 @@ def exercise(a, b, sql, admin, secret):
     member.call(path,original,key=key(),error=(428,"IF_MATCH_REQUIRED"))
     race(sql, (lambda: member.call(path,dict(statement="first"),key=key(),seq=1),False),
          lambda: member.call(path,dict(statement="late"),key=key(),seq=1,node=b,error=stale))
-    check(member.call(path)["statement"]=="first", "stale retained")
+    latest = member.call(path)
+    check(latest["statement"]=="first", "stale retained")
+    check(latest["createdAt"]==read["createdAt"] and instant(latest,"updatedAt")>instant(read,"updatedAt"),
+          "editing preserves original calendar day")
     race(sql, (lambda: member.call(path,dict(statement="lost"),key=key(),seq=2,node=b,
                                     error=(503,"AUDIT_UNAVAILABLE")),True),
          lambda: member.call(path,dict(statement="second"),key=key(),seq=2))
@@ -163,12 +173,16 @@ def exercise(a, b, sql, admin, secret):
     save(lead,dict(action="import",rows=[source]),missing)
     save(member,dict(action="import",rows=[dict(source,intakeSeq=2)]),(409,"BASIS_CHANGED"))
     save(member,dict(action="import",rows=[source]))
+    link = dict(productId=p,editionId=draft,capabilityId=cap,name="人数限制",intakeSeq=3,editing=True)
+    check(member.call(path,node=b)["links"]==[link], "private draft link")
+    lead.call(path,error=missing)
     item = lead.call(d)["definitions"][0]
     check(item["sources"]==["手动录入","个人想法"] and note["id"] not in str(item) and "second" not in str(item),
           "origin without the private note")
     save(lead,dict(action="define",cap=cap,domain="成员",name="人数限制已改名",statement="含群主最多四人"))
     save(member,dict(action="import",rows=[dict(source,target="",name="试图再次带入")]),duplicate)
     check(len(lead.call(d)["definitions"])==1, "rename did not duplicate")
+    check(member.call(path)["links"]==[dict(link,name="人数限制已改名")], "linked definition follows rename")
     save(lead,dict(action="define",cap=cap,domain="成员",name="人数限制",statement="含群主最多四人",
                    requirement="全体计数",variation="上限可调"))
     # Edit wins first. The stale removal must wait for it, then recheck the product version.
@@ -179,6 +193,7 @@ def exercise(a, b, sql, admin, secret):
     leave = key()
     member.call(url+"/leave",dict(confirmed=True),seq=member.call(url)["seq"],key=leave)
     member.call(d,error=missing,node=b)
+    check(not member.call(path,node=b).get("links"), "withdrawn draft hidden from note author")
     member.call("commands/lookup",check_edit,error=missing,node=b)
     member.call(d+"/capabilities",first_batch,key=first_key,seq=1,node=b,error=missing)
     member.call("commands/lookup",dict(operationId="editProduct",scope=p,key=update_key),error=missing)
@@ -234,6 +249,9 @@ def exercise(a, b, sql, admin, secret):
     check(count_sources(target)=="0" and count_sources(second)=="1" and count_sources(draft)=="1",
           "retire only clears draft source")
     check(member.call(path)["statement"]=="second","private original retained")
+    released = member.call(path)["links"]
+    check({l["editionId"] for l in released}=={draft,second} and all(not l["editing"] for l in released),
+          "visible history and inherited release only")
     split = dict(intakeId=note["id"],intakeSeq=3)
     change(lead,"/members",dict(assign,role="editor"))
     def revise_target(action, error=None):
@@ -244,9 +262,13 @@ def exercise(a, b, sql, admin, secret):
     split_rows = lead.call("editions/"+target)["definitions"]
     check(count_sources(target)=="2" and len(split_rows)==2 and all("个人想法" in r["sources"] for r in split_rows),
           "split rows retain the same source")
+    linked = member.call(path,node=b)["links"]
+    check({l["capabilityId"] for l in linked if l["editionId"]==target}=={r["capabilityId"] for r in split_rows},
+          "each saved split links to its exact definition")
     revise_target(dict(action="define",cap=split_rows[0]["capabilityId"],domain="组",name="更名后",statement="保留来源"))
     revise_target(dict(action="import",rows=[dict(split,statement="重复带入")]),duplicate)
     change(lead,"/members",dict(assign,role="none",confirmed=True))
+    check(member.call(path,node=b)["links"]==released,"revoke hides all draft links, keeps history")
     for viewer in [member,other,peer,admin]:
         check(viewer.call("releases/"+draft+"/manifest")["definitions"][0]["name"]=="人数限制","frozen")
         viewer.call("releases/"+second)

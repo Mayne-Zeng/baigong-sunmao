@@ -65,7 +65,8 @@ public final class ProductWorkspace implements WorkspaceDomain {
     private static Map<String,Object> intake(Intake n, String person) {
         require(n != null, NOT_FOUND);
         return Map.of("id", n.id(), "seq", n.seq(), "owner", person, "statement", n.statement(),
-                "state", "个人稿", "question", question(n.statement()));
+                "state", "个人稿", "question", question(n.statement()),
+                "createdAt", n.createdAt().toInstant().toString(), "updatedAt", n.updatedAt().toInstant().toString());
     }
 
     private static final class Work {
@@ -157,7 +158,7 @@ public final class ProductWorkspace implements WorkspaceDomain {
         private Map<String,Object> read() {
             return switch (op) {
                 case "intakes" -> Map.of("items",db.notes(org,user).stream().map(n -> intake(n,tx.person())).toList());
-                case "readIntake" -> intake(db.note(org,user,scope),tx.person());
+                case "readIntake" -> readIntake();
                 case "products" -> Map.of("items",db.products(org,user).stream().map(this::summary).toList());
                 case "product" -> summary(product(scope));
                 case "productMembers" -> people(product(scope));
@@ -171,6 +172,19 @@ public final class ProductWorkspace implements WorkspaceDomain {
                 }
                 default -> throw new Problem(NOT_FOUND);
             };
+        }
+        private Map<String,Object> readIntake() {
+            var note = intake(db.note(org,user,scope),tx.person());
+            var links = db.intakeLinks(org,user,scope);
+            // An inherited link can outlive a role grant. Use the same draft visibility as the product list.
+            var editable = new HashSet<String>();
+            if (links.stream().anyMatch(IntakeLink::editing))
+                for (Product p : db.products(org,user)) if (editor(p)) editable.add(p.ref());
+            var visible = links.stream().filter(l -> !l.editing() || editable.contains(l.productId())).toList();
+            if (visible.isEmpty()) return note;
+            var detail = new LinkedHashMap<>(note);
+            detail.put("links",visible);
+            return detail;
         }
         private Map<String,Object> summary(Product p) {
             var item = new LinkedHashMap<String,Object>();
@@ -234,7 +248,9 @@ public final class ProductWorkspace implements WorkspaceDomain {
         }
         private Map<String,Object> saveNote() {
             require(body.size()==1,INVALID_INPUT);
-            String statement = text(body,"statement");
+            // Markdown indentation and trailing spaces are significant. Validate without trimming.
+            require(body.get("statement") instanceof String s && !s.isBlank() && !s.contains("\0"), INVALID_INPUT);
+            String statement = (String)body.get("statement");
             if (op.equals("startIntake")) {
                 String ref = uuid();
                 updated(db.start(org,user,ref,statement));

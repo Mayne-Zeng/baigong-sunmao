@@ -179,7 +179,7 @@ test('只关联知识、模型和规格，补齐代码后单人自测、发布�
   await input(p, '业务域 1').fill('查询')
   await input(p, '能力名称 1').fill('查询订单归属')
   await input(p, '业务说明 1').fill('查询当前客户名下订单')
-  await button(p, '确认加入本稿 · 1').click()
+  await button(p, '加入本稿').click()
   await button(p, '编辑功能').click()
   await input(p, '统一要求').fill('只展示本人的订单')
   await input(p, '地方可调整范围').fill('渠道展示名')

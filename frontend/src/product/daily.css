@@ -72,3 +72,86 @@
 .daily-start button {
   flex: none;
 }
+
+/* Manual entry keeps the description, its classification and the action in one view. */
+.dialog.feature-editor.cap-create {
+  width: min(684px, calc(100vw - 64px));
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+/* A previous save confirmation must stay behind the new dialog and its overlay. */
+body:has(.cap-create) .feedback-success.notice { z-index: 44 }
+.cap-create > .heading { padding: 20px 24px 0 }
+.cap-create > .heading h2 { font-size: 20px }
+.cap-create > p { margin: 5px 0 0; padding: 0 24px 18px; border-bottom: 1px solid var(--faint); overflow-wrap: anywhere }
+.cap-create .feature-editor-body { display: flex; flex-direction: column; min-height: 0; overflow: auto }
+.cap-create .feature-editor-body > .feedback { flex: none; margin: 16px 24px 0 }
+.cap-create .daily-batch { min-height: 0; gap: 0 }
+.cap-create .cap-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  margin: 0 24px;
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--faint);
+  font-size: 14px;
+}
+.cap-selection span { margin-left: 8px; color: var(--color-muted); font-size: 13px; font-weight: 400 }
+.cap-selection .link { font-size: 13px }
+.cap-create .daily-batch > .feedback { margin: 10px 24px 0 }
+.cap-create .feature-editor-body form.command.actions { margin: 0; gap: 0; min-height: 0; flex-wrap: nowrap }
+.cap-create .feature-editor-body form.command.actions > .daily-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px;
+  overscroll-behavior: contain;
+}
+.cap-create .daily-rows section { gap: 10px; border: 0; padding: 18px 0 24px }
+.cap-create .daily-rows section + section { border-top: 1px solid var(--color-line) }
+.cap-row-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 14px }
+.daily-rows .cap-row-heading label { display: flex; flex-direction: row; gap: 9px; align-items: center; min-width: 0 }
+.dialog .daily-rows .cap-row-heading input[type='checkbox'] {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  flex: none;
+  display: inline-grid;
+  border-radius: 4px;
+  place-content: center;
+}
+.cap-row-heading em { font-size: 12px; font-style: normal; color: var(--color-muted); margin-left: 5px }
+.cap-row-heading .link { font-size: 13px; gap: 5px; flex: none }
+.cap-create .daily-rows label { font-size: 14px; font-weight: 500; gap: 7px }
+.cap-create .daily-rows textarea { min-height: 116px; padding: 11px 12px; line-height: 1.65; font-weight: 400 }
+.cap-create .daily-cols { grid-template-columns: 1.4fr 1fr 1fr; gap: 14px; margin-top: 7px; align-items: start }
+.cap-create .daily-cols input:not([type=hidden]), .cap-create .daily-cols .select-trigger {
+  width: 100%;
+  height: 38px;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.cap-create .cap-selection + form .daily-rows section { gap: 8px; padding: 12px 0 16px }
+.cap-create .cap-selection + form .daily-rows textarea { min-height: 72px; padding-block: 9px }
+.cap-create .cap-selection + form .daily-cols { margin-top: 0 }
+.cap-create .feature-editor-body .command > .modal-footer {
+  position: static;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+  width: 100%;
+  padding: 15px 24px;
+  flex: none;
+}
+.cap-create .modal-footer .cap-add { margin-right: auto }
+.cap-create .command > .feedback { margin: 12px 24px; flex: none }
