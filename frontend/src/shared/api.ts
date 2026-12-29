@@ -12,7 +12,8 @@ export function unavailable(): never {
   throw new Failure('NOT_FOUND', '无法访问指定内容，请核对地址或访问权限。')
 }
 async function fetchJson<T>(prefix: string, path: string, options: RequestInit = {}): Promise<T> {
-  const write = (options.method ?? 'GET') !== 'GET'
+  const write = (options.method ?? 'GET') !== 'GET' &&
+    !(identity && ['assets/search', 'external-assets/resolve'].includes(path))
   try {
     const response = await fetch(prefix + path, {
       cache: 'no-store',
@@ -79,6 +80,9 @@ async function query(path: string, signal: AbortSignal): Promise<unknown> {
       ])
       return { ...work, identity: true, transfers: [], notes: notes.items, proposals: [] }
     }
+    if (path.startsWith('assets/')) return (await import('@/studio/localAssets')).localOriginal(path, signal)
+    if (path === 'directory' || path.startsWith('directory/'))
+      return (await import('@/studio/localAssets')).localDirectory(path.split('/')[1] ?? '', signal)
     return (await import('@/product/service')).productQuery(path, signal)
   }
   if (path === 'directory') return (await import('./projections')).directory(signal)
@@ -111,7 +115,9 @@ async function query(path: string, signal: AbortSignal): Promise<unknown> {
 export function useRead<T>(path: string) {
   return useQuery({
     queryKey: ['workspace', path],
-    queryFn: ({ signal }) => query(path, signal) as Promise<T>,
+    // StrictMode remounts the first observer. Keep the initial cookie-issuing session read
+    // shared until it settles so an abandoned request cannot replace the active CSRF cookie.
+    queryFn: (ctx) => (identity && path === 'session' ? readSession() : query(path, ctx.signal)) as Promise<T>,
     // Session verifies identity on reconnect. Keep the loaded edit version until explicit refresh.
     refetchOnReconnect: (q) => path !== 'work' || q.state.data === undefined,
     gcTime: 0,

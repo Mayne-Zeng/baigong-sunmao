@@ -1,9 +1,9 @@
 [
-  {"code": "FILE_REJECTED", "status": 422, "action": "edit", "message": "文件不符合接收范围", "recovery": "剔除禁止内容，按需重传获准部分", "category": "business", "stage": "reserved", "label": "文件不符合接收范围"},
-  {"code": "STORAGE_UNAVAILABLE", "status": 503, "action": "block", "message": "无法确认持久存储位置", "recovery": "停取件和写入，核实卷及文件后查原命令", "category": "system", "stage": "reserved", "label": "无法确认持久存储位置"},
-  {"code": "LOCATION_UNKNOWN", "status": 503, "action": "recheck", "message": "无法核实固定原件", "recovery": "只允许有权且已验证的同修订副本，否则待核", "category": "resource", "stage": "reserved", "label": "无法核实固定原件"},
+  {"code": "FILE_REJECTED", "status": 422, "action": "edit", "message": "文件不符合接收范围", "recovery": "剔除禁止内容，按需重传获准部分", "category": "business", "stage": "M03", "label": "文件不符合接收范围"},
+  {"code": "STORAGE_UNAVAILABLE", "status": 503, "action": "block", "message": "无法确认持久存储位置", "recovery": "停取件和写入，核实卷及文件后查原命令", "category": "system", "stage": "M03", "label": "无法确认持久存储位置"},
+  {"code": "LOCATION_UNKNOWN", "status": 503, "action": "recheck", "message": "无法核实固定原件", "recovery": "只允许有权且已验证的同修订副本，否则待核", "category": "resource", "stage": "M03", "label": "无法核实固定原件"},
   {"code": "UNSEALED", "status": 422, "action": "edit", "message": "仍有未封存的稿件", "recovery": "完成核准和封存，生成新的固定清单，原快照保留", "category": "business", "stage": "reserved", "label": "仍有未封存的稿件"},
-  {"code": "DEPENDENCY_CONFLICT", "status": 409, "action": "compare", "message": "依赖条件不一致", "recovery": "核实两条有权来源路径，改选兼容组合后复验", "category": "conflict", "stage": "reserved", "label": "依赖条件不一致"},
+  {"code": "DEPENDENCY_CONFLICT", "status": 409, "action": "compare", "message": "依赖条件不一致", "recovery": "核实两条有权来源路径，改选兼容组合后复验", "category": "conflict", "stage": "M03", "label": "依赖条件不一致"},
   {"code": "PATH_INCOMPLETE", "status": 503, "action": "recheck", "message": "影响范围尚未查全", "recovery": "核实未完成路径，禁止当作无影响", "category": "business", "stage": "reserved", "label": "影响范围尚未查全"},
   {"code": "SOURCE_DENIED", "status": 403, "action": "stop", "message": "缺少原件操作许可", "recovery": "仅保留获准提议或交权属方处理", "category": "permission", "stage": "reserved", "label": "缺少原件操作许可"}
 ]

@@ -25,6 +25,7 @@ export const topics = [
 ]
 export type Row = { accepting?: boolean; id: string; label: string; state: string; revision?: string; seq?: number }
 export type Product = {
+  assetsEnabled?: boolean
   capabilityOnly?: boolean
   canEdit?: boolean
   canManage?: boolean
@@ -108,6 +109,8 @@ export function definitionFor(
   return definitions.find((d) => d.id === ref && (d.capabilityId ?? d.id) === id)
 }
 export type AssetInfo = {
+  owner?: string
+  hasDraft?: boolean
   productIds?: string[]
   editable?: boolean
   id: string
@@ -118,6 +121,7 @@ export type AssetInfo = {
   listedIn?: string[]
 }
 export type Directory = {
+  unavailable?: boolean
   titles: { id: string; name: string }[]
   definitions: Definition[]
   assets: AssetInfo[]

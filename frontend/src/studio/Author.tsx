@@ -23,6 +23,7 @@ export function Author({
   value,
   change,
   register = false,
+  locked = false,
   files = [],
   original,
   changeFiles,
@@ -31,6 +32,7 @@ export function Author({
   value: string
   change: (s: string) => void
   register?: boolean
+  locked?: boolean
   files?: FileEntry[]
   original?: FileEntry[]
   changeFiles?: (files: FileEntry[]) => void
@@ -50,7 +52,7 @@ export function Author({
   const mirror = entry && entry.body === value
   const label = register ? '原件内容' : '编辑原文'
   return (
-    <section className="asset-author">
+    <section className="asset-author" inert={locked}>
       <div className="line">
         <div className="actions">
           <b>{structured.rows.length ? '分条维护' : kind === 'skill' ? '文件与说明' : label}</b>

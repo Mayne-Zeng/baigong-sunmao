@@ -1,3 +1,4 @@
+import { Feedback } from '@/components/ui/feedback'
 import { useDiscard } from '@/components/ui/use-discard'
 import { useConfirm } from '@/components/ui/confirm'
 import { Search } from '@/shared/ui'
@@ -9,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { Page, Search as AssetSearch } from '@/shared/wire'
 import { Author } from './Author'
 import { useView } from '@/shared/HistoryView'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FilePlus2, Layers, List } from 'lucide-react'
 import { request, useRead } from '@/shared/api'
@@ -44,6 +45,7 @@ export function Assets(): React.JSX.Element {
   const [value, change] = useState('')
   const [category, chooseKind] = useState<Kind>()
   const [dependency, depend] = useState('')
+  const [fixedRevision, pinDependency] = useState('')
   const [dirty, mark] = useState(false)
   const [authorDirty, markAuthor] = useState(false)
   const ask = useConfirm()
@@ -55,15 +57,38 @@ export function Assets(): React.JSX.Element {
   const [selection, select] = useView('catalog-select', '')
   const [paging, turn] = useView('catalog-page', firstPage)
   const [all, listAll] = useView('catalog-listAll', false)
-  const { s } = useWork()
+  const { s, a, busy } = useWork()
+  const locked = !!s.identity && busy
+  const choices = nav.data?.products.filter((p) => p.assetsEnabled) ?? []
+  const [registration, setRegistration] = useState('')
+  const ownerProduct = choices.find((p) => p.id === registration)
+  useLayoutEffect(() => {
+    if (!s.identity || !registration || ownerProduct || !nav.data || nav.error) return
+    setRegistration('')
+    chooseKind(undefined)
+    mark(false)
+    markAuthor(false)
+    depend('')
+    change('')
+    setFiles([])
+    set(false)
+  }, [s.identity, registration, ownerProduct, nav.data, nav.error])
   const term = q.trim()
   const found = useQuery({
-    queryKey: ['workspace', 'assets/search', term],
+    queryKey: ['workspace', 'assets/search', term, product],
     enabled: !!term,
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
       const ids = new Set<string>()
+      if (s.identity) {
+        const page = await request<{ items: Directory['assets']; unavailable: boolean }>('assets/search', {
+          signal, method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': s.csrfToken },
+          body: JSON.stringify({ term, scopeRef: product || 'workspace' } satisfies AssetSearch),
+        })
+        return { ids, assets: page.items, unavailable: page.unavailable }
+      }
       let cursor: string | undefined
       do {
         const page = await request<Page>('assets/search', {
@@ -76,19 +101,23 @@ export function Assets(): React.JSX.Element {
         cursor = page.next
         if (cursor && ids.has(cursor)) throw Error('检索结果分页无效')
       } while (cursor)
-      return ids
+      return { ids, assets: [], unavailable: false }
     },
   })
   if (!data || error) return <State error={error} retry={() => void refetch()} />
   const info = nav.error ? undefined : nav.data
+  const localSearch = s.identity && !!term
+  const available = localSearch ? (found.error || found.isFetching ? [] : found.data?.assets ?? []) : data.assets
   const tabs: [string, string[] | undefined][] = [
     ['资产目录', undefined],
-    ['我的贡献', info?.contributions],
-    ['项目成果', info?.returned],
-    ['有工作稿', info?.drafts],
+    ['我的贡献', s.identity ? available.filter((x) => x.owner === a.id).map((x) => x.id) : info?.contributions],
+    ['有工作稿', s.identity ? available.filter((x) => x.hasDraft).map((x) => x.id) : info?.drafts],
   ]
+  if (!s.identity) tabs.splice(2, 0, ['项目成果', info?.returned])
   const ids = tabs.find(([name]) => group === name)?.[1]
-  const pool = data.assets.filter(
+  const selectedDependency = data.assets.find((x) => x.id === dependency)
+  const changedDependency = s.identity && !!dependency && selectedDependency?.revision !== fixedRevision
+  const pool = available.filter(
     (x) =>
       (group === '资产目录' || ids?.includes(x.id)) &&
       (!product ||
@@ -98,9 +127,9 @@ export function Assets(): React.JSX.Element {
           .find((p) => p.id === product)
           ?.releases.some((r) => r.pins.some((pin) => pin.id === x.id))) &&
       (!scope || (product ? !!x.listedIn?.includes(product) : x.shared) === (scope === '公共登记')) &&
-      (!term ||
+      (localSearch || !term ||
         (!!found.data &&
-          (found.data.has(x.id) || kindNames[x.category].toLowerCase().includes(term.toLowerCase())))),
+          (found.data.ids.has(x.id) || kindNames[x.category].toLowerCase().includes(term.toLowerCase())))),
   )
   const list = pool.filter((x) => !type || x.category === type)
   const { rows, info: pageInfo } = paginate(list, paging)
@@ -109,12 +138,16 @@ export function Assets(): React.JSX.Element {
     <>
       <PageHeader title="资产中心" subtitle="默认查看最新封存修订，历史内容和每次变更都可追溯。">
         <Button
+          disabled={locked}
           variant="outline"
           data-fn-tip={
             open ? '收起登记表，保留本页输入' : category ? '继续上次未完成的登记' : '新建资产中心原件'
           }
           onClick={() => {
-            if (!category) chooseKind(type || 'knowledge')
+            if (!category) {
+              chooseKind(type || 'knowledge')
+              if (s.identity) setRegistration(choices.find((p) => p.id === product)?.id ?? choices[0]?.id ?? '')
+            }
             set(!open)
           }}
         >
@@ -122,6 +155,10 @@ export function Assets(): React.JSX.Element {
           {open ? '收起登记' : category && dirty ? '继续登记' : '登记资产'}
         </Button>
       </PageHeader>
+      {(localSearch ? found.data?.unavailable : data.unavailable) && <Feedback tone="warning"
+        actions={<button onClick={() => void (localSearch ? found.refetch() : refetch())}>重新核对</button>}>
+        部分原件无法核实，已暂停展示。请检查存储后重试。
+      </Feedback>}
       {category && (
         <div
           hidden={!open}
@@ -133,9 +170,15 @@ export function Assets(): React.JSX.Element {
           <Panel title="登记原件">
             <CommandForm
               op="registerAsset"
+              disabled={s.identity && (!ownerProduct || !!nav.error || changedDependency)}
+              confirm={s.identity ? async (fields) =>
+                !data.assets.some((x) => x.productIds?.includes(registration) && x.name === fields.name) ||
+                ask({ title: '本产品已有同名原件', detail: '继续将登记为另一份独立原件，原有修订保持不变。', action: '另行登记' })
+                : undefined}
               data={{
+                ...(s.identity ? { productId: registration } : {}),
                 files: JSON.stringify(files),
-                dependencyRev: data.assets.find((x) => x.id === dependency)?.revision ?? '',
+                dependencyRev: s.identity ? fixedRevision : selectedDependency?.revision ?? '',
               }}
               label="封存并登记"
               clear
@@ -157,9 +200,14 @@ export function Assets(): React.JSX.Element {
                 listAll(true)
               }}
             >
-              <Input name="name" label="资产名称" />
+              {s.identity && <Select disabled={locked} field aria-label="原件所属产品" value={registration}
+                onValueChange={(next) => { setRegistration(next); depend('') }}>
+                {choices.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.scope}</option>)}
+              </Select>}
+              <Input disabled={locked} name="name" label="资产名称" />
               <Select
                 field
+                disabled={locked}
                 name="category"
                 aria-label="登记类别"
                 value={category}
@@ -187,26 +235,32 @@ export function Assets(): React.JSX.Element {
                   </option>
                 ))}
               </Select>
-              <Select field name="kind" aria-label="依赖类型">
+              <Select disabled={locked} field name="kind" aria-label="依赖类型">
                 <option>运行必需</option>
                 <option>验证必需</option>
                 <option>说明引用</option>
               </Select>
               <Select
                 field
+                disabled={locked}
                 name="dependency"
                 aria-label="依赖原件"
                 value={dependency}
-                onValueChange={(next) => depend(next)}
+                onValueChange={(next) => {
+                  depend(next)
+                  pinDependency(data.assets.find((x) => x.id === next)?.revision ?? '')
+                }}
               >
                 <option value="">无依赖</option>
-                {data.assets.map((x) => (
+                {data.assets.filter((x) => !s.identity || x.productIds?.includes(registration)).map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name} · {x.revision}
                   </option>
                 ))}
               </Select>
+              {changedDependency && <Feedback tone="warning">依赖原件已更新或不可用，请先清除再选择固定修订。</Feedback>}
               <Author
+                locked={locked}
                 key={category}
                 register
                 files={files}
@@ -241,7 +295,7 @@ export function Assets(): React.JSX.Element {
           icon
           value={q}
           label="搜索原件"
-          placeholder="跨八类搜索资产名称或类别"
+          placeholder={s.identity ? '搜索名称、类别或封存原文' : '跨八类搜索资产名称或类别'}
           onChange={(text) => {
             search(text)
             filter('')
@@ -258,7 +312,7 @@ export function Assets(): React.JSX.Element {
           }}
         >
           <option value="">全部产品</option>
-          {info?.products.map((p) => (
+          {info?.products.filter((p) => !s.identity || p.assetsEnabled).map((p) => (
             <option value={p.id} key={p.id}>
               {p.name}
             </option>

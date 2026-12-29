@@ -1,6 +1,9 @@
 package cn.mayne.sunmao.product;
 
 import java.util.*;
+import cn.mayne.sunmao.asset.AssetStorage;
+import cn.mayne.sunmao.asset.AssetWorkspace;
+import cn.mayne.sunmao.asset.AssetWorkspace.Access;
 import java.util.function.Supplier;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.core.type.TypeReference;
@@ -22,6 +25,47 @@ public final class ProductWorkspace implements WorkspaceDomain {
     private static final Set<String> WRITE = Set.of("startIntake","editIntake","createProduct","editProduct",
             "setMember","leaveProduct","handover","createEdition","maintainProduct");
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final AssetStorage storage;
+    public ProductWorkspace(AssetStorage storage) { this.storage=storage; }
+    public boolean deferred(Request request) { return AssetWorkspace.handles(request); }
+    public Deferred prepare(WorkspaceTransaction tx,Request request) {
+        var batch=storage.new Batch();
+        assets(tx,batch,request).execute();
+        return new Deferred() {
+            public void run() { batch.run(); }
+            public Map<String,Object> finish(WorkspaceTransaction current) {
+                var result=assets(current,batch,request).execute();
+                batch.confirmWrites();
+                return result;
+            }
+        };
+    }
+    private AssetWorkspace assets(WorkspaceTransaction tx,AssetStorage.Batch batch,Request request) {
+        var db=tx.mapper(ProductMapper.class);
+        var work=new Work(tx);
+        var products=new AssetWorkspace.Products() {
+            private Access permission(Product p) {
+                if (p.held() || !work.editor(p) && !p.role().equals("member")) return null;
+                return new Access(p.id(),p.ref(),p.seq(),work.editor(p));
+            }
+            public Access access(String ref) {
+                var p=work.product(ref);
+                if (p.held() && (p.ownerId()==tx.actor() || !p.role().equals("none"))) throw new Problem(HOLD_REQUIRED);
+                return permission(p);
+            }
+            public List<Access> visible() {
+                return db.products(tx.org(),tx.actor()).stream().map(this::permission).filter(Objects::nonNull).toList();
+            }
+            public void advance(Access p) {
+                Product current=work.product(p.ref());
+                work.authorize(current,false);
+                require(current.seq()==p.seq(),VERSION_CHANGED);
+                updated(db.touch(tx.org(),tx.actor(),current));
+            }
+        };
+        return new AssetWorkspace(tx,db,products,storage,batch,request,SOURCE_CONFLICT);
+    }
 
     public Class<?> mapper() { return ProductMapper.class; }
     public boolean handles(Request request) {
@@ -69,7 +113,7 @@ public final class ProductWorkspace implements WorkspaceDomain {
                 "createdAt", n.createdAt().toInstant().toString(), "updatedAt", n.updatedAt().toInstant().toString());
     }
 
-    private static final class Work {
+    private final class Work {
         private final WorkspaceTransaction tx;
         private final ProductMapper db;
         private final long org;
@@ -205,6 +249,7 @@ public final class ProductWorkspace implements WorkspaceDomain {
                             db.definitions(org,e).stream().map(Definition::capabilityId).toList()));
                 }
             }
+            item.put("assetsEnabled",storage.enabled() && (editor(p) || !p.held() && p.role().equals("member")));
             item.put("drafts",drafts); item.put("releases",releases);
             return item;
         }

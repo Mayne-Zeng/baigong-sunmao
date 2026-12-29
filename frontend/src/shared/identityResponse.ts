@@ -11,6 +11,14 @@ function seq(n: unknown) {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 }
 const productCommands = {
+  stageFile: /^files\?/,
+  prepareManifest: /^asset-manifests$/,
+  registerAsset: /^assets$/,
+  newAssetDraft: /^assets\/([^/]+)\/drafts$/,
+  editAssetDraft: /^asset-drafts\/([^/]+)$/,
+  revise: /^assets\/([^/]+)\/revisions$/,
+  addLocation: /^assets\/([^/]+)\/locations$/,
+  listPublic: /^products\/([^/]+)\/public-assets$/,
   startIntake: /^intakes$/,
   editIntake: /^intakes\/([^/]+)$/,
   createProduct: /^products$/,
@@ -22,12 +30,24 @@ const productCommands = {
   maintainProduct: /^editions\/([^/]+)\/capabilities$/,
 }
 function productReceipt(operation: string, scope: unknown, value: ObjectValue) {
+  if (['stageFile', 'prepareManifest', 'registerAsset', 'revise', 'addLocation'].includes(operation) &&
+      (typeof value.digest !== 'string' || !/^[0-9a-f]{64}$/.test(value.digest))) return false
+  if (operation === 'stageFile' && (value.scan !== 'verified' || value.fileRef !== value.id || !seq(value.size))) return false
+  if (operation === 'prepareManifest' && value.manifestRef !== value.id) return false
+  if (['registerAsset', 'revise', 'addLocation'].includes(operation) &&
+      (typeof value.revision !== 'string' || !/^[1-9]\d*$/.test(value.revision))) return false
   return value.state === 'saved' && value.operationId === operation && id(value.traceId) &&
     seq(value.seq) && id(value.id) && value.scope === scope &&
-    (['startIntake', 'createProduct'].includes(operation)
+    (['startIntake', 'createProduct', 'stageFile', 'prepareManifest', 'registerAsset'].includes(operation)
       ? scope === 'collection.' + operation
-      : id(scope) && (operation === 'createEdition' || value.id === scope))
+      : id(scope) && (operation === 'createEdition' || operation === 'newAssetDraft' || value.id === scope))
 }
+// The initial response and subsequent lookup must agree with the original target, not a later head.
+export function matchesAssetReceipt(sent: unknown, result: unknown) {
+  return object(sent) && object(result) && sent.revision === result.revision && sent.digest === result.digest &&
+    (!('assetId' in sent) || sent.assetId === result.id)
+}
+
 function command(operation: unknown, value: unknown, target?: string) {
   if (!object(value) || !seq(value.seq)) return false
   if (operation === 'setPolicy') return typeof value.presetEnabled === 'boolean'
@@ -40,6 +60,10 @@ export function validIdentityWrite(path: string, result: unknown, submitted?: Bo
   if (!object(result)) return false
   for (const [op, route] of Object.entries(productCommands)) {
     const match = route.exec(path)
+    if (match && op === 'stageFile' && (!ArrayBuffer.isView(submitted) || submitted.byteLength !== result.size))
+      return false
+    if (match && ['registerAsset', 'addLocation', 'revise'].includes(op) &&
+        (typeof submitted !== 'string' || !matchesAssetReceipt(JSON.parse(submitted), result))) return false
     if (match) return productReceipt(op, match[1] ?? 'collection.' + op, result) &&
       (op !== 'createProduct' || (typeof submitted === 'string' && JSON.parse(submitted)?.productId === result.id))
   }
@@ -61,6 +85,7 @@ export function validIdentityWrite(path: string, result: unknown, submitted?: Bo
     if (typeof query.operationId === 'string' && Object.hasOwn(productCommands, query.operationId)) {
       if (result.state === 'unknown') return true
       return result.state === 'committed' && object(result.result) && result.traceId === result.result.traceId &&
+        (query.operationId !== 'registerAsset' || result.result.id === query.key) &&
         productReceipt(query.operationId, query.scope, result.result)
     }
     if (!['setPolicy', 'grantRole', 'restrict'].includes(String(query.operationId))) return false

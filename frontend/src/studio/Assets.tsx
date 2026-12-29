@@ -13,7 +13,7 @@ import { useTools } from '@/shared/Workspace'
 import { useBlocker, useLocation, useNavigate } from '@tanstack/react-router'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useRead, useWire } from '@/shared/api'
+import { Failure, useLookup, useRead, useWire } from '@/shared/api'
 import { Panel, State } from '@/shared/ui'
 import { Act, CommandForm, Input } from '@/work/Forms'
 import { useAction, useWork } from '@/work/Session'
@@ -42,7 +42,11 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
     </Link>
   )
   const item = useRead<Original>('assets/' + id + '/revisions/' + encodeURIComponent(revision))
-  const { a, active } = useWork()
+  const { a, active, w } = useWork()
+  const local = w.identity
+  const locked = !!(local && (active?.saving || active?.pending))
+  const [basis, capture] = useState<string>()
+  const [reason, setReason] = useState('')
   const save = useAction(),
     restore = useAction()
   const [editedFiles, editFiles] = useState<import('./model').FileEntry[]>()
@@ -50,21 +54,50 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
   const x = item.data
   const [file, changeFile] = useState({ path: '', body: '' })
   const fileDirty = !!(file.path || file.body)
-  const dirty =
-    fileDirty || !!editedFiles || (input !== undefined && input !== (x?.draft ?? x?.revisions.at(-1)?.body))
+  const canEdit = local ? !!x?.editable && !x.draftUnavailable : a.id === x?.owner
+  const stamp = x && !x.draftUnavailable ? [x.revision, x.working?.id, x.working?.seq].join('/') : ''
+  const r = x?.revisions.find((y) => y.revision === revision)
+  const latest = x?.revision === revision
+  const saved = x?.draft ?? r?.body
+  // A note is submitted when sealing, not when saving the working copy.
+  const draftChanged = fileDirty || !!editedFiles || (input !== undefined && (!latest || input !== saved))
+  const dirty = draftChanged || !!reason
   const ask = useConfirm()
+  useLayoutEffect(() => {
+    if (!local) return
+    if ((x && !x.editable) || (item.error instanceof Failure && ['NOT_FOUND', 'HOLD_REQUIRED'].includes(item.error.code))) {
+      set(undefined)
+      editFiles(undefined)
+      changeFile({ path: '', body: '' })
+      setReason('')
+      capture(undefined)
+      return
+    }
+    if (!canEdit || item.error || !r || x?.id !== id || x.revision !== revision) return
+    // A reread can converge with the user's text even when they haven't typed again.
+    // Drop that local copy before releasing its version, so later reads remain authoritative.
+    if (input !== undefined && input === saved) set(undefined)
+    if (!draftChanged) capture(undefined)
+    else if (!basis) capture(stamp)
+  }, [local, stamp, basis, draftChanged, canEdit, x, item.error, input, saved, r, id, revision])
   useBlocker({
     shouldBlockFn: async () =>
       dirty &&
       !(await ask({
         title: '离开原件编辑页？',
-        detail: '尚未保存的原文或文件改动将丢失。可以先返回编辑，保存后再离开。',
+        detail: reason
+          ? '尚未封存的修订说明和未保存的改动将丢失。'
+          : '尚未保存的原文或文件改动将丢失。可以先返回编辑，保存后再离开。',
         cancel: '继续编辑',
         action: '放弃并离开',
       })),
     enableBeforeUnload: dirty,
   })
-  const r = x?.revisions.find((y) => y.revision === revision)
+  const conflict = local && !!stamp && !!basis && basis !== stamp && draftChanged
+  const review = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (conflict) review.current?.focus()
+  }, [conflict])
   if (item.error || !x || x.id !== id || !r)
     return (
       <div className="stack original-page">
@@ -74,8 +107,13 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
         </State>
       </div>
     )
-  const latest = revision === x.revision
+  const archivedInput = local && !latest && dirty
   const data = {
+    ...(local ? {
+      category: x.category, draftDigest: x.draftDigest ?? '',
+      productId: x.productIds![0]!, baseRev: x.working?.baseRev ?? revision, reason,
+      contentRef: x.working?.contentRef ?? '', digest: r.digest ?? '', previous: JSON.stringify(x.savedFiles),
+    } : {}),
     id,
     revision,
     seq: String(x.seq ?? 1),
@@ -91,9 +129,10 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
       <EntryView kind={x.category} value={r.body}>
         <pre>{r.body}</pre>
       </EntryView>
-      {r.dependencies?.map((d) => (
+      {r.created && <small>{r.author} · {new Date(r.created).toLocaleString('zh-CN')} · {r.reason}</small>}
+      {r.dependencies?.map((d, i) => (
         <Link
-          key={d.assetId}
+          key={d.assetId + '-' + i}
           className="link"
           to="/assets/$assetId/$revision"
           params={d}
@@ -110,7 +149,8 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
           <pre>{x.body}</pre>
         </details>
       ))}
-      {!latest && r.external && (
+      {local && (!latest || !canEdit) && r.localBackup && <ReplicaStatus item={x} revision={revision} />}
+      {!latest && r.external && !local && (
         <p>
           {r.external} · {r.offline ? '位置失联' : '同版同文'}
         </p>
@@ -154,7 +194,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
           </div>
         }
       >
-        {origin && latest && a.id === x.owner ? (
+        {origin && latest && canEdit ? (
           <details>
             <summary>查看封存原件 · {revision}</summary>
             {sealed}
@@ -163,16 +203,40 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
           sealed
         )}
       </Panel>
-      {a.id === x.owner &&
+      {x.draftUnavailable && <Feedback tone="warning" actions={<button onClick={() => void item.refetch()}>重新读取</button>}>
+        暂时无法核实工作稿，仍可阅读已封存的修订。
+      </Feedback>}
+      {canEdit && archivedInput && (
+        <Feedback tone="warning">
+          <b>另一窗口已封存新修订。请先复制未提交的内容，再打开最新修订。</b>
+          {reason && <><p>未提交的修订说明</p><pre>{reason}</pre></>}
+          {input !== undefined && <><p>未保存的正文</p><pre>{input}</pre></>}
+          {editedFiles?.map((f) => <pre key={f.path}>{f.path} · {f.body}</pre>)}
+          {fileDirty && <pre>{file.path} · {file.body}</pre>}
+        </Feedback>
+      )}
+      {canEdit && latest && conflict && (
+        <Feedback tone="warning" actions={(
+          <button ref={review} type="button" onClick={() => capture(stamp)}>核对后继续编辑</button>
+        )}>
+          <b>另一窗口已更新，请先核对已保存内容。</b>
+          <pre>{x.draft ?? r.body}</pre>
+          {x.draftFiles?.map((f) => <details key={f.path}><summary>{f.path}</summary><pre>{f.body}</pre></details>)}
+        </Feedback>
+      )}
+      {canEdit &&
         (latest ? (
           <>
             <Panel
               title="编辑工作稿"
               action={
-                dirty ? <small>输入尚未保存</small> : <small>{x.draft ? '已保存草稿' : '与原件一致'}</small>
+                draftChanged ? <small>输入尚未保存</small> : (
+                  <small>{x.draft ? '已保存草稿' : '与原件一致'}{reason && ' · 修订说明待封存'}</small>
+                )
               }
             >
               <Author
+                locked={locked}
                 key={id}
                 kind={x.category}
                 files={editedFiles ?? x.draftFiles ?? r.files ?? []}
@@ -182,7 +246,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                 change={(next) => {
                   save.clear?.()
                   restore.clear?.()
-                  set(next)
+                  set(local && next === data.saved ? undefined : next)
                 }}
               />
               <details>
@@ -193,8 +257,12 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                     <pre>{file.body}</pre>
                   </div>
                 ))}
-                <CommandForm
+                {(!local || x.category !== 'skill') && <CommandForm
                   op="saveAssetFile"
+                  checks={local ? { path: (value) => {
+                    if (value === 'index.md') return '请在原文编辑区修改正文。'
+                  } } : undefined}
+                  disabled={!!conflict || (local && (!!editedFiles || (input !== undefined && body !== data.saved)))}
                   data={data}
                   label="保存文件"
                   onSaved={(f) =>
@@ -204,6 +272,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                   }
                 >
                   <FormInput
+                    disabled={locked}
                     name="path"
                     aria-label="文件相对路径"
                     placeholder="文件相对路径"
@@ -212,22 +281,28 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                     onChange={(e) => changeFile({ ...file, path: e.target.value })}
                   />
                   <FormArea
+                    disabled={locked}
                     aria-label="文件正文"
                     name="body"
                     required
                     value={file.body}
                     onChange={(e) => changeFile({ ...file, body: e.target.value })}
                   />
-                </CommandForm>
+                </CommandForm>}
               </details>
+              {local && fileDirty && (!!editedFiles || (input !== undefined && body !== data.saved)) &&
+                <Feedback tone="info">请先保存工作稿中的改动，再保存单独的文件。</Feedback>}
+              {local && <FormInput disabled={locked} aria-label="修订说明" placeholder="修订说明（选填）" maxLength={500}
+                value={reason} onChange={(e) => setReason(e.target.value)} />}
               <div className="actions command">
                 <Button
                   {...save.button}
-                  disabled={save.busy}
+                  disabled={save.busy || conflict || (local && !editedFiles && body === data.saved && !!x.working)}
                   type="button"
                   variant="subtle"
                   onClick={async () => {
                     await save.run('editAssetDraft', { ...data, body }, () => {
+                      capture(undefined)
                       set((current) => (current === body ? undefined : current))
                       editFiles((old) => (old === editedFiles ? undefined : old))
                     })
@@ -235,15 +310,15 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                 >
                   保存工作稿
                 </Button>
-                {x.restore !== undefined && (
+                {(local ? !!x.working?.points.length : x.restore !== undefined) && (
                   <Button
                     {...restore.button}
-                    disabled={restore.busy}
+                    disabled={restore.busy || conflict}
                     type="button"
                     variant="subtle"
                     onClick={async () => {
                       if (
-                        !dirty ||
+                        (!local && !dirty) ||
                         (await ask({
                           title: '恢复上次保存前的内容？',
                           detail: '尚未保存的输入将被替换，已封存的修订不受影响。',
@@ -252,6 +327,8 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                         }))
                       )
                         await restore.run('restore', data, () => {
+                          changeFile({ path: '', body: '' })
+                          setReason('')
                           set((current) => (current === body ? undefined : current))
                           editFiles(undefined)
                         })
@@ -267,6 +344,10 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
                     <button disabled>封存修订</button>
                     <span role="note">文件尚未保存，请先保存文件或清空其输入。</span>
                   </>
+                ) : local ? (
+                  <CommandForm op="revise" label="封存修订" data={{ ...data, body }}
+                    disabled={!!conflict || !x.working || body !== data.saved}
+                    onSaved={() => { setReason(''); set(undefined) }} />
                 ) : (
                   <Act op="revise" data={{ ...data, body }}>
                     封存修订
@@ -275,7 +356,7 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
               </div>
             </Panel>
             <Panel title="登记与存放" action={<PublicListing item={x} />}>
-              {r.external ? (
+              {local ? <LocalLocations item={x} data={data} linked={!!r.localBackup} /> : r.external ? (
                 <div className="line">
                   {r.external} · {r.offline ? '位置失联' : '同版同文'}
                   <Act op="lookupExternal" data={data}>
@@ -290,6 +371,8 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
               )}
             </Panel>
           </>
+        ) : archivedInput ? null : local && x.hasDraft ? (
+          <Feedback tone="info">已有未完成的工作稿，请从最新修订进入核对。</Feedback>
         ) : (
           <Act op="newAssetDraft" data={{ ...data, body: r.body }}>
             从此修订恢复到工作稿
@@ -298,34 +381,65 @@ export function OriginalPage({ id, revision }: { id: string; revision: string })
     </div>
   )
 }
+function LocalLocations({ item, data, linked }: { item: Original; data: Record<string,string>; linked: boolean }) {
+  return <>
+    {linked ? <ReplicaStatus item={item} revision={item.revision} /> : item.canCopy ? (
+      <CommandForm op="addLocation" data={data} label="建立本地第二位置"
+        tip="将当前封存修订复制到已配置的独立卷，核实后登记" />
+    ) : <small>未配置第二存储卷</small>}
+    {!!item.listings?.length && <details><summary>公共登记历史</summary>
+      {item.listings.map((event) => <p key={event.seq}>{event.actor} · {new Date(event.time).toLocaleString('zh-CN')} ·
+        {event.listed ? '登记为公共资产' : '取消公共登记'}</p>)}
+    </details>}
+  </>
+}
+function ReplicaStatus({ item, revision }: { item: Original; revision: string }) {
+  const { s } = useWork()
+  const state = useLookup<{ available: boolean; id: string; revision: string }>('external-assets/resolve', s.csrfToken,
+    { assetId: item.id, revision })
+  return (
+    <div className="line">
+      <span>本地第二位置 · {state.isFetching ? '正在核对' :
+        state.error || !state.data?.available || state.data.id !== item.id || state.data.revision !== revision
+          ? '无法核实，暂停取件' : '同版同文'}</span>
+      <Button variant="outline" disabled={state.isFetching} onClick={() => void state.refetch()}>重新核对</Button>
+    </div>
+  )
+}
 function PublicListing({ item }: { item: Original }) {
-  const { a } = useWork()
+  const { a, w } = useWork()
+  const ask = useConfirm()
   const [id, choose] = useState('')
   const { data, error, refetch } = useRead<import('@/shared/wire').Page>('products')
   if (!data || error) return <State error={error} retry={() => void refetch()} />
-  const product = data.items.find((p) => p.id === id) ?? data.items[0]
-  if (!product || item.owner !== a.id) return null
+  const options = data.items.filter((p) => !w.identity || item.productIds?.includes(p.id))
+  const product = options.find((p) => p.id === id) ?? options[0]
+  if (!product || (w.identity ? !item.canList : item.owner !== a.id)) return null
   const listed = item.listedIn?.includes(product.id)
   return (
     <div className="actions">
       <Select aria-label="公共登记产品" value={product.id} onValueChange={(next) => choose(next)}>
-        {data.items.map((p) => (
+        {options.map((p) => (
           <option key={p.id} value={p.id}>
             {p.label}
           </option>
         ))}
       </Select>
-      <Act
+      <CommandForm
         op="listPublic"
+        label={listed ? '取消公共登记' : '登记为公共资产'}
+        confirm={w.identity && listed ? () => ask({
+          title: '取消「' + item.name + '」的公共登记？',
+          detail: '保留原件、修订和已有引用。',
+          action: '取消公共登记',
+        }) : undefined}
         data={{
           id: item.id,
           productId: product.id,
           productSeq: String(product.seq),
           listed: String(!listed),
         }}
-      >
-        {listed ? '取消公共登记' : '登记为公共资产'}
-      </Act>
+      />
     </div>
   )
 }

@@ -150,3 +150,43 @@ unset SUNMAO_MIGRATOR SUNMAO_MIGRATOR_PASSWORD SUNMAO_REVIEW_LOGIN SUNMAO_REVIEW
 ```
 
 命令将限制落实后才标记已核。账号管理失败一律先停用并结束旧会话，后续如需启用、重置或注销，按新版本另行办理。入口关闭、会话退出和撤权分别落实关闭、终止与撤回。原始待核和追加的核实审计均保留。普通运行角色无核销写权。重复核实被拒绝。核对实际限制、audit_resolution 对应的成功审计与恢复位置后再启动，确认旧访问未恢复。任何一步不确定时保持停用，转独立核查。
+
+### 本地原件与修订
+
+使用上文的账号服务和离线迁移流程，先停旧服务，保留数据库与库外核对点，升级到 V3，执行 validate。该迁移只增加资产表及约束，无旧应用数据回填。未配置原件卷时保留账号和产品能力。开发服务器需支持安全目录句柄和目录刷盘。
+
+| 配置项 | 取值 |
+| --- | --- |
+| SUNMAO_ASSET_DIR | 主卷独立挂载点的真实绝对路径。不可使用符号链接、普通目录或应用安装目录 |
+| SUNMAO_ASSET_SOURCE | 受信挂载来源，如管理员核对的设备名，须与 Java FileStore 的 name 一致 |
+| SUNMAO_ASSET_ID | 预先签发的卷 UUID，与卷根部只读标记文件 .sunmao-volume 一致 |
+| SUNMAO_REPLICA_DIR、SUNMAO_REPLICA_SOURCE、SUNMAO_REPLICA_ID | 可选。单独提供另一独立卷的同组配置，两个来源和卷号必须不同 |
+
+挂载、核对来源和首次写入标记由开发环境维护者负责。为每个部署单独建卷，限制目录和文件仅运行账号可读写。两个节点必须指向相同的卷。配置与标记分开保管，重启不能从当前目录自动推导预期身份。不要为消除错挂告警重写标记。设备名变化时停写，核对真实卷、标记、库卷清单及当前授权后再调整来源。
+
+在主入口的「资产中心」登记产品原件。指定产品成员可读封存原件、维护自己的贡献。负责人和协作者可维护全部本产品自有原件、登记或取消产品公共范围。每次保存先保留原工作稿对应的完整清单。封存后修改从新稿开始，已封存的正文、附件及依赖不再变化。检索直接检查最新封存目录及正文，失联时排除不可取件的记录。工作稿不能成为发布依据。当前编辑器接受非空 UTF-8 文本，完整清单的内容合计不超过 4 MiB，路径不超过 180 个字符，技能须带根目录 SKILL.md。脚本按文本保留，服务器不执行脚本。
+
+**存放和恢复。** 来源身份为组织、local 和首次清单号。存放位置独立于来源。在最新封存修订的「登记与存放」中明确建立本地第二位置，服务检查主卷并将整份清单所需文件写入第二卷，逐件复读后登记。已有同名文件只有内容相同才可复用。原位置失效时，仅可用该修订已登记、仍有权且完整匹配的第二位置。第二卷不是可编辑原件。卷失联、错挂或无法确认写入时停止相关操作，保留两卷和命令记录。恢复前核查库外检查点、原键、清单、摘要和授权。孤立文件不得因同名自动登记，不在线清理。V2 只用于隔离回读，不接管现行写入。AiAsset 联查、外部取件许可及版本用途另行接入。
+
+**本地服务映射。** 使用现有会话、CSRF、幂等键、强 If-Match 和四字段错误。下列路径相对 /api/v1。写命令成功按原作用域返回 id、seq、operationId、state、scope、traceId，使用 commands/lookup 查本人原键。回执不存正文。
+
+| 操作 | 定位与返回 |
+| --- | --- |
+| assets、searchAssets | GET assets 用 filterRef，POST assets/search 用 scopeRef 和 term。默认 workspace，仅返回当前有权且能核实的原件，unavailable 提示部分失联 |
+| stageFile、prepareManifest | POST files 的查询参数和 POST asset-manifests 的请求体都带 productId 与 assetId。首次登记预分配原件 UUID。文件返回 fileRef、size、scan 和 digest，清单返回 manifestRef 与 digest。各步使用可恢复的独立子键 |
+| registerAsset | POST assets 用产品、名称、类别、来源清单和固定依赖登记。同次登记为公共时须核产品序及维护权 |
+| asset、revision、readOriginal | GET assets/{id}、其下 revisions/{revision} 和 original。明细读指定修订，原件返回经核实的整套文本。产品目录只列最新封存件 |
+| readFile、fileContent | GET files/{fileRef} 和 content，须同时给出 assetId 和 revision。offset 为 UTF-16 位置，按返回的 nextOffset 继续 |
+| newAssetDraft、assetDraft、editAssetDraft | POST assets/{id}/drafts 核原件序。GET 或 POST asset-drafts/{draftId} 按独立稿号读取、按稿序保存或恢复 |
+| revise | POST assets/{id}/revisions 同时核原件序、工作稿序、清单及基版依赖。回执保留固定 revision 和 digest |
+| lookupExternal、addLocation | POST external-assets/resolve 在本地模式只按 assetId 与 revision 核对已登记的第二卷。POST assets/{id}/locations 仅接受 local 与指定修订及清单摘要。均不联网 |
+| listPublic | POST products/{id}/public-assets 按产品序追加指定资产的登记或取消决定。依据为本次审计追踪号 |
+
+**隔离联验。** 在 macOS 准备 Docker、JDK 25、Node 24 和 Playwright Chromium。以下命令使用合成账号、一次性 PostgreSQL 和两个独立挂载的 APFS 稀疏映像，正常结束后卸载并清理本次测试资源。开发机不支持挂载时不得改用临时目录模拟。SUNMAO_V2_JAR 可指向 004e58b72 构建的旧应用包验证升级与旧读。SUNMAO_PRODUCT_DEV=1 使用开发入口，SUNMAO_SCREENSHOTS 可指向私有证据目录。
+
+```sh
+mvn -ntp -f backend/pom.xml clean verify
+npm --prefix frontend ci
+npm --prefix frontend run build -- --mode identity --outDir dist-identity
+SUNMAO_ASSET_UI=1 python3 -B dev/verify-assets.py
+```

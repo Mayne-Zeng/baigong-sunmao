@@ -1,3 +1,4 @@
+import { matchesAssetReceipt } from '@/shared/identityResponse'
 import { localCheck } from '../projects/returnPolicy'
 import { auxiliaryPath } from '@/shared/auxiliary'
 import { improveCommands } from '../operations/improveCommands'
@@ -14,6 +15,7 @@ import { resource } from './types'
 
 type Headers = Record<string, string>
 type Write = {
+  localRevision?: boolean
   before?: Write[]
   host?: Host
   operationId?: string
@@ -24,14 +26,18 @@ type Write = {
   message: string
   local?: boolean
 }
-export type Intent = { complete?: (createdId?: string) => void; op: string; f: Fields; key: string; seq: number; write?: Write }
+export type Intent = { staging?: { operationId: string; key: string }; complete?: (createdId?: string) => void; op: string; f: Fields; key: string; seq: number; write?: Write }
 function requireText(s: string | undefined) {
   if (!s?.trim()) throw new Failure('INVALID_INPUT', '缺少输入或操作依据，请核对后再提交。')
   return s
 }
 export async function prepare(intent: Intent, a: Person, w: Work, headers: Headers): Promise<Write> {
   const { op, f } = intent
-  if (w.identity) return (await import('./identity')).identityWrite(op, f, w, headers)
+  if (w.identity) {
+    const asset = await (await import('../studio/localAssets')).localAssetWrite(op, f, headers, intent)
+    if (asset) return asset
+    return (await import('./identity')).identityWrite(op, f, w, headers)
+  }
   const id = f.id ?? ''
   const productId = f.productId ?? ''
   const pathId = encodeURIComponent(id)
@@ -728,6 +734,7 @@ export async function lookup(intent: Intent, headers: Headers) {
     body: JSON.stringify({ operationId, scope: write.scope, key }),
   })
   if (result.state === 'committed' && result.operationId === operationId) {
+    if (write.localRevision && !matchesAssetReceipt(write.body, result.result)) return
     if (result.operationId === 'startIntake') {
       if (!result.result?.id) return
       return { key, message: write.message, id: result.result.id }

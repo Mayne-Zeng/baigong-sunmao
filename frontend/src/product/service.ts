@@ -15,10 +15,10 @@ type Content = Pick<Edition, 'id' | 'productId' | 'version' | 'seq' | 'state' | 
 
 // M02 supplies definitions only. No asset, project or publication proof is inferred from these rows.
 export async function productQuery(path: string, signal: AbortSignal) {
-  if (path === 'directory') return { titles: [], assets: [], definitions: [], summaries: [] }
+  if (path === 'definitions') return { titles: [], assets: [], definitions: [], summaries: [] }
   if (path === 'navigation' || path === 'products') {
     const { items } = await request<{ items: Entry[] }>('products', { signal })
-    if (path === 'products') return { items: items.map((p) => ({ id: p.id, label: p.name, state: p.releases.length ? 'published' : 'draft' })) }
+    if (path === 'products') return { items: items.map((p) => ({ id: p.id, label: p.name, seq: p.seq, state: p.releases.length ? 'published' : 'draft' })) }
     const products = items.map((p) => ({
       ...p,
       domains: [],

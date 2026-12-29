@@ -66,12 +66,12 @@ export function AssetPreview({ children, ...source }: Source & { children: React
 }
 
 function PreviewContents({ id, revision, fixed, editable }: Source) {
-  const { a } = useWork()
+  const { a, w } = useWork()
   const query = useRead<Original>('assets/' + id + '/revisions/' + encodeURIComponent(revision))
   const asset = !query.error && query.data?.id === id ? query.data : undefined
   const sealed = asset?.revisions.find((r) => r.revision === revision)
   const Icon = asset && glyphs[asset.category]
-  const canEdit = editable && asset?.owner === a.id && !!sealed
+  const canEdit = editable && (w.identity ? asset?.editable : asset?.owner === a.id) && !!sealed
   return (
     <>
       <div className="preview-header" data-fn>

@@ -1,6 +1,11 @@
 import type { AssetInfo, Edition, Definition } from '@/product/model'
-export type FileEntry = { path: string; body: string; fileId: string }
+export type FileEntry = { digest?: string; path: string; body: string; fileId: string }
 export type Revision = {
+  localBackup?: boolean
+  digest?: string
+  reason?: string
+  author?: string
+  created?: string
   dependencies?: { assetId: string; revision: string; kind?: '运行必需' | '验证必需' | '说明引用' }[]
   reproduction?: { order: string[]; checkedBy: string; proof: string }
   blocked?: boolean
@@ -15,6 +20,12 @@ export type Original = AssetInfo & {
   seq?: number
   previousRef?: string
   listedIn?: string[]
+  canList?: boolean
+  canCopy?: boolean
+  draftDigest?: string
+  draftUnavailable?: boolean
+  listings?: { seq: number; actor: string; time: string; listed: boolean }[]
+  savedFiles?: FileEntry[]
   working?: import('@/shared/wire').AssetDraft
   owner: string
   revisions: Revision[]

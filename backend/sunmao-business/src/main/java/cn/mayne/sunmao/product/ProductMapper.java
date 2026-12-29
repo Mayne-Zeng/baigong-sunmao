@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
-interface ProductMapper {
+interface ProductMapper extends cn.mayne.sunmao.asset.AssetMapper {
     record Intake(String id, String statement, long seq, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
     String INTAKE = """
         SELECT public_id::text,statement,lock_version,created_at,updated_at

@@ -7,6 +7,9 @@ import { Globe2, Plus, LibraryBig } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm'
 import { useDiscard } from '@/components/ui/use-discard'
+import { useWork } from '@/work/Session'
+import { useRead } from '@/shared/api'
+import { Feedback } from '@/components/ui/feedback'
 import { Search, State, Panel } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { CommandForm, Input } from '@/work/Forms'
@@ -20,10 +23,12 @@ type Base = { product: Product; dir: Directory; canEdit?: boolean; draft?: Props
 function Register({
   product,
   initial,
+  originals,
   done,
   draft,
 }: {
   product: Product
+  originals?: AssetInfo[]
   initial: string
   done: () => void
   draft?: Props['draft']
@@ -31,7 +36,10 @@ function Register({
   const [kind, setKind] = useState<Kind>(categories.find((k) => k === initial) ?? 'knowledge')
   const [body, set] = useState('')
   const [files, edit] = useState<FileEntry[]>([])
-  const [seq] = useState(product.seq)
+  const { busy } = useWork()
+  const locked = !!product.assetsEnabled && busy
+  const [seq, adopt] = useState(product.seq)
+  const outdated = product.assetsEnabled && !draft && product.seq !== seq
   const [version] = useState(draft?.edition.seq)
   const ask = useConfirm()
   const [dirty, mark] = useState(false)
@@ -42,7 +50,7 @@ function Register({
     '未保存的名称和正文会丢失。',
   )
   const cancel = async () => {
-    if (await discard()) done()
+    if (!locked && await discard()) done()
   }
   return (
     <Dialog.Root
@@ -60,6 +68,13 @@ function Register({
               ? '保存后可在功能详情中按类别关联。'
               : '登记到' + product.name + '的公共目录，所有版本均可查阅。'}
           </Dialog.Description>
+          {outdated && (
+            <Feedback tone="warning" actions={
+              <Button variant="outline" disabled={locked} onClick={() => adopt(product.seq)}>确认当前产品</Button>
+            }>
+              产品资料或公共登记有更新，请核对「{product.name}」后再登记。当前输入已保留。
+            </Feedback>
+          )}
           <div
             onChangeCapture={(event) => {
               mark(true)
@@ -67,7 +82,12 @@ function Register({
             }}
           >
             <CommandForm
-              op="maintainProduct"
+              disabled={outdated}
+              op={product.assetsEnabled ? 'registerAsset' : 'maintainProduct'}
+              confirm={product.assetsEnabled ? async (f) =>
+                !originals?.some((item) => item.name === f.name) ||
+                ask({ title: '本产品已有同名原件', detail: '继续会登记另一份独立原件。', action: '另行登记' })
+                : undefined}
               label={draft ? '保存到产品资产' : '登记为公共资产'}
               data={{
                 productId: product.id,
@@ -80,9 +100,10 @@ function Register({
               onSaved={done}
               cancel={cancel}
             >
-              <Input name="name" label="资产名称" />
+              <Input disabled={locked} name="name" label="资产名称" />
               <Select
                 field
+                disabled={locked}
                 aria-label={draft ? '产品资产类别' : '公共资产类别'}
                 value={kind}
                 onValueChange={async (next) => {
@@ -109,6 +130,7 @@ function Register({
                 ))}
               </Select>
               <Author
+                locked={locked}
                 key={kind}
                 kind={kind}
                 value={body}
@@ -148,6 +170,18 @@ function PublicAction({ item, product }: { item: AssetInfo; product: Product }) 
   )
 }
 export function AssetTable({ view }: { view: Props }) {
+  if (view.product.capabilityOnly) return view.product.assetsEnabled ? <LocalLibrary view={view} /> : <State>无权访问产品原件</State>
+  return <AssetList view={view} />
+}
+function LocalLibrary({ view }: { view: Props }) {
+  const query = useRead<Directory>('directory/' + view.product.id)
+  if (!query.data || query.error) return <State error={query.error} retry={() => void query.refetch()} />
+  return <>
+    {query.data.unavailable && <Feedback tone="warning">部分原件无法核实，已暂停展示。</Feedback>}
+    <AssetList view={{ ...view, dir: query.data }} />
+  </>
+}
+function AssetList({ view }: { view: Props }) {
   const { product, dir, canEdit, filter, setFilter, scope, setScope, kind, setKind } = view
   return (
     <Library
@@ -209,13 +243,14 @@ function Library({
     if (table.current) table.current.scrollTop = 0
   }, [kind, filter, publicOnly, position, info.page])
   const available = dir.assets.filter(
-    (a) => a.editable && !a.listedIn?.includes(product.id) && a.name.includes(query.trim()),
+    (a) => (!product.assetsEnabled || a.productIds?.includes(product.id)) && a.editable && !a.listedIn?.includes(product.id) && a.name.includes(query.trim()),
   )
   if ((mode === 'create' || mode === 'original') && canEdit)
     return (
       <Register
         product={product}
         initial={kind}
+        originals={dir.assets}
         draft={mode === 'original' ? draft : undefined}
         done={() => {
           open(undefined)
@@ -265,14 +300,14 @@ function Library({
                 data-fn-tip={
                   mode === 'add'
                     ? '关闭原件选择区'
-                    : draft && !publicOnly
+                    : draft && !product.assetsEnabled && !publicOnly
                       ? '从资产中心选取已有原件，加入本产品或登记为公共资产'
                       : '从资产中心选择已有原件，登记为跨版本公共资产'
                 }
                 onClick={() => open(mode === 'add' ? undefined : 'add')}
               >
                 {' '}
-                {mode === 'add' ? '收起选择' : draft && !publicOnly ? '从资产中心引入' : '选原件设为公共'}
+                {mode === 'add' ? '收起选择' : draft && !product.assetsEnabled && !publicOnly ? '从资产中心引入' : '选原件设为公共'}
               </Button>
               {draft && !publicOnly && (
                 <Button
@@ -295,9 +330,9 @@ function Library({
         </div>
       </div>
       {mode === 'add' && canEdit && (
-        <Panel title={draft && !publicOnly ? '从资产中心选择' : '选已有原件，登记为公共资产'}>
+        <Panel title={draft && !product.assetsEnabled && !publicOnly ? '从资产中心选择' : '选已有原件，登记为公共资产'}>
           <p className="library-hint">
-            {draft && !publicOnly
+            {draft && !product.assetsEnabled && !publicOnly
               ? '加入本产品后，可以在功能里关联。设为公共后，各版本均可查阅。'
               : '只列出你维护且尚未登记为本产品公共资产的原件。登记不改变已交付的版本。'}
           </p>
@@ -313,7 +348,7 @@ function Library({
                     </small>
                   </button>
                 </AssetPreview>
-                {draft && !publicOnly && !a.productIds?.includes(product.id) && (
+                {draft && !product.assetsEnabled && !publicOnly && !a.productIds?.includes(product.id) && (
                   <CommandForm
                     op="maintainProduct"
                     data={{
@@ -438,7 +473,7 @@ function Library({
                                 只读
                               </small>
                             )}
-                            {canEdit &&
+                            {canEdit && !product.assetsEnabled &&
                               draft &&
                               a.listedIn?.includes(product.id) &&
                               ((!draft.publicAssets?.includes(a.id) && !newer) || (standalone && newer)) && (

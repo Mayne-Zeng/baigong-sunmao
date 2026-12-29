@@ -110,6 +110,8 @@ class Client:
 
     def call(self, path, body=None, *, key=None, seq=None, error=None, node=None, csrf=True):
         headers = {"Content-Type": "application/json"}
+        if isinstance(body, bytes):
+            headers["Content-Type"] = "application/octet-stream"
         if body is not None and csrf:
             headers["X-CSRF-TOKEN"] = self.token
         if key:
@@ -117,7 +119,7 @@ class Client:
         if seq is not None:
             headers["If-Match"] = f'"{seq}"'
         req = urllib.request.Request((node or self.base) + "/api/v1/" + path,
-                                     None if body is None else json.dumps(body).encode(), headers)
+                                     body if body is None or isinstance(body, bytes) else json.dumps(body).encode(), headers)
         try:
             response = self.http.open(req, timeout=15)
         except urllib.error.HTTPError as e:

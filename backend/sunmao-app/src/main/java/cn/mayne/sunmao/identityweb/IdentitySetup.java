@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import cn.mayne.sunmao.identity.IdentityService;
 import cn.mayne.sunmao.product.ProductWorkspace;
+import cn.mayne.sunmao.asset.AssetStorage;
+import cn.mayne.sunmao.asset.LocalVolume;
 import org.flywaydb.core.Flyway;
 import org.postgresql.ds.PGSimpleDataSource;
 
@@ -37,11 +39,22 @@ public final class IdentitySetup {
         return service(false);
     }
 
+    private static LocalVolume volume(String prefix) {
+        if (System.getenv("SUNMAO_"+prefix+"_DIR")==null) return null;
+        var volume=new LocalVolume(required(prefix+"_DIR"),required(prefix+"_SOURCE"),required(prefix+"_ID"));
+        try { volume.check(); }
+        catch (cn.mayne.sunmao.problem.Problem offline) {
+            System.getLogger("sunmao").log(System.Logger.Level.WARNING,"Asset volume unavailable: {0}",prefix);
+        }
+        return volume;
+    }
+
     private static IdentityService service(boolean offlineReview) {
         var data = source(offlineReview);
         data.setCurrentSchema("iam,pg_catalog");
         return new IdentityService(data, Path.of(required("IDENTITY_DIR")),
-                UUID.fromString(required("DEPLOYMENT")), Long.parseLong(required("ORG")), new ProductWorkspace());
+                UUID.fromString(required("DEPLOYMENT")), Long.parseLong(required("ORG")), new ProductWorkspace(
+                        new AssetStorage(volume("ASSET"),volume("REPLICA"))));
     }
 
     public static void run(String command) {

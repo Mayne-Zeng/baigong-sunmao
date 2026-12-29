@@ -13,6 +13,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react'
 import { AssetSkill } from '@/operations/SkillReview'
+import { useWork } from '@/work/Session'
 import { useRead, useWire } from '@/shared/api'
 import type { Page } from '@/shared/wire'
 import { State } from '@/shared/ui'
@@ -26,7 +27,8 @@ export function Reader({ item }: { item: AssetInfo }) {
   const products = nav.data?.products ?? []
   const [previous, compare] = useState('')
   const q = useRead<Original>('assets/' + item.id)
-  const mine = useWire<Page>('memories')
+  const { w } = useWork()
+  const mine = useWire<Page>(w.identity ? undefined : 'memories')
   const pref = mine.data?.items.find((x) => x.state === 'preference')
   const choice = useWire<import('@/shared/wire').Memory>(pref ? 'memories/' + pref.id : undefined)
   const [selection, set] = useState<string>()
@@ -64,13 +66,13 @@ export function Reader({ item }: { item: AssetInfo }) {
   const active = peek ? '原文' : tab
   const tools = [
     { name: '原文', icon: BookOpen, hint: '查看原文' },
-    ...(item.category === 'skill'
+    ...(!w.identity && item.category === 'skill'
       ? [
           { name: '试用', icon: FlaskConical, hint: '具名试用与采用' },
           { name: '评测', icon: ClipboardCheck, hint: '技能评测' },
         ]
       : []),
-    { name: '关联', icon: Network, hint: '关联套餐 · ' + links.length },
+    ...(w.identity ? [] : [{ name: '关联', icon: Network, hint: '关联套餐 · ' + links.length }]),
     { name: '修订', icon: History, hint: '历史修订 · ' + asset.revisions.length },
   ]
   function choose(next: string) {
@@ -270,7 +272,9 @@ export function Reader({ item }: { item: AssetInfo }) {
                 to="/assets/$assetId/$revision"
                 params={{ assetId: asset.id, revision: r.revision }}
               >
-                {item.name} · {r.revision} <ChevronRight size={16} />
+                {item.name} · {r.revision}
+                {r.created && <small>{r.author} · {new Date(r.created).toLocaleString('zh-CN')} · {r.reason}</small>}
+                <ChevronRight size={16} />
               </Link>
               {r.revision === rev.revision ? (
                 <span className="chip green">当前修订</span>

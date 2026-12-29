@@ -5,6 +5,12 @@ import cn.mayne.sunmao.identity.IdentityService.Request;
 
 /** Installed by the application. All callbacks run after locking the organization checkpoint. */
 public interface WorkspaceDomain {
+    /** Work which must release the organization lock before accessing storage. */
+    interface Deferred extends Runnable {
+        Map<String,Object> finish(WorkspaceTransaction current);
+    }
+    default boolean deferred(Request request) { return false; }
+    default Deferred prepare(WorkspaceTransaction tx, Request request) { throw new UnsupportedOperationException(); }
     Class<?> mapper();
     boolean handles(Request request);
     Map<String,Object> execute(WorkspaceTransaction tx, Request request);

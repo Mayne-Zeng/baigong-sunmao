@@ -164,13 +164,16 @@ function ProjectBranch({ project, current, chat }: { project: ProjectSummary; cu
 }
 
 function Finder({ nav, close }: { nav: Navigation; close: () => void }) {
-  const { data } = useRead<Directory>('directory')
+  const { w } = useWork()
+  const { data, error } = useRead<Directory>(
+    w.identity && !nav.products.some((p) => p.assetsEnabled) ? 'definitions' : 'directory',
+  )
   const [q, filter] = useState('')
   const destination = useDestination()
   const match = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase())
   const products = nav.products.filter((p) => match(p.name))
   const projects = nav.projects.filter((p) => match(p.name + ' ' + p.task))
-  const assets = data?.assets.filter((a) => match(a.name)) ?? []
+  const assets = error ? [] : data?.assets.filter((a) => match(a.name)) ?? []
   return (
     <>
       <label className="finder-field">
@@ -342,7 +345,10 @@ export function Workspace({
   const visibleVersion = !suspended && !bad && product?.releases.find((x) => x.id === current?.releaseId)
   const [tool, set] = useState<Tool>()
   const [collapsed, fold] = useState(false)
-  const visiblePages = pages.filter((p) => w.identity ? p.to === '/products' || p.to === '/work' : a.writer || p.to === '/work')
+  const localAssets = nav.products.some((product) => product.assetsEnabled)
+  const visiblePages = pages.filter((p) => w.identity
+    ? p.to === '/products' || p.to === '/work' || (localAssets && p.to === '/assets')
+    : a.writer || p.to === '/work')
   const labels: Record<string, string> = {
     assistant: a.admin && !a.writer ? '系统设置' : '智能助手',
     editions: '版本工作稿',
@@ -646,7 +652,7 @@ export function Workspace({
             {a.writer ||
             (!bad && section === '') ||
             section === 'work' ||
-            (w.identity && ['products', 'editions'].includes(section)) ||
+            (w.identity && (['products', 'editions'].includes(section) || (section === 'assets' && localAssets))) ||
             ['accounts', 'profile', 'settings'].includes(section) ||
             (!w.identity && a.admin && section === 'assistant') ? (
               children

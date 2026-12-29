@@ -75,6 +75,68 @@ final class IdentityController {
         return result;
     }
 
+    @GetMapping("/assets")
+    Map<String,Object> assets(@RequestParam(defaultValue="workspace") String filterRef) {
+        return call("assets",null,Map.of("filterRef",filterRef));
+    }
+
+    @GetMapping("/assets/{id}")
+    Map<String,Object> asset(@PathVariable String id,@RequestParam(required=false) String revision) {
+        return call("asset",id,revision==null ? Map.of() : Map.of("revision",revision));
+    }
+
+    @GetMapping({"/assets/{id}/revisions/{number}", "/assets/{id}/revisions/{number}/original"})
+    Map<String,Object> revision(@PathVariable String id,@PathVariable String number) {
+        return call(request.getServletPath().endsWith("/original") ? "readOriginal" : "revision",id,Map.of("revision",number));
+    }
+
+    @GetMapping({"/files/{id}", "/files/{id}/content"})
+    Map<String,Object> file(@PathVariable String id,@RequestParam(defaultValue="") String assetId,
+                            @RequestParam(defaultValue="") String revision,@RequestParam(defaultValue="0") String offset) {
+        return call(request.getServletPath().endsWith("/content") ? "fileContent" : "readFile",id,
+                Map.of("assetId",assetId,"revision",revision,"offset",offset));
+    }
+
+    @PostMapping(value="/files",consumes="application/octet-stream")
+    Map<String,Object> stage(@RequestParam String productId,@RequestParam String assetId) throws java.io.IOException {
+        var bytes=request.getInputStream().readNBytes(4194305);
+        String text=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
+        if (!java.util.Arrays.equals(bytes,text.getBytes(java.nio.charset.StandardCharsets.UTF_8))) text="";
+        return call("stageFile",null,Map.of("productId",productId,"assetId",assetId,"content",text));
+    }
+
+    @PostMapping({"/assets","/assets/search","/asset-manifests","/external-assets/resolve"})
+    Map<String,Object> assetCommand(@RequestBody Map<String,Object> body) {
+        return switch (request.getServletPath().substring(PATH.length())) {
+            case "/assets" -> call("registerAsset",null,body);
+            case "/assets/search" -> call("searchAssets",null,body);
+            case "/asset-manifests" -> call("prepareManifest",null,body);
+            default -> call("lookupExternal",String.valueOf(body.get("assetId")),body);
+        };
+    }
+
+    @PostMapping("/assets/{id}/{action:drafts|revisions|locations}")
+    Map<String,Object> revise(@PathVariable String id,@PathVariable String action,@RequestBody Map<String,Object> body) {
+        return call(switch (action) {
+            case "drafts" -> "newAssetDraft";
+            case "revisions" -> "revise";
+            default -> "addLocation";
+        },id,body);
+    }
+
+    @GetMapping("/asset-drafts/{id}")
+    Map<String,Object> assetDraft(@PathVariable String id) { return call("assetDraft",id,Map.of()); }
+
+    @PostMapping("/asset-drafts/{id}")
+    Map<String,Object> saveDraft(@PathVariable String id,@RequestBody Map<String,Object> body) {
+        return call("editAssetDraft",id,body);
+    }
+
+    @PostMapping("/products/{id}/public-assets")
+    Map<String,Object> listPublic(@PathVariable String id,@RequestBody Map<String,Object> body) {
+        return call("listPublic",id,body);
+    }
+
     @GetMapping({"/intakes", "/products"})
     Map<String,Object> catalog() {
         return call(request.getServletPath().endsWith("/intakes") ? "intakes" : "products", null, Map.of());

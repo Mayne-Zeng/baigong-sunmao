@@ -40,3 +40,5 @@ python3 -B audit/build.py --check
 - `build.py` 从表格和回执生成本机 `docs/roadmap/mf/page-audit/index.html`。直接用浏览器打开，可以按模块、分区、状态和关键字筛选，再导出筛选结果。正文、测试索引与变更记录内嵌，无需联网。配图与样本按同目录实际文件显示。页面上的筛选不回写维护源。
 
 - M02 为单独的真实服务走查，使用 [隔离联验](../../dev/verify-product.py)和[主应用浏览器操作](../identity/product.mjs)，复跑方法见[开发指南](../../dev/README.md#产品与能力联验)。与 Z、U 一样按附加证据登记，不混入只跑 Mock 的 cases.json。原 WS1 追加刷新后不重新打开私人内容的断言。
+
+- M03 使用[双卷联验](../../dev/verify-assets.py)与[账号模式浏览器走查](../identity/assets.mjs)，[复跑说明](../../dev/README.md#本地原件与修订)。M03 标记补充本地服务范围与实测行为。同一行的原有用例仍负责演练模式下的细项交互。项目成果、版本用途、技能评价和 AiAsset 联查不计入本次真实接入。

@@ -290,6 +290,7 @@ function Workspace({
               queryKey: ['workspace'],
               predicate: (q: { queryKey: readonly unknown[]; state: { data: unknown } }) => {
                 const path = String(q.queryKey[1])
+                if (/^(directory|assets|external-assets)(\/|$)/.test(path)) return true
                 if (path === 'navigation' || path === 'products' || path.startsWith('intakes/')) return true
                 if (path.startsWith('products/')) return changed.has(path.split('/')[1]!)
                 if (path.startsWith('packages/')) {
@@ -386,6 +387,16 @@ function Workspace({
     const intent = pending.current
     if (!intent) return false
     try {
+      if (intent.staging) {
+        const { operationId, key } = intent.staging
+        const state = await request<{ state: string }>('commands/lookup', {
+          method: 'POST', headers, body: JSON.stringify({ operationId, key, scope: 'collection.' + operationId }),
+        })
+        if (pending.current === intent)
+          fail((state.state === 'committed' ? '已核实预置步骤。' : '暂未查到预置回执。') +
+            '原件尚未提交，可按原键继续。')
+        return false
+      }
       const result = await lookup(intent, headers)
       if (pending.current !== intent) return false
       if (result) return committed(result, '已查到原回执 · ')
@@ -455,7 +466,7 @@ function Workspace({
       return await committed(result)
     } catch (e) {
       if (!noReplay && pending.current !== intent) return false
-      if (intent.write && e instanceof Failure && (e.action === 'lookup' || e.code === 'TEMPORARY' || (w?.identity && e.code === 'UNRECOGNIZED_RESPONSE'))) {
+      if ((intent.write || intent.staging) && e instanceof Failure && (e.action === 'lookup' || e.code === 'TEMPORARY' || (w?.identity && e.code === 'UNRECOGNIZED_RESPONSE'))) {
         if (!noReplay) return await reconcile()
         mark('unknown')
         fail('操作结果待核，请重新读取账号状态。')

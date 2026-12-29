@@ -19,6 +19,7 @@ import static cn.mayne.sunmao.problem.Problem.require;
 
 public final class IdentityService {
     private final IdentityStore store;
+    private final WorkspaceDomain domain;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
     private final String absent = encoder.encode(uuid());
     private final Runnable afterPasswordCommit;
@@ -38,6 +39,7 @@ public final class IdentityService {
     private IdentityService(DataSource source, Path directory, UUID deployment, long org,
                             Runnable afterPasswordCommit, WorkspaceDomain domain) {
         require(org > 0, INVALID_INPUT);
+        this.domain = domain;
         this.store = new IdentityStore(source, new RecoveryPoint(directory, deployment), org, domain);
         this.afterPasswordCommit = afterPasswordCommit;
     }
@@ -289,6 +291,17 @@ public final class IdentityService {
 
     public Map<String,Object> handle(Browser browser, Request request) {
         String op = request.op();
+        if (domain != null && domain.deferred(request)) {
+            var plan = store.execute(op, tx -> {
+                tx.authenticate(browser.token(), browser.csrf(), false);
+                return domain.prepare(new WorkspaceTransaction(tx),request);
+            });
+            plan.run();
+            return store.execute(op, tx -> {
+                tx.authenticate(browser.token(), browser.csrf(), false);
+                return plan.finish(new WorkspaceTransaction(tx));
+            });
+        }
         String hash = null;
         if (op.equals("createAccount") || (op.equals("manageAccount") && "reset".equals(request.body().get("action")))) {
             String initial = store.execute(op, tx -> {

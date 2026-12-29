@@ -46,7 +46,7 @@ def definitions(source):
             name = row["code"]
             require(re.fullmatch("[A-Z][A-Z0-9_]+", name) and name not in definitions, f"invalid or duplicate code {name}")
             require(row["category"] in CATEGORIES and row["action"] in ACTIONS, f"unknown category or action {name}")
-            require(row["stage"] in ("M01", "M02", "reserved"), f"unknown stage {name}")
+            require(row["stage"] in ("M01", "M02", "M03", "reserved"), f"unknown stage {name}")
             require(type(row["status"]) is int and 400 <= row["status"] <= 599, f"invalid status {name}")
             for field in ("label", "message", "recovery"):
                 value = row[field]

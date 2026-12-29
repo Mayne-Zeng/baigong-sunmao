@@ -60,9 +60,16 @@ public final class WorkspaceTransaction {
                 JSON.readValue(r.body(), new TypeReference<Map<String,Object>>() {}));
     }
     public Map<String,Object> finish(String key, String fingerprint, String id, long seq, String change) {
+        return finish(key,fingerprint,id,seq,change,Map.of());
+    }
+    public Map<String,Object> finish(String key, String fingerprint, String id, long seq, String change,
+                                     Map<String,Object> references) {
+        require(java.util.Set.of("revision","digest","fileRef","size","scan","manifestRef").containsAll(references.keySet()),INVALID_INPUT);
         String event = tx.audit(id, change);
         Map<String,Object> result = Map.of("id", id, "seq", seq, "state", "saved", "operationId", tx.action,
                 "scope", tx.target, "traceId", trace());
+        result = new java.util.LinkedHashMap<>(result);
+        result.putAll(references);
         tx.db.receipt(org(), actor(), tx.action, tx.target, key, fingerprint, JSON.writeValueAsString(result), event);
         return result;
     }

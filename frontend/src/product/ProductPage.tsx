@@ -117,8 +117,8 @@ export function ProductPage({
   const { asking } = useTools()
   const { remember } = useVersions()
   const product = useRead<Product>('products/' + productId)
-  const dir = useRead<Directory>('directory')
   const { suspended, a, s } = useWork()
+  const dir = useRead<Directory>(s.identity ? 'definitions' : 'directory')
   const target = useLocation({ select: (l) => l.state.memoTarget })
   const linkedCap = target?.product === productId && target.edition === (draft?.edition.id ?? releaseId)
     ? target.cap : ''
@@ -370,7 +370,7 @@ export function ProductPage({
               </div>
             )}
             <div className="tabs product-tabs" ref={navBar}>
-              {tabs.filter((t) => !p.capabilityOnly || t === '产品首页' || t === '能力与资产').map((t) => (
+              {tabs.filter((t) => !p.capabilityOnly || t === '产品首页' || t === '能力与资产' || (p.assetsEnabled && t === '产品资产')).map((t) => (
                 <button key={t} aria-pressed={t === tab} onClick={() => go(t)}>
                   {t}
                   {t === '项目实例' &&

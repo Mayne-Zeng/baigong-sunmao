@@ -53,8 +53,11 @@ class CatalogTest(unittest.TestCase):
             self.build()
 
     def test_actual_operation_boundaries(self):
-        active = {k for k, v in catalog.definitions(self.source).items() if v["stage"] in ("M01", "M02")}
+        active = {k for k, v in catalog.definitions(self.source).items() if v["stage"] in ("M01", "M02", "M03")}
         real, demo = catalog.bindings(self.source, active)
+        self.assertIn("SOURCE_CONFLICT", real["addLocation"])
+        self.assertIn("FILE_REJECTED", real["stageFile"])
+        self.assertNotIn("KEY_CONFLICT", real["searchAssets"])
         self.assertIn("VERSION_CHANGED", real["decide"])
         self.assertIn("PARENT_INVALID", real["createEdition"])
         self.assertIn("OVERLAP", real["createProduct"])

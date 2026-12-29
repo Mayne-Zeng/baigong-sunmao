@@ -9,4 +9,5 @@ public final class ProductCode {
     public static final ProblemCode OVERLAP = new ProblemCode("OVERLAP", 409, "reconcile", "产品范围待核对");
     public static final ProblemCode RESPONSIBILITY_GAP = new ProblemCode("RESPONSIBILITY_GAP", 422, "edit", "责任信息不完整");
     public static final ProblemCode PARENT_INVALID = new ProblemCode("PARENT_INVALID", 409, "recheck", "当前版本不能作为起点");
+    public static final ProblemCode SOURCE_CONFLICT = new ProblemCode("SOURCE_CONFLICT", 409, "reconcile", "原件身份或修订不一致");
 }
