@@ -41,6 +41,77 @@ const publish = async (p, why) => {
   await p.locator('.lib-reading').waitFor()
   await expect(p.locator('.page-head')).toContainText(suggestion)
 }
+async function checkLateReceipt(p) {
+  await p.goto(url + '/assets/new/01.02')
+  await field(p, '资产名称').fill('保存后读取固定快照')
+  await field(p, '标准名').fill('示例')
+  await field(p, '定义').fill('正式第一版')
+  await publish(p, '正式第一版')
+  const read = p.url()
+  await click(p, '编辑')
+  await field(p, '定义').fill('第一版之后的草稿')
+  await click(p, '保存草稿')
+  await expect(p.getByText(/草稿已保存/)).toBeVisible()
+  await field(p, '定义').fill('窗口甲的正式内容')
+  const path = '**/api/v1/library/' + read.split('/').at(-1) + '/points'
+  let posts = 0
+  await p.route(path, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posts++
+    const response = await route.fetch()
+    assert(response.ok())
+    await route.abort()
+  })
+  await p.route('**/api/v1/commands/lookup', (route) => route.abort(), { times: 1 })
+  await click(p, '保存新版本')
+  await click(p, '确认保存新版本')
+  await expect(button(p, '核对原操作')).toBeVisible()
+  const other = await p.context().newPage()
+  try {
+    await other.goto(read)
+    await expect(other.locator('.lib-reading')).toContainText('窗口甲的正式内容')
+    await click(other, '编辑')
+    await field(other, '定义').fill('窗口乙的后续版本')
+    await publish(other, '再存一版')
+    await expect(other.locator('.lib-reading')).toContainText('窗口乙的后续版本')
+    const record = '**/api/v1/library/' + read.split('/').at(-1)
+    await p.route(
+      record,
+      async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        const second = body.points.find((point) => point.version === 2)
+        assert(second && second.key !== second.version)
+        second.digest = '0'.repeat(64)
+        await route.fulfill({ response, json: body })
+      },
+      { times: 1 },
+    )
+    await click(p, '核对原操作')
+    await expect(p.getByText(/暂时无法核对对应版本/)).toBeVisible()
+    await expect(p.locator('.lib-reading')).toHaveCount(0)
+    await click(p, '重新核对')
+    await expect(p).toHaveURL(read + '/version/2')
+    await expect(p.locator('.lib-reading')).toContainText('窗口甲的正式内容')
+    await expect(p.locator('.lib-reading')).not.toContainText('窗口乙的后续版本')
+    assert.equal(posts, 1)
+    await expect(p.getByRole('link', { name: '编辑', exact: true })).toHaveCount(0)
+    await p.reload()
+    await expect(p.locator('.lib-reading')).toContainText('窗口甲的正式内容')
+    await click(p, '版本历史')
+    await click(p, '返回资产')
+    await expect(p).toHaveURL(read + '/version/2')
+    await expect(p.locator('.lib-reading')).toContainText('窗口甲的正式内容')
+    await click(p, '查看当前版本')
+    await expect(p.locator('.lib-reading')).toContainText('窗口乙的后续版本')
+    await expect(p.getByRole('link', { name: '编辑', exact: true })).toBeVisible()
+    console.log('PASS late receipt returns original publication after draft and concurrent version')
+  } finally {
+    await other.close()
+    await p.unroute(path)
+  }
+}
+
 async function negativeCases(p, original) {
   await p.goto(original)
   await click(p, '继续编辑草稿')
@@ -590,6 +661,7 @@ try {
     'PASS PC independent create, import, lost request and receipt, conflict, restore, permissions and replica',
   )
   await negativeCases(p, original)
+  await checkLateReceipt(p)
   await optionalImport(p)
   await binaryCheck(p)
   await suspendedDownload(p)

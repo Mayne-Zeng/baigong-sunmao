@@ -57,6 +57,8 @@ curl -i http://127.0.0.1:18080/internal/health/ready
 
 ## 复跑验证
 
+隔离验证使用本机 Docker。脚本先读取当前上下文的 Unix socket，端点为远程地址或与 `DOCKER_HOST` 冲突时终止。容器的启动、检查及清理固定到同一端点。运行 `python3 -B dev/test-local-docker.py` 可在不启动容器的情况下复核这一约束。
+
 ```sh
 mvn -f backend/pom.xml -pl sunmao-business -am clean verify
 mvn -f backend/pom.xml clean verify dependency:tree

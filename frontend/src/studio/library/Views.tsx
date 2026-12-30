@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Download,
@@ -403,7 +403,13 @@ export function Evidence({ point }: { point: Snapshot }) {
     </div>
   )
 }
-export function WithRecord({ id, children }: { id: string; children: (x: RecordView) => ReactNode }) {
+export function WithRecord({
+  id,
+  children,
+}: {
+  id: string
+  children: (x: RecordView, retry: () => void) => ReactNode
+}) {
   const { data, error, refetch, isFetchedAfterMount } = useLibrary<RecordView>('/' + id)
   if (error || !data || !isFetchedAfterMount)
     return (
@@ -412,8 +418,22 @@ export function WithRecord({ id, children }: { id: string; children: (x: RecordV
         <State error={error} retry={() => void refetch()} />
       </>
     )
-  if (data.id !== id || !data.points.length) return <Feedback>无法核对这份资产，请返回目录。</Feedback>
-  return <>{children(data)}</>
+  if (data.id !== id || !data.points.length)
+    return (
+      <>
+        <Back />
+        <Feedback
+          actions={
+            <button type="button" onClick={() => void refetch()}>
+              重新核对
+            </button>
+          }
+        >
+          无法核对这份资产，请重新读取或返回目录。
+        </Feedback>
+      </>
+    )
+  return <>{children(data, () => void refetch())}</>
 }
 export function WithSnapshot({
   record,
@@ -427,22 +447,80 @@ export function WithSnapshot({
   const { data, error, refetch } = useLibrary<Snapshot>('/' + record.id + '/points/' + point?.key, !!point)
   if (!point) return <Feedback>指定的版本不存在，请检查地址。</Feedback>
   if (error || !data) return <State error={error} retry={() => void refetch()} />
-  if (data.key !== point.key || data.id !== record.id || data.digest !== point.digest)
-    return <Feedback>所选版本有变，请重新读取。</Feedback>
+  if (
+    data.key !== point.key ||
+    data.id !== record.id ||
+    data.digest !== point.digest ||
+    data.version !== point.version
+  )
+    return (
+      <Feedback
+        actions={
+          <button type="button" onClick={() => void refetch()}>
+            重试
+          </button>
+        }
+      >
+        所选版本有变，请重新读取。
+      </Feedback>
+    )
   return <>{children(data)}</>
 }
+// A delayed receipt can refer to an older release. Replace the default URL
+// once, keeping directory context and letting the fixed reader recheck access.
+function SavedVersion({ id, version }: { id: string; version: number }) {
+  const navigate = useNavigate()
+  const { libraryKey, libraryPath, libraryPublished } = useLibraryState()
+  useEffect(() => {
+    void navigate({
+      to: '/assets/view/$item/version/$version',
+      params: { item: id, version: String(version) },
+      state: { libraryKey, libraryPath, libraryPublished },
+      replace: true,
+    })
+  }, [id, version, navigate, libraryKey, libraryPath, libraryPublished])
+  return <State>正在读取已保存的版本…</State>
+}
+
 export function ReadPage({ id, version }: { id: string; version?: string }) {
-  const { libraryKey, libraryPath } = useLibraryState()
+  const { libraryKey, libraryPath, libraryPublished } = useLibraryState()
   const [details, setDetails] = useState(false)
   const origin = { libraryKey, libraryPath }
   return (
     <div className="library">
       <WithRecord id={id}>
-        {(record) => {
+        {(record, retry) => {
           const latest = record.points.find((p) => p.version)
-          const point = version
-            ? record.points.find((p) => p.version && String(p.version) === version)
-            : (latest ?? record.points[0])
+          const saved = libraryPublished
+          const point = saved
+            ? record.points.find((p) => p.key === saved.key && p.digest === saved.digest && p.version)
+            : version
+              ? record.points.find((p) => p.version && String(p.version) === version)
+              : (latest ?? record.points[0])
+          if (saved) {
+            if (
+              saved.id !== id ||
+              saved.account !== record.owner ||
+              !point?.version ||
+              (version && String(point.version) !== version)
+            ) {
+              return (
+                <>
+                  <Back />
+                  <Feedback
+                    actions={
+                      <button type="button" onClick={retry}>
+                        重新核对
+                      </button>
+                    }
+                  >
+                    已收到保存回执，暂时无法核对对应版本。
+                  </Feedback>
+                </>
+              )
+            }
+            if (!version && point !== latest) return <SavedVersion id={id} version={point.version} />
+          }
           return (
             <WithSnapshot record={record} point={point}>
               {(x) => (

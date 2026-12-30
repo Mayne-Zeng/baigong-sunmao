@@ -10,6 +10,8 @@ import tempfile
 import time
 import urllib.request
 
+from local_docker import local_docker
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "dev/durable"
 REVISION = "653e23a98a704c3dd2c2b6628e0c3ea788edf285"
@@ -68,11 +70,13 @@ def compile_probe(upstream, build, cache, offline):
     return cp
 
 
-def docker(*args, **kwargs):
-    return subprocess.check_output(["docker", *args], text=True, timeout=60, **kwargs).strip()
-
-
 def verify(cp, offline):
+    engine, env = local_docker()
+
+    def docker(*args, **kwargs):
+        return subprocess.check_output([*engine, *args], text=True, timeout=60,
+                                       env={**env, **kwargs}).strip()
+
     password = secrets.token_hex(24)
     name = "sunmao-durable-" + secrets.token_hex(6)
     label = "cn.mayne.sunmao.probe=" + secrets.token_hex(16)
@@ -80,11 +84,11 @@ def verify(cp, offline):
         container = docker("run", "--rm", "-d", "--pull=" + ("never" if offline else "missing"),
                            "--name", name, "--label", label, "-p", "127.0.0.1::5432",
                            "-e", "POSTGRES_DB=durable_probe", "-e", "POSTGRES_PASSWORD",
-                           "postgres:17-alpine", env={**os.environ, "POSTGRES_PASSWORD": password})
+                           "postgres:17-alpine", POSTGRES_PASSWORD=password)
         port = docker("port", container, "5432/tcp").split(":")[-1]
         for _ in range(60):
-            if subprocess.run(["docker", "exec", container, "pg_isready", "-h", "127.0.0.1",
-                               "-d", "durable_probe", "-U", "postgres"], timeout=8,
+            if subprocess.run([*engine, "exec", container, "pg_isready", "-h", "127.0.0.1",
+                               "-d", "durable_probe", "-U", "postgres"], env=env, timeout=8,
                               stdout=subprocess.DEVNULL).returncode == 0:
                 break
             time.sleep(.25)

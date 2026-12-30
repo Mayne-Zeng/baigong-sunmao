@@ -54,3 +54,4 @@ python3 -B audit/build.py --check
 - IN4 核对产品资产的范围与分类布局、独立文本附件、版本和提示横幅。以 [账号联验](../identity/assets.mjs) 检查双窗口、同路径确认和旧版读取，演练沿用 [原件用例](../e2e/studio.spec.ts)。控件规范见 [横幅内的操作](../DESIGN.md#横幅内的操作)。
 - SC5 复验框内清空、组合筛选与页签信息层级。见 [Search 测试](../src/shared/Search.test.tsx)、[工作区回归](../e2e/workspace.spec.ts)、[产品与资产账号联验](../identity/assets.mjs)和 [设计约定](../DESIGN.md#页签下的标题和操作区)。
 - SV6 核对页头整份保存、弹窗确认、版本回读、并发与回执。以 [共用操作](../src/studio/library/AssetSave.tsx)、[差异与回执测试](../src/studio/originalChanges.test.ts)、[产品原件联验](../identity/assets.mjs)及[个人资产联验](../identity/library.mjs)为依据。产品原件先存草稿的校验约束由确认后的命令执行。
+- FR3 复核 [个人资产回读](../identity/library.mjs) 中的 checkLateReceipt。正式版号与包含草稿的保存点序号分别核对。

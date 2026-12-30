@@ -86,6 +86,7 @@ export type Receipt = {
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
+    libraryPublished?: { account: string; id: string; key: number; digest: string }
     libraryKey?: string
     libraryDirect?: boolean
     historyMode?: 'read' | 'info' | 'comparison'

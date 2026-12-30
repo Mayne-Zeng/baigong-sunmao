@@ -14,6 +14,8 @@ import urllib.error
 import urllib.request
 import uuid
 
+from local_docker import local_docker
+
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
 JAR = next((ROOT / "backend/sunmao-app/target").glob("sunmao-app-*.jar"))
@@ -56,21 +58,19 @@ def wait_for(test):
 
 @contextlib.contextmanager
 def database():
-    endpoint = os.environ.get("DOCKER_HOST") or output(
-        "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
-    check(endpoint.startswith("unix://"), "local Docker socket required")
+    engine, env = local_docker()
     owner = secrets.token_hex(24)
     runtime = secrets.token_hex(24)
-    container = output("docker", "run", "-d", "--rm", "-e", "POSTGRES_PASSWORD", "-p",
-                       "127.0.0.1::5432", IMAGE, env={**os.environ, "POSTGRES_PASSWORD": owner})
+    container = output(*engine, "run", "-d", "--rm", "-e", "POSTGRES_PASSWORD", "-p",
+                       "127.0.0.1::5432", IMAGE, env={**env, "POSTGRES_PASSWORD": owner})
     try:
-        base = ["docker", "exec", "-i", container]
-        wait_for(lambda: subprocess.run([*base, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
+        base = [*engine, "exec", "-i", container]
+        wait_for(lambda: subprocess.run([*base, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], env=env,
                                         stdout=subprocess.DEVNULL).returncode == 0)
 
         def sql(query, db="postgres", user="postgres", fail=False):
             result = subprocess.run([*base, "psql", "-XqAt", "-U", user, "-d", db, "-v", "ON_ERROR_STOP=1"],
-                                    input=query, text=True, capture_output=True)
+                                    input=query, text=True, capture_output=True, env=env)
             if fail:
                 check(result.returncode != 0 and fail in result.stderr, "wrong SQL rejection")
             elif result.returncode:
@@ -78,10 +78,10 @@ def database():
             return result.stdout.strip()
 
         sql(f"CREATE ROLE sunmao_identity LOGIN PASSWORD '{runtime}';")
-        mapped = output("docker", "port", container, "5432/tcp").split(":")[-1]
+        mapped = output(*engine, "port", container, "5432/tcp", env=env).split(":")[-1]
         yield sql, mapped, owner, runtime
     finally:
-        run("docker", "stop", container, stdout=subprocess.DEVNULL)
+        run(*engine, "stop", container, env=env, stdout=subprocess.DEVNULL)
 
 
 @contextlib.contextmanager

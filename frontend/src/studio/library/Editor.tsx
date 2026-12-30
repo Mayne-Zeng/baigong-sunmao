@@ -321,7 +321,7 @@ function Editor({
   const navigate = useNavigate()
   const state = useLibraryState()
   const ask = useConfirm()
-  const { busy } = useWork()
+  const { busy, a } = useWork()
   const { send, pending, lookup, retry } = useWrite()
   const [value, set] = useState<Form>(() =>
     saved ? asForm(saved) : { name: '', description: '', content: initial(type), links: [] },
@@ -503,7 +503,14 @@ function Editor({
         await navigate({
           to: publish ? '/assets/view/$item' : '/assets/edit/$item',
           params: { item: result.id },
-          state: { libraryKey: state.libraryKey, libraryPath: state.libraryPath },
+          state: {
+            libraryKey: state.libraryKey,
+            libraryPath: state.libraryPath,
+            // The receipt identifies a save point, including intervening drafts.
+            libraryPublished: publish
+              ? { account: a.id, id: result.id, key: result.seq, digest: result.digest }
+              : undefined,
+          },
           replace: true,
         })
       } else {
