@@ -99,7 +99,8 @@ test('固定代码可读，停止新采用不切换原项目', async ({ page: p 
 test('文件工作稿封存后历史原文及空白保留', async ({ page: p }) => {
   await login(p)
   await p.goto('/assets/order-retry-test/1.1')
-  await p.getByText(/文件工作稿 ·/).click()
+  await expect(p.getByText(/文件工作稿 ·/)).toHaveCount(0)
+  await p.getByRole('button', { name: '附件', exact: true }).click()
   await fill(p, '文件相对路径', 'cases/order.md')
   await fill(p, '文件正文', '  保留空白\n')
   await click(p, '保存文件')
@@ -137,7 +138,8 @@ test('重连从已接受事件恢复，并在原会话追问', async ({ page: p 
 test('未保存文件阻止封存，取消离开保留输入', async ({ page: p }) => {
   await login(p)
   await p.goto('/assets/order-retry-test/1.1')
-  await p.getByText(/文件工作稿 ·/).click()
+  await expect(p.getByText(/文件工作稿 ·/)).toHaveCount(0)
+  await p.getByRole('button', { name: '附件', exact: true }).click()
   await fill(p, '文件相对路径', 'test.md')
   await fill(p, '文件正文', '在编')
   await expect(p.getByRole('button', { name: '封存修订' })).toBeDisabled()

@@ -637,3 +637,55 @@ form.command:is(
   text-align: center;
   color: var(--color-muted);
 }
+
+/* Actions embedded in an informational strip. Forms and portalled menus keep their normal density. */
+.inline-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.inline-actions > .actions {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.inline-actions :is(button, a):not(.feedback-close, .bg-danger, [data-failed='true']) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  height: auto;
+  max-width: 100%;
+  padding: 4px 7px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  border: 0;
+  border-radius: 6px;
+  color: var(--inline-color, var(--jade));
+  background: transparent;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.inline-actions button.select-trigger {
+  background: var(--soft);
+  font-weight: 500;
+}
+.inline-actions :is(button, a) > svg {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+.inline-actions :is(button:enabled, a):not(.feedback-close, .bg-danger, [data-failed='true']):is(:hover, [data-state='open']) {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.inline-actions :is(button, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.inline-actions button:disabled {
+  opacity: .6;
+}

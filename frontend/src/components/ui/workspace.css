@@ -132,8 +132,10 @@
 .task-dialog {
   position: fixed;
   z-index: 47;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
+  /* A transform here would offset and clip fixed popovers inside this dialog. */
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   width: min(560px, calc(100vw - 80px));
   display: flex;
   flex-direction: column;

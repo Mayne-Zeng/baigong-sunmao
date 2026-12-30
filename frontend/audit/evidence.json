@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "status": "passed",
   "tests": {
     "C11": {
@@ -607,7 +607,7 @@
     },
     "S137": {
       "file": "studio.spec.ts",
-      "line": 137,
+      "line": 138,
       "title": "未保存文件阻止封存，取消离开保留输入",
       "status": "passed",
       "steps": []
@@ -621,7 +621,7 @@
     },
     "S156": {
       "file": "studio.spec.ts",
-      "line": 156,
+      "line": 158,
       "title": "两个窗口分别保存原件，过期稿保留输入",
       "status": "passed",
       "steps": []
@@ -642,7 +642,7 @@
     },
     "S172": {
       "file": "studio.spec.ts",
-      "line": 172,
+      "line": 174,
       "title": "八类字段、登记、公共归属和固定原文按契约回读",
       "status": "passed",
       "steps": []
@@ -670,7 +670,7 @@
     },
     "S208": {
       "file": "studio.spec.ts",
-      "line": 208,
+      "line": 210,
       "title": "封存的文本跨分片后仍保留长空白与末尾换行",
       "status": "passed",
       "steps": []

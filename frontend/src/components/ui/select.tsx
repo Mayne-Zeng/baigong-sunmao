@@ -82,6 +82,18 @@ function Control({
   const [open, toggle] = useState(false)
   const { check, edit, hint } = useFieldIssue()
   const trigger = useRef<HTMLButtonElement | null>(null)
+  // Keep a popup inside the containing task's keyboard focus boundary.
+  const [host, setHost] = useState<HTMLElement>()
+  const openMenu = (show: boolean) => {
+    if (show) setHost(trigger.current?.closest<HTMLElement>('.task-dialog') ?? undefined)
+    toggle(show)
+  }
+  const closeMenu = (event: KeyboardEvent) => {
+    if (host) {
+      event.preventDefault()
+      if (!event.isComposing) toggle(false)
+    }
+  }
   const firstMove = useRef(0)
   const wasOpen = useRef(false)
   useLayoutEffect(() => {
@@ -116,7 +128,7 @@ function Control({
     return (
       <>
         {name && <input type="hidden" name={name} value={current} disabled={inactive} />}
-        <Popover.Root modal open={open && !inactive} onOpenChange={toggle}>
+        <Popover.Root modal open={open && !inactive} onOpenChange={openMenu}>
           <Popover.Trigger asChild>
             <button
               ref={trigger}
@@ -135,7 +147,7 @@ function Control({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault()
-                  toggle(true)
+                  openMenu(true)
                 }
               }}
             >
@@ -143,9 +155,10 @@ function Control({
               <ChevronDown size={16} aria-hidden />
             </button>
           </Popover.Trigger>
-          <Popover.Portal>
+          <Popover.Portal container={host}>
             <Popover.Content
               className="select-menu search-options"
+              onEscapeKeyDown={closeMenu}
               align="start"
               sideOffset={5}
               collisionPadding={12}
@@ -174,7 +187,7 @@ function Control({
       open={open && !inactive}
       onOpenChange={(next) => {
         if (!next) firstMove.current = 0
-        toggle(next)
+        openMenu(next)
       }}
       disabled={inactive}
       value={'v:' + current}
@@ -206,9 +219,10 @@ function Control({
         </Picker.Icon>
       </Picker.Trigger>
       {hint}
-      <Picker.Portal>
+      <Picker.Portal container={host}>
         <Picker.Content
           className="select-menu"
+          onEscapeKeyDown={closeMenu}
           position="popper"
           align="start"
           sideOffset={5}

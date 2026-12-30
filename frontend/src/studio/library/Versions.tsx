@@ -27,11 +27,13 @@ function summary(text?: string, label?: string) {
 export function VersionSuggestion({
   current,
   suggested,
+  explain = true,
   override,
   change,
   disabled,
 }: {
   current?: string
+  explain?: boolean
   suggested?: { level: Level; message: string }
   override?: Level
   change: (v: Level) => void
@@ -40,9 +42,10 @@ export function VersionSuggestion({
   const level = override ?? suggested?.level ?? 'patch'
   if (current && !suggested) return null
   return (
-    <div className="version-suggestion">
-      <span>新版本</span>
-      <strong>{current ? nextVersion(current, level) : firstVersion}</strong>
+    <div className="version-suggestion inline-actions">
+      <span className="version-result">
+        新版本 <strong aria-live="polite">{current ? nextVersion(current, level) : firstVersion}</strong>
+      </span>
       {current && suggested && (
         <>
           <Select
@@ -55,9 +58,12 @@ export function VersionSuggestion({
             <option value="feature">新增功能或内容</option>
             <option value="major">主版本升级</option>
           </Select>
-          <small>
-            {suggested.message}，建议{levels[suggested.level]}升级
-          </small>
+          {explain && (
+            <small>
+              {suggested.message}
+              {level !== suggested.level && ' · 建议' + levels[suggested.level] + '升级'}
+            </small>
+          )}
         </>
       )}
     </div>
@@ -211,7 +217,7 @@ export function Versions({
         </div>
       </div>
       {mode === 'comparison' && reference && (
-        <div className="history-range">
+        <div className="history-range inline-actions">
           <span>基准</span>
           <Select searchable aria-label="对比基准" value={base} onValueChange={compare}>
             {others.map((row) => (

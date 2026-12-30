@@ -139,19 +139,20 @@ button[data-failed='true']:enabled:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.feedback-actions {
-  display: flex;
+.feedback:has(> .feedback-actions) {
   align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
 }
-.feedback-actions button {
-  font-weight: 600;
-  line-height: 20px;
-  color: inherit;
+.feedback:has(> .feedback-actions) > .feedback-icon {
+  margin-top: 0;
 }
-.feedback-actions button:hover {
-  text-decoration: underline;
+.feedback:has(> .feedback-actions) > .feedback-body {
+  min-width: min(12em, 100%);
+}
+.feedback-actions.inline-actions {
+  --inline-color: var(--feedback-color);
+  margin-left: auto;
+  max-width: 100%;
 }
 .feedback-actions .feedback-close {
   display: grid;
@@ -205,17 +206,6 @@ form > .feedback,
 }
 .feedback.action-feedback {
   width: 100%;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.feedback.action-feedback > .feedback-icon {
-  margin-top: 0;
-}
-.feedback.action-feedback > .feedback-body {
-  min-width: 10em;
-}
-.feedback.action-feedback > .feedback-actions {
-  margin-left: auto;
 }
 .new-version > .feedback {
   margin-top: 12px;

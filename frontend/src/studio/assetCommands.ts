@@ -74,7 +74,7 @@ export async function prepareAsset(
       const contentRef = await stage(headers, op === 'saveAssetFile' ? f.saved! : body, files)
       const message =
         op === 'saveAssetFile'
-          ? '已保存至文件工作稿'
+          ? '附件已保存到工作稿'
           : op === 'newAssetDraft'
             ? '已从历史修订起草'
             : '工作稿已保存，原件仍为原修订'

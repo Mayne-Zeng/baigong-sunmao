@@ -3,7 +3,7 @@ import { Field } from '@/components/ui/field'
 import { fileImpact } from './library/impact'
 import type { Level } from '@/shared/version'
 import { Versions, VersionFacts, AssetTabs, VersionSuggestion, labelOf } from './library/Versions'
-import { History, Pencil } from 'lucide-react'
+import { History, Paperclip, Pencil } from 'lucide-react'
 import { useAssetReturn } from '@/shared/HistoryView'
 import { RevisionCompare } from './RevisionCompare'
 import { TypedReader } from './typed'
@@ -16,6 +16,7 @@ import { FormArea, FormInput } from '@/components/ui/form'
 import { PageHeader, Search } from '@/shared/ui'
 import { Select } from '@/components/ui/select'
 import { RunStatus, Usage } from './RunStatus'
+import { Attachments, changed, mergeAttachments, attachmentConflict, type AttachmentInput } from './Attachments'
 import { Author } from './Author'
 import { Settings2, Sparkles, ArrowUpRight, FileText, ArrowLeft } from 'lucide-react'
 import { useTools } from '@/shared/Workspace'
@@ -84,8 +85,8 @@ export function OriginalPage({
   const [editedFiles, editFiles] = useState<import('./model').FileEntry[]>()
   const [input, set] = useState<string>()
   const x = item.data
-  const [file, changeFile] = useState({ path: '', body: '' })
-  const fileDirty = !!(file.path || file.body)
+  const [file, changeFile] = useState<AttachmentInput>({ path: '', body: '' })
+  const fileDirty = changed(file)
   const canEdit = local ? !!x?.editable && !x.draftUnavailable : a.id === x?.owner
   const stamp = x && !x.draftUnavailable ? [x.revision, x.working?.id, x.working?.seq].join('/') : ''
   const r = x?.revisions.find((y) => y.revision === revision)
@@ -112,9 +113,9 @@ export function OriginalPage({
     // A reread can converge with the user's text even when they haven't typed again.
     // Drop that local copy before releasing its version, so later reads remain authoritative.
     if (input !== undefined && input === saved) set(undefined)
-    if (!draftChanged) capture(undefined)
+    if (!draftChanged && !file.open) capture(undefined)
     else if (!basis) capture(stamp)
-  }, [local, stamp, basis, draftChanged, canEdit, x, item.error, input, saved, r, id, revision])
+  }, [local, stamp, basis, draftChanged, canEdit, x, item.error, input, saved, r, id, revision, file.open])
   useBlocker({
     shouldBlockFn: async () =>
       dirty &&
@@ -143,6 +144,10 @@ export function OriginalPage({
       </div>
     )
   const archivedInput = local && !latest && dirty
+  const hasAttachments = local && x.category !== 'skill'
+  const savedFiles = (latest ? x.draftFiles : undefined) ?? r.files ?? []
+  const files =
+    hasAttachments && editedFiles ? mergeAttachments(savedFiles, editedFiles) : (editedFiles ?? savedFiles)
   const data = {
     ...(local
       ? {
@@ -163,12 +168,12 @@ export function OriginalPage({
     draftSeq: String(x.working?.seq ?? 1),
     point: x.working?.points[0]?.id ?? '',
     saved: x.draft ?? r.body,
-    files: JSON.stringify(editedFiles ?? (latest ? x.draftFiles : undefined) ?? r.files ?? []),
+    files: JSON.stringify(files),
   }
   const body = input ?? x.draft ?? r.body
   const impact = fileImpact(
     (r.files ?? []).map((f) => f.path),
-    (editedFiles ?? x.draftFiles ?? r.files ?? []).map((f) => f.path),
+    files.map((f) => f.path),
   ) ?? { level: 'patch' as const, message: '修订了原件内容' }
   const dependencies = r.dependencies?.map((dep, i) => (
     <div key={dep.assetId + i}>
@@ -530,7 +535,24 @@ export function OriginalPage({
         <Feedback
           tone="warning"
           actions={
-            <button ref={review} type="button" onClick={() => capture(stamp)}>
+            <button
+              ref={review}
+              type="button"
+              onClick={async () => {
+                const detail = hasAttachments && editedFiles && attachmentConflict(savedFiles, editedFiles)
+                if (
+                  detail &&
+                  !(await ask({
+                    title: '保留我的附件修改？',
+                    detail,
+                    action: '保留我的修改',
+                    cancel: '返回核对',
+                  }))
+                )
+                  return
+                capture(stamp)
+              }}
+            >
               核对后继续编辑
             </button>
           }
@@ -567,7 +589,36 @@ export function OriginalPage({
                 locked={locked}
                 key={id}
                 kind={x.category}
-                files={editedFiles ?? x.draftFiles ?? r.files ?? []}
+                files={files}
+                attachments={
+                  !local ? (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label="附件"
+                      aria-expanded={!!file.open}
+                      onClick={() => changeFile({ ...file, open: !file.open })}
+                    >
+                      <Paperclip size={15} /> 附件{files.length ? ' (' + files.length + ')' : ''}
+                    </button>
+                  ) : (
+                    hasAttachments && (
+                      <Attachments
+                        saved={savedFiles}
+                        files={files}
+                        edits={editedFiles ?? []}
+                        apply={(changes) => {
+                          save.clear?.()
+                          restore.clear?.()
+                          editFiles(changes)
+                        }}
+                        input={file}
+                        change={changeFile}
+                        locked={locked}
+                      />
+                    )
+                  )
+                }
                 original={r.files}
                 changeFiles={editFiles}
                 value={body}
@@ -577,34 +628,23 @@ export function OriginalPage({
                   set(local && next === data.saved ? undefined : next)
                 }}
               />
-              <details>
-                <summary>文件工作稿 · {x.draftFiles?.length ?? r.files?.length ?? 0}</summary>
-                {(x.draftFiles ?? r.files)?.map((file) => (
-                  <div key={file.fileId}>
-                    <b>{file.path}</b>
-                    <pre>{file.body}</pre>
-                  </div>
-                ))}
-                {(!local || x.category !== 'skill') && (
+              {!local && file.open && (
+                <section className="stack" aria-label="文本附件">
+                  {(x.draftFiles ?? r.files)?.map((file) => (
+                    <div key={file.fileId}>
+                      <b>{file.path}</b>
+                      <pre>{file.body}</pre>
+                    </div>
+                  ))}
                   <CommandForm
                     op="saveAssetFile"
-                    checks={
-                      local
-                        ? {
-                            path: (value) => {
-                              if (value === 'index.md') return '请在原文编辑区修改正文。'
-                            },
-                          }
-                        : undefined
-                    }
-                    disabled={
-                      !!conflict || (local && (!!editedFiles || (input !== undefined && body !== data.saved)))
-                    }
                     data={data}
                     label="保存文件"
                     onSaved={(f) =>
                       changeFile((prev) =>
-                        prev.path.trim() === f.path && prev.body === f.body ? { path: '', body: '' } : prev,
+                        prev.path.trim() === f.path && prev.body === f.body
+                          ? { path: '', body: '', open: true }
+                          : prev,
                       )
                     }
                   >
@@ -626,16 +666,21 @@ export function OriginalPage({
                       onChange={(e) => changeFile({ ...file, body: e.target.value })}
                     />
                   </CommandForm>
-                )}
-              </details>
-              {local && fileDirty && (!!editedFiles || (input !== undefined && body !== data.saved)) && (
-                <Feedback tone="info">请先保存工作稿中的改动，再保存单独的文件。</Feedback>
+                </section>
               )}
               {local && (
                 <>
                   <VersionSuggestion
                     current={labelOf(r)}
                     suggested={impact}
+                    explain={
+                      body !== r.body ||
+                      files.length !== (r.files?.length ?? 0) ||
+                      files.some(
+                        (file) =>
+                          !r.files?.some((source) => source.path === file.path && source.body === file.body),
+                      )
+                    }
                     override={override}
                     change={setLevel}
                     disabled={locked}
@@ -712,7 +757,9 @@ export function OriginalPage({
                     <Button type="button" disabled data-fn-tip="请先保存文件变更">
                       {local ? '保存新版本' : '封存修订'}
                     </Button>
-                    <span role="note">文件尚未保存，请先保存文件或清空其输入。</span>
+                    <span role="note">
+                      {local ? '请先保存工作稿，再保存新版本。' : '文件尚未保存，请先保存文件或清空其输入。'}
+                    </span>
                   </>
                 ) : local ? (
                   <CommandForm

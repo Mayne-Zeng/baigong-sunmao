@@ -22,6 +22,7 @@ export function Author({
   kind,
   value,
   change,
+  attachments,
   register = false,
   compact = false,
   locked = false,
@@ -32,6 +33,7 @@ export function Author({
   kind: Kind
   value: string
   change: (s: string) => void
+  attachments?: React.ReactNode
   register?: boolean
   compact?: boolean
   locked?: boolean
@@ -73,8 +75,9 @@ export function Author({
               {rowsVisible ? '收起分条录入' : '分条录入'}
             </button>
           )}
+          {attachments}
           <label className="link">
-            <FileUp size={15} /> 追加文本文件
+            <FileUp size={15} /> {attachments ? '追加到正文' : '追加文本文件'}
             <input
               aria-label="追加文本文件"
               hidden

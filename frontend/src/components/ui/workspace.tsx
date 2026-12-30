@@ -112,7 +112,9 @@ export function TaskDialog({
           }}
           onInteractOutside={(e) => e.preventDefault()}
           onEscapeKeyDown={(e) => {
-            if (busy) e.preventDefault()
+            // Nested selects own the first Escape, even across separate Radix layers.
+            if (busy || content.current?.querySelector('button[role="combobox"][aria-expanded="true"]'))
+              e.preventDefault()
           }}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >

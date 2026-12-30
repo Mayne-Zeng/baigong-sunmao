@@ -261,18 +261,59 @@
   padding: 7px 11px;
 }
 
-/* The catalogue owns the filters. Registration owns its visibility choice. */
-.original-filters.filters {
+.library-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--tint);
+}
+.library-sidebar .library-scope {
+  display: grid;
+  gap: var(--item-gap);
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  margin: 14px 12px 0;
+  background: var(--soft);
+  padding: 3px;
+  border-radius: 8px;
+}
+.library-scope button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  padding: 4px 0;
+  border-radius: 6px;
+}
+.library-scope small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+}
+.library-scope button:is(:hover, [aria-pressed='true']) {
+  color: var(--jade);
+}
+.library-scope button[aria-pressed='true'] {
+  font-weight: 600;
+}
+.library-sidebar .library-kinds {
+  flex: 1;
+}
+.original-filters {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin: 0;
   flex-wrap: wrap;
+  margin-left: auto;
+  min-width: 0;
+  gap: 12px;
 }
 .original-filters .field-search {
-  width: clamp(240px, 28vw, 400px);
+  width: clamp(190px, 19vw, 320px);
 }
-.original-filters .switch,
 .register-scope .switch {
   display: flex;
   align-items: center;
@@ -282,7 +323,6 @@
   border-radius: 9px;
   gap: 2px;
 }
-.original-filters .switch button,
 .register-scope .switch button {
   display: inline-flex;
   align-items: center;
@@ -294,35 +334,24 @@
   border-radius: 6px;
   font-weight: 500;
 }
-:is(.original-filters, .register-scope) .switch button[aria-pressed='true'] {
+.register-scope .switch button[aria-pressed='true'] {
   background: white;
   color: var(--jade);
   box-shadow: 0 1px 4px #14352b21;
   font-weight: 600;
-}
-.original-filters .switch small {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: inherit;
-}
-.original-filters > button:last-child:not(.link) {
-  margin-left: auto;
-}
-.product-originals .library-kinds {
-  background: var(--tint);
-  border-radius: 12px 0 0 12px;
 }
 .product-originals .library-kinds button {
   font-size: 14px;
   padding-block: 10px;
 }
 .product-originals .library-grid {
-  height: clamp(440px, calc(100dvh - 300px), 810px);
+  height: clamp(440px, calc(100dvh - 248px), 810px);
 }
 .product-originals .library-heading {
   justify-content: flex-start;
   gap: 8px;
-  padding-block: 16px;
+  padding-block: 14px;
+  min-height: 64px;
 }
 .product-originals .library-heading h3 {
   font-size: 16px;
@@ -389,7 +418,7 @@
 @media (max-width: 1160px) {
   .product-originals .library-grid {
     grid-template-columns: 190px minmax(0, 1fr);
-    height: clamp(400px, calc(100dvh - 308px), 660px);
+    height: clamp(400px, calc(100dvh - 256px), 660px);
   }
   .product-originals .library-kinds {
     padding: 9px;
@@ -410,8 +439,17 @@
   .product-originals .library-content :is(th, td):last-child {
     min-width: 133px;
   }
+  .original-filters {
+    gap: 8px;
+  }
   .original-filters .field-search {
-    width: 248px;
+    width: 188px;
+  }
+  .library-sidebar .library-scope {
+    margin-inline: 9px;
+  }
+  .library-scope button {
+    font-size: 13px;
   }
 }
 

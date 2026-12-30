@@ -3,7 +3,13 @@ import { TriangleAlert } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './button'
 
-type Decision = { title: string; detail: string; action: string; cancel?: string }
+type Decision = {
+  title: string
+  detail: string
+  action: string
+  cancel?: string
+  returnFocus?: HTMLElement | null
+}
 const Context = createContext<((decision: Decision) => Promise<boolean>) | null>(null)
 export function useConfirm() {
   const ask = useContext(Context)
@@ -19,7 +25,8 @@ export function ConfirmProvider({ children, disabled }: { children: ReactNode; d
   const ask = useCallback(
     (next: Decision) => {
       if (disabled || resolve.current) return Promise.resolve(false)
-      origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      origin.current =
+        next.returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
       return new Promise<boolean>((done) => {
         resolve.current = done
         set(next)

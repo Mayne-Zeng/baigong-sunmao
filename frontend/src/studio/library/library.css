@@ -890,20 +890,11 @@
   width: 16px;
 }
 .history-range {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 14px var(--row-pad);
+  padding: 8px var(--row-pad);
   background: var(--tint);
   color: var(--quiet);
   font-size: 13px;
   border-bottom: 1px solid var(--faint);
-}
-.history-range button.select-trigger {
-  min-height: 31px;
-  font-size: 14px;
-  padding-block: 3px;
 }
 .history-range strong {
   font-size: 15px;
@@ -1023,7 +1014,6 @@
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
-.version-suggestion,
 .recovery-direction {
   display: flex;
   flex-wrap: wrap;
@@ -1034,14 +1024,30 @@
   background: var(--tint);
   border-radius: 8px;
 }
-.version-suggestion strong {
+.version-suggestion {
+  padding: 8px 14px;
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.version-result {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 24px;
+}
+.version-result strong {
   color: var(--jade);
-  font-size: 18px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 .version-suggestion small {
-  font-size: 13px;
-  color: var(--color-muted);
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+.legacy-object .content > .version-suggestion {
+  margin-top: 16px;
 }
 .restore-actions {
   display: flex;
@@ -1155,4 +1161,13 @@
   .lib-table th:first-child {
     width: 22%;
   }
+}
+.attachment-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.attachment-form .form-field > textarea {
+  min-height: 180px;
+  max-height: 36dvh;
 }

@@ -234,7 +234,9 @@ function LocalLibrary({ view }: { view: Props }) {
   // A reset or loss of access still discards the entire restricted subtree.
   const recoverable =
     query.error instanceof Failure &&
-    ['TEMPORARY', 'RATE_LIMIT', 'STORAGE_UNAVAILABLE', 'LOCATION_UNKNOWN', 'VERSION_CHANGED'].includes(query.error.code)
+    ['TEMPORARY', 'RATE_LIMIT', 'STORAGE_UNAVAILABLE', 'LOCATION_UNKNOWN', 'VERSION_CHANGED'].includes(
+      query.error.code,
+    )
   if (!query.ready && (!query.previous || !recoverable))
     return <State error={query.error} retry={query.retry} />
   const blocked = query.error ? (
@@ -382,58 +384,7 @@ function Library({
   return (
     <div className={local ? 'product-library stack product-originals' : 'product-library stack'}>
       {registration}
-      {local ? (
-        <div className="original-filters filters" data-fn>
-          <div className="switch" role="group" aria-label="资产范围">
-            {['全部资产', '公共资产'].map((name, i) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={publicOnly === !!i}
-                onClick={() => {
-                  toggle?.(!!i)
-                  select('')
-                  search('')
-                }}
-              >
-                {name}
-                <small aria-hidden>
-                  {dir.unavailable
-                    ? '待核'
-                    : i
-                      ? dir.assets.filter((x) => x.listedIn?.includes(product.id)).length
-                      : dir.assets.length}
-                </small>
-              </button>
-            ))}
-          </div>
-          <Search
-            icon
-            label="搜索资产"
-            placeholder="搜索名称、类别或版本号"
-            value={filter}
-            onChange={search}
-          />
-          {(filter || active) && (
-            <button
-              className="link"
-              type="button"
-              onClick={() => {
-                select('')
-                search('')
-              }}
-            >
-              重置
-            </button>
-          )}
-          {canEdit && (
-            <Button type="button" onClick={() => open(!draft || publicOnly ? 'create' : 'original')}>
-              <Plus />
-              {draft ? '新建资产' : '新建公共资产'}
-            </Button>
-          )}
-        </div>
-      ) : (
+      {!local && (
         <div className="library-heading" data-fn>
           <div>
             <h2>
@@ -446,26 +397,6 @@ function Library({
             </p>
           </div>
           <div className="actions">
-            {toggle && (
-              <div className="switch">
-                {['全部资产', '公共资产'].map((label, i) => (
-                  <button
-                    type="button"
-                    key={label}
-                    aria-pressed={publicOnly === !!i}
-                    onClick={() => {
-                      open(undefined)
-                      find('')
-                      toggle(!!i)
-                      select('')
-                      search('')
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
             {canEdit && (
               <>
                 <Button
@@ -551,30 +482,88 @@ function Library({
         </Panel>
       )}
       <div className="library-grid">
-        <nav aria-label="资产类别" className="library-kinds">
-          <button type="button" aria-pressed={!active} onClick={() => select('')}>
-            <LibraryBig size={16} />
-            全部类别<small>{dir.unavailable ? '待核' : counts.length}</small>
-          </button>
-          {categories.map((k) => {
-            const Icon = glyphs[k]
-            return (
-              <button type="button" key={k} aria-pressed={k === active} onClick={() => select(k)}>
-                <Icon size={16} />
-                {kindNames[k]}
-                <small>{dir.unavailable ? '待核' : counts.filter((x) => x.category === k).length}</small>
-              </button>
-            )
-          })}
-        </nav>
+        <div className="library-sidebar">
+          {toggle && (
+            <div className="switch library-scope" role="group" aria-label="资产范围">
+              {['全部资产', '公共资产'].map((name, i) => (
+                <button
+                  type="button"
+                  key={name}
+                  aria-pressed={publicOnly === !!i}
+                  onClick={() => {
+                    open(undefined)
+                    find('')
+                    toggle(!!i)
+                    select('')
+                    search('')
+                  }}
+                >
+                  {name}
+                  {local && !dir.unavailable && (
+                    <small aria-hidden>
+                      {i
+                        ? dir.assets.filter((x) => x.listedIn?.includes(product.id)).length
+                        : dir.assets.length}
+                    </small>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+          <nav aria-label="资产类别" className="library-kinds">
+            <button type="button" aria-pressed={!active} onClick={() => select('')}>
+              <LibraryBig size={16} />
+              全部类别<small>{dir.unavailable ? '待核' : counts.length}</small>
+            </button>
+            {categories.map((k) => {
+              const Icon = glyphs[k]
+              return (
+                <button type="button" key={k} aria-pressed={k === active} onClick={() => select(k)}>
+                  <Icon size={16} />
+                  {kindNames[k]}
+                  <small>{dir.unavailable ? '待核' : counts.filter((x) => x.category === k).length}</small>
+                </button>
+              )
+            })}
+          </nav>
+        </div>
         <section className="library-content">
           <div className="library-heading" data-fn>
             <h3>{active ? kindNames[active] : '全部原件'}</h3>
             {local ? (
-              <span className="count">
-                {dir.unavailable ? '已核实 ' : ''}
-                {visible.length} 份
-              </span>
+              <>
+                <span className="count">
+                  {dir.unavailable ? '已核实 ' : ''}
+                  {visible.length} 份
+                </span>
+                <div className="original-filters">
+                  <Search
+                    icon
+                    label="搜索资产"
+                    placeholder="名称、类别或版本号"
+                    value={filter}
+                    onChange={search}
+                  />
+                  {(filter || active) && (
+                    <button
+                      className="link"
+                      type="button"
+                      onClick={() => {
+                        select('')
+                        search('')
+                      }}
+                    >
+                      重置
+                    </button>
+                  )}
+                  {canEdit && (
+                    <Button type="button" onClick={() => open(!draft || publicOnly ? 'create' : 'original')}>
+                      <Plus />
+                      {draft ? '新建资产' : '新建公共资产'}
+                    </Button>
+                  )}
+                </div>
+              </>
             ) : (
               <Search
                 icon

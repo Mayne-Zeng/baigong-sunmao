@@ -25,7 +25,7 @@ export function Feedback({
     >
       <Icon className="feedback-icon" size={17} aria-hidden />
       <div className="feedback-body">{children}</div>
-      {actions && <div className="feedback-actions">{actions}</div>}
+      {actions && <div className="feedback-actions inline-actions">{actions}</div>}
     </div>
   )
 }
