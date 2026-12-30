@@ -26,7 +26,7 @@ type Write = {
   message: string
   local?: boolean
 }
-export type Intent = { staging?: { operationId: string; key: string }; complete?: (createdId?: string) => void; op: string; f: Fields; key: string; seq: number; write?: Write }
+export type Intent = { beforeSend?: () => boolean; staging?: { operationId: string; key: string }; complete?: (createdId?: string, draft?: Outcome['draft']) => void; op: string; f: Fields; key: string; seq: number; write?: Write }
 function requireText(s: string | undefined) {
   if (!s?.trim()) throw new Failure('INVALID_INPUT', '缺少输入或操作依据，请核对后再提交。')
   return s
@@ -642,7 +642,11 @@ export async function sendPrepared(intent: Intent, headers: Headers): Promise<Ou
   const init = { method: 'POST', headers: h, body: JSON.stringify(write.body) }
   if (write.local) return sample<Outcome>(write.path, init)
   try {
-    const result = await request<{ id?: string }>(write.path, init)
+    const result = await request<{ id?: string; seq?: number }>(write.path, init)
+    if (intent.op === 'editAssetDraft' && result.id && result.seq) {
+      const contentRef = (write.body as { contentRef?: string }).contentRef
+      if (contentRef) return { key, message: write.message, draft: { id: result.id, seq: result.seq, contentRef } }
+    }
     if (intent.op === 'registerAsset' && write.localRevision)
       return { key, message: write.message, id:result.id }
     if (intent.op === 'startIntake') {
@@ -737,6 +741,12 @@ export async function lookup(intent: Intent, headers: Headers) {
   })
   if (result.state === 'committed' && result.operationId === operationId) {
     if (write.localRevision && !matchesAssetReceipt(write.body, result.result)) return
+    if (op === 'editAssetDraft' && (result.operationId === 'newAssetDraft' || result.operationId === 'editAssetDraft')) {
+      const contentRef = (write.body as { contentRef?: string }).contentRef
+      const saved = result.result
+      if (!contentRef || !saved?.id || !saved.seq) return
+      return { key, message: write.message, draft: { id: saved.id, seq: saved.seq, contentRef, recovered: true } }
+    }
     if (result.operationId === 'startIntake'||(result.operationId === 'registerAsset'&&write.localRevision)) {
       if (!result.result?.id) return
       return { key, message: write.message, id: result.result.id }

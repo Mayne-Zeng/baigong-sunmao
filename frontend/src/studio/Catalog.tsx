@@ -1,3 +1,4 @@
+import { ObjectBar } from '@/components/ui/workspace'
 import { Library } from './library/Library'
 import { Feedback } from '@/components/ui/feedback'
 import { useDiscard } from '@/components/ui/use-discard'
@@ -42,6 +43,7 @@ export function Assets(): React.JSX.Element {
     [scope, setScope] = useView('catalog-setScope', '')
   const [type, filter] = useView<Kind | ''>('catalog-filter', 'knowledge')
   const [open, set] = useState(false)
+  const [submitHost, placeSubmit] = useState<HTMLDivElement | null>(null)
   const [files, setFiles] = useState<import('./model').FileEntry[]>([])
   const [value, change] = useState('')
   const [category, chooseKind] = useState<Kind>()
@@ -195,9 +197,13 @@ export function Assets(): React.JSX.Element {
         </PageHeader>
       )}
       {s.identity && open && (
-        <PageHeader title="登记产品原件" subtitle="选择所属产品，原件沿用该产品的成员权限。">
-          {registrationButton}
-        </PageHeader>
+        <ObjectBar
+          sticky
+          icon={<FilePlus2 />}
+          title="登记产品原件"
+          meta={<span>首版 V1.0.0 · 沿用所选产品的成员权限</span>}
+          actions={<>{registrationButton}<div ref={placeSubmit} /></>}
+        />
       )}
       {!s.identity && (localSearch ? found.data?.unavailable : data.unavailable) && (
         <Feedback
@@ -216,8 +222,9 @@ export function Assets(): React.JSX.Element {
             if ((event.target as HTMLElement).closest('.asset-author')) markAuthor(true)
           }}
         >
-          <Panel title={s.identity ? '原件信息' : '登记原件'}>
+          <Panel title={s.identity ? '原件信息' : '登记原件'} action={s.identity ? undefined : <div ref={placeSubmit} />}>
             <CommandForm
+              submitHost={submitHost}
               op="registerAsset"
               disabled={s.identity && (!ownerProduct || !!nav.error || changedDependency)}
               confirm={

@@ -3,13 +3,11 @@ import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   GitBranch,
   LockKeyhole,
   FileText,
   Table2,
   Plus,
-  Save,
   X,
   FilePlus2,
   PencilLine,
@@ -28,7 +26,8 @@ import { categories, types, validateContent, modelFields, qualityRows } from '..
 import { readRows, rowIssues } from '../typed/content'
 import { apiOperations } from '../typed/formats'
 import { Back, WithSnapshot, Differences } from './Views'
-import { labelOf, VersionSuggestion } from './Versions'
+import { AssetSaveActions, VersionReview } from './AssetSave'
+import { labelOf } from './Versions'
 import { impact } from './impact'
 import type { Level } from '@/shared/version'
 import { Groups } from './Library'
@@ -623,7 +622,7 @@ function Editor({
         status={
           record ? (
             <span className="object-state" data-tone={dirty ? 'draft' : 'muted'}>
-              {dirty ? '未保存' : record.points[0]?.version ? '编辑中' : '草稿'}
+              {dirty ? '未保存' : record.points[0]?.version ? '编辑中' : '已保存草稿'}
             </span>
           ) : undefined
         }
@@ -652,25 +651,15 @@ function Editor({
             ) : (
               <Back />
             )}
-            <Button
-              type="button"
-              variant="outline"
-              data-fn-tip={hint}
-              loading={locked && !deferred}
-              disabled={disabled || !!conflict}
-              onClick={() => submit('draft')}
-            >
-              <Save />
-              保存草稿
-            </Button>
-            <Button
-              type="button"
-              data-fn-tip={hint || '核对改动并保存完整版本'}
-              disabled={disabled || !!conflict}
-              onClick={() => submit('version')}
-            >
-              保存新版本
-            </Button>
+            <AssetSaveActions
+              hint={hint}
+              draft={{
+                disabled: disabled || !!conflict,
+                loading: locked && !deferred,
+                onClick: () => submit('draft'),
+              }}
+              version={{ disabled: disabled || !!conflict, onClick: () => submit('version') }}
+            />
           </>
         }
       />
@@ -719,107 +708,58 @@ function Editor({
         </Panel>
       )}
       {review && (
-        <TaskDialog
+        <VersionReview
           blocked={warningPanel}
-          wide
-          title="核对新版本"
           description={value.name + '　·　' + typeName(type)}
+          current={latest ? labelOf(latest) : undefined}
+          suggested={suggestion}
+          override={override}
+          change={selectLevel}
+          reason={reason}
+          onReason={(next) => {
+            explainChange(next)
+            fail('')
+          }}
+          loading={locked}
+          pending={pending}
+          disabled={disabled}
+          changed={changed}
+          verified={!latest || verified}
+          notice={problem}
           onClose={() => reviewing(false)}
-          busy={locked || pending}
-          actions={
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked || pending}
-                onClick={() => reviewing(false)}
-              >
-                返回编辑
-              </Button>
-              <Button
-                form="version-form"
-                type="submit"
-                disabled={disabled || !changed || (!!latest && !verified)}
-                loading={locked}
-                data-fn-tip={
-                  latest && !verified
-                    ? '请先核对当前正式版本'
-                    : !changed
-                      ? '没有改动，无需另存版本'
-                      : '保存为完整版本'
-                }
-              >
-                <Check />
-                确认保存新版本
-              </Button>
-            </>
-          }
+          onConfirm={() => void commit(true)}
         >
-          <div className="library lib-stack">
-            <VersionSuggestion
-              current={latest ? labelOf(latest) : undefined}
-              suggested={suggestion}
-              override={override}
-              change={selectLevel}
-              disabled={locked || pending}
-            />
-            {record && latest ? (
-              <section className="review-changes">
-                <h3>相对 {labelOf(latest)} 的变化</h3>
-                {verified && baseline.data ? (
-                  <Differences before={baseline.data} after={previewValue} type={type} />
-                ) : (
-                  <State error={baseline.error} retry={() => void baseline.refetch()}>
-                    请先核对当前正式版本
-                  </State>
-                )}
-              </section>
-            ) : (
-              <section className="review-changes">
-                <h3>首版内容</h3>
-                {value.description && <p>{value.description}</p>}
-                <p>
-                  {value.content.files.length} 个文件 · {value.links.length} 项引用
+          {record && latest ? (
+            <>
+              {verified && baseline.data ? (
+                <Differences before={baseline.data} after={previewValue} type={type} />
+              ) : (
+                <State error={baseline.error} retry={() => void baseline.refetch()}>
+                  请先核对当前正式版本
+                </State>
+              )}
+            </>
+          ) : (
+            <>
+              {value.description && <p>{value.description}</p>}
+              <p>
+                {value.content.files.length} 个文件 · {value.links.length} 项引用
+              </p>
+              {value.links.map((link) => (
+                <p key={link.asset + link.purpose}>
+                  {link.name} · {labelOf(link)}
                 </p>
-                {value.links.map((link) => (
-                  <p key={link.asset + link.purpose}>
-                    {link.name} · {labelOf(link)}
-                  </p>
+              ))}
+              {value.content.files.length > 1 &&
+                value.content.files.map((f) => (
+                  <div key={f.path}>
+                    {f.path}
+                    {f.path === value.content.entry ? '（入口）' : ''}
+                  </div>
                 ))}
-                {value.content.files.length > 1 &&
-                  value.content.files.map((f) => (
-                    <div key={f.path}>
-                      {f.path}
-                      {f.path === value.content.entry ? '（入口）' : ''}
-                    </div>
-                  ))}
-              </section>
-            )}
-            {changed && (
-              <CheckedForm id="version-form" onSubmit={() => void commit(true)}>
-                <Field caption="变更说明" optional>
-                  {(id) => (
-                    <FormInput
-                      id={id}
-                      name="reason"
-                      data-initial-focus
-                      aria-label="变更说明"
-                      disabled={locked || pending}
-                      maxLength={500}
-                      value={reason}
-                      onChange={(e) => {
-                        explainChange(e.target.value)
-                        fail('')
-                      }}
-                      placeholder={'留空自动记录「' + (suggestion?.message ?? '首次发布') + '」'}
-                    />
-                  )}
-                </Field>
-              </CheckedForm>
-            )}
-            {problem}
-          </div>
-        </TaskDialog>
+            </>
+          )}
+        </VersionReview>
       )}
       {linkDraft && (
         <TaskDialog

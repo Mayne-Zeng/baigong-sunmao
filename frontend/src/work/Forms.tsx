@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import {canonicalVersion,firstVersion,versionChecks} from '@/shared/version'
 import * as Popover from '@radix-ui/react-popover'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -36,7 +37,9 @@ export function CommandForm({
   confirm: askBeforeSubmit,
   secondary,
   footerStart,
+  submitHost,
 }: {
+  submitHost?: HTMLElement | null
   footerStart?: ReactNode
   confirm?: (submitted: Fields) => Promise<boolean>
   secondary?: { label: string; data: Fields }
@@ -83,8 +86,21 @@ export function CommandForm({
     'grantMcp',
   ].includes(op)
   const { run, busy, button, notice, serverIssue, clear: clearIssue } = useAction()
+  const submitButton = (
+    <Button
+      {...button}
+      data-fn-tip={tip}
+      form={submitHost ? fieldId : undefined}
+      type="submit"
+      disabled={busy || disabled}
+      variant={primary ? 'primary' : 'outline'}
+    >
+      {label}
+    </Button>
+  )
   return (
     <Form
+      id={submitHost ? fieldId : undefined}
       onEdit={clearIssue}
       serverIssue={serverIssue}
       onFields={edit ? observe : undefined}
@@ -123,17 +139,7 @@ export function CommandForm({
             {label}
           </Button>
         </div>
-      ) : (
-        <Button
-          {...button}
-          data-fn-tip={tip}
-          type="submit"
-          disabled={busy || disabled}
-          variant={primary ? 'primary' : 'outline'}
-        >
-          {label}
-        </Button>
-      )}
+      ) : submitHost === undefined ? submitButton : submitHost && createPortal(submitButton, submitHost)}
       {secondary && (
         <Button
           type="button"

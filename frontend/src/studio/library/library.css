@@ -789,21 +789,6 @@
 .legacy-object .asset-author + details {
   margin: 12px 0;
 }
-.legacy-object .content > .form-field {
-  margin-top: 12px;
-}
-.legacy-object .content > div.actions.command {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 10px;
-  border-top: 1px solid var(--faint);
-  margin-top: 16px;
-  padding: 12px 0 3px;
-}
-.legacy-object .content > div.actions.command > form {
-  margin: 0;
-}
 .legacy-object .lib-article > small {
   display: block;
   margin-top: 20px;
@@ -1046,9 +1031,6 @@
   font-size: inherit;
   overflow-wrap: anywhere;
 }
-.legacy-object .content > .version-suggestion {
-  margin-top: 16px;
-}
 .restore-actions {
   display: flex;
   justify-content: flex-end;
@@ -1170,4 +1152,20 @@
 .attachment-form .form-field > textarea {
   min-height: 180px;
   max-height: 36dvh;
+}
+
+.original-diff {
+  display: grid;
+  gap: var(--panel-gap);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.original-diff details > summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  color: var(--jade);
+  font-weight: 500;
+}
+.original-diff details[open] > summary {
+  margin-bottom: 12px;
 }

@@ -33,6 +33,7 @@ declare module '@tanstack/react-router' {
     idea?: { id: string; seq: number }
     memoTarget?: { product: string; edition: string; cap: string }
     draftFocus?: { id: string; product: string; focus: import('../product/views').Focus }
+    assetRead?: boolean
     assetFrom?: ViewOrigin
     restoreView?: ViewOrigin
   }

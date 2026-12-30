@@ -311,6 +311,7 @@ export function Library({
     ...(list.error ? [] : (list.data?.items ?? [])).map((x) => ({
       ...x,
       legacy: false,
+      editable: true,
       origin: '个人',
       versionText: x.version ? labelOf(x) : '草稿',
       group: x.type.slice(0, 2),
@@ -333,6 +334,7 @@ export function Library({
         description: '',
         type: '',
         legacy: true,
+        editable: !!x.editable,
         draft: !!x.hasDraft,
         imported: false,
         group: oldGroup[x.category],
@@ -609,16 +611,18 @@ export function Library({
                             <td>
                               <div className="actions" data-fn>
                                 {x.legacy ? (
-                                  <Link
-                                    to="/assets/$assetId/$revision"
-                                    params={{ assetId: x.id, revision: String(x.version) }}
-                                    state={{ ...location, libraryDirect: true }}
-                                    onClick={() => returned(x.id)}
-                                    className="action-icon"
-                                    aria-label={'阅读' + x.name}
-                                  >
-                                    <BookOpen />
-                                  </Link>
+                                  x.editable && (
+                                    <Link
+                                      to="/assets/$assetId/$revision"
+                                      params={{ assetId: x.id, revision: String(x.version) }}
+                                      state={{ ...location, libraryDirect: true, assetRead: false }}
+                                      onClick={() => returned(x.id)}
+                                      className="action-icon"
+                                      aria-label={'编辑' + x.name}
+                                    >
+                                      <Pencil />
+                                    </Link>
+                                  )
                                 ) : (
                                   <Link
                                     to="/assets/edit/$item"

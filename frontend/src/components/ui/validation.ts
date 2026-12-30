@@ -6,6 +6,8 @@ export type Checks = Partial<Record<string, (value: string) => string | undefine
 const beside = (message: string): Issue => ({ message })
 function missing(label: string, control: TextControl): Issue {
   const message = '请输入' + label
+  // Do not choose a placement from the width of a cell sized by its own hint.
+  if (control.dataset.hintPosition === 'below') return beside(message)
   // Never replace existing text, including a user-entered run of spaces.
   return {
     message,

@@ -104,7 +104,7 @@ export async function localAssetWrite(op: string, f: Fields, headers: Fields, in
       draftId: f.draftId, draftSeq: Number(f.draftSeq), manifestRef: f.contentRef,
       revision: String(Number(f.revision) + 1), digest: f.draftDigest,
       dependencies: base.dependencies.map(({assetId,revision,purpose,conditionRef,locatorRef})=>({assetId,revision,purpose,conditionRef,locatorRef})), reason: f.reason?.trim() || '修订了原件内容',changeKind:f.changeKind,
-    }, '新修订已封存，原修订仍可查阅', id, seq)
+    }, '新版本已保存，历史版本仍可查阅', id, seq)
   }
 
   // Each upload and the complete manifest have independent keys derived from the original intent.
@@ -143,10 +143,10 @@ export async function localAssetWrite(op: string, f: Fields, headers: Fields, in
     return write(op, 'assets', {
       productId, assetId: id, digest, revision: '1', name: f.name, category: f.category, sourceNamespace: 'local', sourceKey: manifestRef,
       dependencies: dependencies(f), listed: f.action === 'public',
-    }, '已登记并封存首版', 'collection.registerAsset', f.action === 'public' ? Number(f.productSeq) : undefined)
+    }, '已登记并保存首版', 'collection.registerAsset', f.action === 'public' ? Number(f.productSeq) : undefined)
   if (f.draftId && op !== 'newAssetDraft')
     return write('editAssetDraft', 'asset-drafts/' + f.draftId,
-      { action: 'save', reason: 'manual', contentRef: manifestRef }, '工作稿已保存', f.draftId, Number(f.draftSeq))
+      { action: 'save', reason: 'manual', contentRef: manifestRef }, '草稿已保存', f.draftId, Number(f.draftSeq))
   return write('newAssetDraft', root + '/drafts', { baseRev: f.revision, contentRef: manifestRef },
-    '已保存为工作稿，封存修订不变', id, seq)
+    '草稿已保存，正式版本保持不变', id, seq)
 }

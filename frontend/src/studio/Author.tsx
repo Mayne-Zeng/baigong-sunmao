@@ -3,7 +3,7 @@ import { EntryEditor } from './EntryEditor'
 import { SkillDirectory } from './SkillDirectory'
 import type { FileEntry } from './model'
 import { Feedback } from '@/components/ui/feedback'
-import { FormArea } from '@/components/ui/form'
+import { Form, FormArea } from '@/components/ui/form'
 import { useState } from 'react'
 import { FileUp, ListPlus } from 'lucide-react'
 import { kinds, type Kind } from '@/product/model'
@@ -23,6 +23,7 @@ export function Author({
   value,
   change,
   attachments,
+  entryFormId,
   register = false,
   compact = false,
   locked = false,
@@ -34,6 +35,7 @@ export function Author({
   value: string
   change: (s: string) => void
   attachments?: React.ReactNode
+  entryFormId?: string
   register?: boolean
   compact?: boolean
   locked?: boolean
@@ -53,6 +55,7 @@ export function Author({
     if (mirror) changeFiles?.(files.map((f) => (f === entry ? { ...f, body: next } : f)))
   }
   const structured = readEntries(kind, value)
+  const editor = <EntryEditor kind={kind} value={value} change={change} />
   const entry = kind === 'skill' && files.find((f) => f.path === 'SKILL.md')
   const mirror = entry && entry.body === value
   const label = register ? '原件内容' : '编辑原文'
@@ -116,9 +119,14 @@ export function Author({
           original={original}
         />
       ) : (
-        (!compact || rowsVisible || !!structured.rows.length) && (
-          <EntryEditor kind={kind} value={value} change={change} />
-        )
+        (!compact || rowsVisible || !!structured.rows.length || structured.invalid) &&
+        (entryFormId ? (
+          <Form id={entryFormId} onSubmit={() => {}}>
+            {editor}
+          </Form>
+        ) : (
+          editor
+        ))
       )}
       {error && <Feedback>{error}</Feedback>}
       {open && (

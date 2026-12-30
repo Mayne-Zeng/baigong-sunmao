@@ -59,7 +59,7 @@ export async function prepareAsset(
           sourceKey,
           ownershipRef,
         } satisfies W.AssetCreate,
-        '已登记并封存首版',
+        '已登记并保存首版',
         'collection.registerAsset',
       )
     }
@@ -74,10 +74,10 @@ export async function prepareAsset(
       const contentRef = await stage(headers, op === 'saveAssetFile' ? f.saved! : body, files)
       const message =
         op === 'saveAssetFile'
-          ? '附件已保存到工作稿'
+          ? '附件已保存到草稿'
           : op === 'newAssetDraft'
-            ? '已从历史修订起草'
-            : '工作稿已保存，原件仍为原修订'
+            ? '已从历史版本起草'
+            : '草稿已保存，正式版本保持不变'
       if (!draftId)
         return prepare(
           'newAssetDraft',
@@ -119,7 +119,7 @@ export async function prepareAsset(
           draftSeq,
           reason: f.reason?.trim() || '核对工作稿后封存',
         } satisfies W.RevisionInput,
-        '新修订已封存，已发布清单保持原版',
+        '新版本已保存，已发布清单保持原版',
         id,
         assetVersion,
       )

@@ -13,7 +13,7 @@ import { State } from '@/shared/ui'
 import { request, sample, readSession, useRead, Failure } from '@/shared/api'
 import type { Fields, Outcome, Person, Session, Work } from './types'
 
-type Command = (op: string, f?: Fields, complete?: (createdId?: string) => void, origin?: string) => Promise<boolean>
+type Command = (op: string, f?: Fields, complete?: Intent['complete'], origin?: string, beforeSend?: Intent['beforeSend']) => Promise<boolean>
 type Context = {
   s: Session
   a: Person
@@ -65,7 +65,7 @@ export function useAction() {
       failed: !!local?.notice,
       'aria-describedby': local?.notice ? id + '-action' : undefined,
     },
-    run: (op: string, f?: Fields, complete?: (createdId?: string) => void) => run(op, f, complete, id),
+    run: (op: string, f?: Fields, complete?: Intent['complete'], beforeSend?: Intent['beforeSend']) => run(op, f, complete, id, beforeSend),
   }
 }
 export function fields(form: HTMLFormElement) {
@@ -375,6 +375,7 @@ function Workspace({
   async function committed(result: Outcome, prefix = '') {
     const intent = pending.current
     if (intent?.op === 'startIntake'||intent?.op==='registerAsset') intent.complete?.(result.id)
+    else if (intent?.op === 'editAssetDraft') intent.complete?.(undefined, result.draft)
     else if (intent?.op !== 'createEdition') intent?.complete?.()
     pending.current = null
     locate(undefined)
@@ -437,6 +438,14 @@ function Workspace({
       if (!w) return false
       intent.write ??= await prepare(intent, a, w, headers)
       if (!noReplay && pending.current !== intent) return false
+      // Preparation can await a remote read. Check consent at dispatch, then keep
+      // the sent command available for lookup and explicit same-key recovery.
+      if (intent.beforeSend && !intent.beforeSend()) {
+        pending.current = null
+        fail('连接或权限有变化，未提交新版本。请返回编辑重新核对。')
+        return false
+      }
+      delete intent.beforeSend
       const result = await sendPrepared(intent, headers)
       if (!noReplay && pending.current !== intent) return false
       if (
@@ -486,10 +495,10 @@ function Workspace({
       setSaving(false)
     }
   }
-  const run: Command = async (op, f = {}, complete, owner) => {
+  const run: Command = async (op, f = {}, complete, owner, beforeSend) => {
     if (suspended || busy || saving || reloading || pending.current) return false
     track(owner)
-    return send({ op, f, complete, key: stateOnly(op) ? '' : crypto.randomUUID(), seq: w.seq })
+    return send({ op, f, complete, beforeSend, key: stateOnly(op) ? '' : crypto.randomUUID(), seq: w.seq })
   }
   function dismiss() {
     locate(undefined)

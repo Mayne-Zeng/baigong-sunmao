@@ -95,6 +95,7 @@ export type Work = {
   proposals: { source?: string; seq: number; id: string; productId: string; statement: string }[]
 }
 export type Fields = Record<string, string>
-export type Outcome = { message: string; key: string; id?: string }
+export type DraftReceipt = { id: string; seq: number; contentRef: string; recovered?: boolean }
+export type Outcome = { message: string; key: string; id?: string; draft?: DraftReceipt }
 export const sensitive = (op: string) => ['createAccount', 'manageAccount', 'grantMcp', 'endMcp'].includes(op)
 export const resource = (op: string, f: Fields) => f.id ?? f.productId ?? 'collection.' + op

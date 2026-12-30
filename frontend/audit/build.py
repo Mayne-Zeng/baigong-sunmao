@@ -43,6 +43,7 @@ extra = {"Z01":"统一工作台首页分组、回流展开及项目入口","Z02"
 extra["M02"] = "本地账号模式 · 合成账号和 PostgreSQL · dev/verify-product.py 与 frontend/identity/product.mjs"
 extra["M03"] = "本地账号与独立开发卷 · dev/verify-assets.py 和 frontend/identity/assets.mjs"
 extra["N03"] = "M03 重验 · dev/verify-library.py、frontend/identity/library.mjs 与 typed 组件逐型回归"
+extra["SV6"] = "整份保存、版本核对及差异"
 extra["SC5"] = "搜索清空、组合筛选与页签标题"
 extra["IN4"] = "产品资产范围、文本附件与横幅操作"
 extra["ED3"] = "产品原件统计、登记及九类编辑器"
@@ -75,6 +76,8 @@ for key, title in extra.items():
         extra[key] += " · 见 docs/roadmap/m03/README.md"
     elif key == "N03" and (ROOT.parent/"identity/library.mjs").is_file() and (ROOT.parent.parent/"dev/verify-library.py").is_file():
         extra[key] += " · 本地身份模式，原八类测试独立保留"
+    elif key == "SV6" and (ROOT.parent/"src/studio/library/AssetSave.tsx").is_file() and (ROOT.parent/"identity/assets.mjs").is_file():
+        extra[key] += " · originalChanges.test.ts、账号联验与产品原件回程"
     elif key == "SC5" and (ROOT.parent/"src/shared/Search.test.tsx").is_file():
         extra[key] += " · Search.test.tsx、workspace.spec.ts、账号联验及 PC 走查"
     elif key == "IN4" and (ROOT.parent/"identity/assets.mjs").is_file() and (ROOT.parent/"src/studio/Attachments.tsx").is_file():

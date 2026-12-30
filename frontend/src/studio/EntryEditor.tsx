@@ -75,6 +75,7 @@ export function EntryEditor({
                               aria-label={type + ' ' + (i + 1) + ' ' + fields[n]}
                               value={s}
                               placeholder={fields[n]}
+                              data-hint-position="below"
                               required={n < 2}
                               onChange={(ev) =>
                                 set(

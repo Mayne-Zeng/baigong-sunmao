@@ -31,6 +31,14 @@
   padding: 6px 4px;
   white-space: nowrap;
 }
+.entry-editor td {
+  vertical-align: top;
+}
+.entry-editor td .field-hint {
+  contain: inline-size;
+  margin-top: 4px;
+  white-space: normal;
+}
 .entry-editor input {
   width: 100%;
   min-width: 110px;
@@ -152,7 +160,7 @@
 }
 
 .asset-author
-  > :is(.entry-editor, .skill-dir, .asset-fields)
+  > :is(.entry-editor, .skill-dir, .asset-fields, form:has(.entry-editor))
   + :is(textarea, details, .asset-fields, .feedback) {
   margin-top: var(--field-gap, 12px);
 }

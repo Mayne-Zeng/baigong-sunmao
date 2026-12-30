@@ -38,7 +38,7 @@ export function attachmentConflict(saved: FileEntry[], edits: FileEntry[]) {
   }
   return [
     replaced.length ? '继续保存将覆盖同名附件 ' + replaced.join('、') + '。' : '',
-    removed.length ? '最新工作稿中已没有 ' + removed.join('、') + '，继续保存将重新加入。' : '',
+    removed.length ? '最新草稿中已没有 ' + removed.join('、') + '，继续保存将重新加入。' : '',
   ].join('')
 }
 
@@ -105,7 +105,7 @@ export function Attachments({
       {input.open && (
         <TaskDialog
           title="文本附件"
-          description="附件与正文分开存放，保存工作稿时一起保存。"
+          description="附件与正文分开存放，保存草稿时一起保存。"
           onClose={close}
           busy={locked}
           actions={

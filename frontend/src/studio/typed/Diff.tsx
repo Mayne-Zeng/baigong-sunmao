@@ -8,7 +8,7 @@ import { apiOperations, isApiSource } from './formats'
 
 type Versions = { type: string; before: string; after: string }
 type Change = { field: string; oldValue: string; newValue: string }
-type Difference = { name: string; action: string; changes: Change[] }
+export type Difference = { name: string; action: string; changes: Change[] }
 
 export function compareRows(type: string, before: Row[], after: Row[], ordered = true): Difference[] {
   const positions = new Map<string, number[]>()
@@ -54,7 +54,7 @@ export function compareRows(type: string, before: Row[], after: Row[], ordered =
   return differences
 }
 
-function StructuredDiff({ changes }: { changes: Difference[] }) {
+export function StructuredDiff({ changes }: { changes: Difference[] }) {
   const [choice, change] = useState(firstPage)
   const page = paginate(changes, choice, 10)
   if (!changes.length) return <small>条目内容相同</small>
@@ -100,8 +100,10 @@ function StructuredDiff({ changes }: { changes: Difference[] }) {
 
 // 保留实际行号和原行尾。大文件只截取公共前后缀，不构造无界的二维矩阵。
 export function lineChanges(before: string, after: string) {
-  const a = before.split(/(?<=\n)/),
-    b = after.split(/(?<=\n)/)
+  // A terminating newline is an empty final line. Appending a paragraph must
+  // not mark the preceding unchanged text as a deletion and an insertion.
+  const a = before ? before.split('\n') : [],
+    b = after ? after.split('\n') : []
   let start = 0,
     left = a.length,
     right = b.length
