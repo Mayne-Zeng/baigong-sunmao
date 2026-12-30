@@ -1,8 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, Check, GitBranch, Plus, Save, X } from 'lucide-react'
+import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  GitBranch,
+  LockKeyhole,
+  FileText,
+  Table2,
+  Plus,
+  Save,
+  X,
+  FilePlus2,
+  PencilLine,
+} from 'lucide-react'
 import { useConfirm } from '@/components/ui/confirm'
-import { FormInput, FormArea } from '@/components/ui/form'
+import { WorkSplit, ObjectBar, TaskDialog } from '@/components/ui/workspace'
+import { Field } from '@/components/ui/field'
+import { Form as CheckedForm, FormInput, FormArea } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Feedback } from '@/components/ui/feedback'
@@ -10,6 +25,7 @@ import { PageHeader, Panel, Search, State } from '@/shared/ui'
 import { request, Failure } from '@/shared/api'
 import { useWork } from '@/work/Session'
 import { categories, types, validateContent, modelFields, qualityRows } from '../typed'
+import { readRows, rowIssues } from '../typed/content'
 import { apiOperations } from '../typed/formats'
 import { Back, WithSnapshot, Differences } from './Views'
 import { Groups } from './Library'
@@ -23,6 +39,7 @@ import {
   useLibraryState,
   useLibrary,
   type RecordView,
+  type Original,
   type Snapshot,
   type Form,
   type Receipt,
@@ -33,48 +50,109 @@ import './library.css'
 
 export function CreatePage() {
   const state = useLibraryState()
+  const { assetType } = useParams({ strict: false })
+  const navigate = useNavigate()
   const [group, choose] = useState(state.libraryType?.slice(0, 2) || '01')
-  const [type, pick] = useState('')
   const [q, search] = useState('')
+  const initial = categories.some((c) => c.id === group) ? group : '01'
+  const term = q.trim().toLowerCase()
   const options = types.filter((t) =>
-    q
-      ? [t.name, t.id, t.description].join(' ').toLowerCase().includes(q.toLowerCase())
-      : t.category === group,
+    term
+      ? [t.name, t.id, t.example, t.description].join(' ').toLowerCase().includes(term)
+      : t.category === initial,
   )
-  if (type) return <Editor key={type} type={type} back={() => pick('')} />
+  const origin = {
+    libraryKey: state.libraryKey,
+    libraryPath: state.libraryPath,
+    librarySource: state.librarySource,
+  }
+  if (assetType) {
+    if (!types.some((t) => t.id === assetType))
+      return (
+        <>
+          <Back />
+          <State>没有找到所选类型。</State>
+        </>
+      )
+    return (
+      <Editor
+        key={assetType}
+        type={assetType}
+        back={() =>
+          void navigate({ to: '/assets/new', state: { ...origin, libraryType: assetType }, replace: true })
+        }
+      />
+    )
+  }
   return (
-    <div className="library">
-      <Back />
-      <PageHeader title="新建资产" subtitle="先选择资产类型。保存后仅自己可见。">
-        <Search icon value={q} label="搜索类型" placeholder="搜索类型，例如规则、模型" onChange={search} />
+    <div className="library lib-create">
+      <PageHeader title="选择资产类型">
+        <Back />
       </PageHeader>
-      <div className="lib-layout">
-        <Groups
-          onChange={(v) => {
-            choose(v)
-            search('')
-          }}
-          value={q ? '' : group}
+      <div className="filters lib-search">
+        <Search
+          icon
+          value={q}
+          label="搜索类型"
+          placeholder="搜索全部 50 种类型，例如规则、接口、模型"
+          onChange={search}
         />
-        <section className="lib-picker">
+        {q && (
+          <button className="link" onClick={() => search('')}>
+            清空
+          </button>
+        )}
+      </div>
+      <WorkSplit
+        className="lib-chooser"
+        rail={
+          <Groups
+            value={term ? '' : initial}
+            onChange={(v) => {
+              choose(v)
+              search('')
+            }}
+          />
+        }
+      >
+        <div className="lib-caption">
           <h2>
-            {q ? '搜索结果' : categories.find((c) => c.id === group)?.name}{' '}
-            <small>{options.length} 种类型</small>
+            {term ? '搜索结果' : categories.find((c) => c.id === initial)?.name}
+            <span className="count">{options.length} 种</span>
           </h2>
+          <small>选择后可编写、上传或导入</small>
+        </div>
+        <section className="lib-picker work-scroll-area" key={initial + term}>
           {options.map((t) => (
-            <button type="button" key={t.id} onClick={() => pick(t.id)}>
-              <small>{t.id}</small>
-              <div>
+            <button
+              key={t.id}
+              type="button"
+              onClick={() =>
+                void navigate({
+                  to: '/assets/new/$assetType',
+                  params: { assetType: t.id },
+                  state: { ...origin, libraryType: t.id },
+                })
+              }
+            >
+              <span>
                 <strong>{t.name}</strong>
+                <span className="method">
+                  {t.structured ? <Table2 size={14} /> : <FileText size={14} />}
+                  <i>{t.id}</i>
+                  {t.structured ? '结构化表单' : '文本与文档'}
+                </span>
+              </span>
+              <span>
                 <p>{t.description}</p>
-                <small>示例　{t.example}</small>
-              </div>
-              <ArrowRight size={16} />
+                <small>例如　{t.example}</small>
+              </span>
+              <ArrowRight size={17} />
             </button>
           ))}
-          {!options.length && <p>未找到匹配的类型，请换个关键词。</p>}
+          {!options.length && <State>没有匹配的类型，请换个关键词。</State>}
         </section>
-      </div>
+      </WorkSplit>
     </div>
   )
 }
@@ -103,12 +181,11 @@ function Relations({
     (x) => x.asset === asset && (x.version !== Number(version) || x.purpose === purpose),
   )
   return (
-    <details className="panel lib-links">
-      <summary>
-        <GitBranch size={16} />
-        引用其他资产的固定版本　{links.length}
-      </summary>
-      <div className="content">
+    <div className="lib-links">
+      <div className="lib-related">
+        {!links.length && (
+          <p className="lib-note">还没有引用其他资产。选择资产和正式版本后，指定它的用途。</p>
+        )}
         {links.map((row, i) => (
           <div className="lib-tools" key={row.asset + row.purpose}>
             <strong>
@@ -124,63 +201,78 @@ function Relations({
             </button>
           </div>
         ))}
-        <div className="lib-tools">
-          <Select
-            aria-label="引用资产"
-            value={asset}
-            onValueChange={(v) => {
-              choose(v)
-              pick('')
-            }}
-          >
-            <option value="">选择已有资产</option>
-            {catalog.data?.items
-              .filter((x) => x.id !== id && x.version)
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name + ' · ' + typeName(x.type)}
-                </option>
-              ))}
-          </Select>
-          <Select aria-label="引用版本" value={version} onValueChange={pick} disabled={!selected}>
-            <option value="">选择正式版本</option>
-            {other.data?.points
-              .filter((p) => p.version)
-              .map((p) => (
-                <option key={p.key} value={String(p.version)}>
-                  {'V' + p.version}
-                </option>
-              ))}
-          </Select>
-          <Select aria-label="用途" value={purpose} onValueChange={purposeChange}>
-            {Object.entries(purposes).map(([key, label]) => (
-              <option value={key} key={key}>
-                {label}
+      </div>
+      <div className="lib-related-form">
+        <Select
+          field
+          aria-label="引用资产"
+          value={asset}
+          onValueChange={(v) => {
+            choose(v)
+            pick('')
+          }}
+        >
+          <option value="">选择已有资产</option>
+          {catalog.data?.items
+            .filter((x) => x.id !== id && x.version)
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name + ' · ' + typeName(x.type)}
               </option>
             ))}
-          </Select>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!version || !selected || conflict}
-            onClick={() => {
-              change([
-                ...links,
-                { asset, version: Number(version), purpose, name: selected?.name, type: selected?.type },
-              ])
-              choose('')
-              pick('')
-            }}
-          >
-            <Plus />
-            添加引用
-          </Button>
-        </div>
-        {conflict && version && <Feedback>同一份资产只能引用一个固定版本，同一用途只需添加一次。</Feedback>}
-        {(catalog.error || other.error) && <Feedback>暂时无法读取可用版本，请重新选择。</Feedback>}
-        <p className="lib-note">按用途选择整份资产的正式版本。对方更新时，这里的版本会保留。</p>
+        </Select>
+        <Select field aria-label="引用版本" value={version} onValueChange={pick} disabled={!selected}>
+          <option value="">选择正式版本</option>
+          {other.data?.points
+            .filter((p) => p.version)
+            .map((p) => (
+              <option key={p.key} value={String(p.version)}>
+                {'V' + p.version}
+              </option>
+            ))}
+        </Select>
+        <Select field aria-label="用途" value={purpose} onValueChange={purposeChange}>
+          {Object.entries(purposes).map(([key, label]) => (
+            <option value={key} key={key}>
+              {label}
+            </option>
+          ))}
+        </Select>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            !version ||
+            !selected ||
+            conflict ||
+            !!other.error ||
+            !other.data?.points.some((p) => p.version === Number(version))
+          }
+          data-fn-tip={
+            conflict ? '请先解决版本或用途冲突' : !selected || !version ? '请选择资产和正式版本' : '添加引用'
+          }
+          onClick={() => {
+            change([
+              ...links,
+              {
+                asset,
+                version: Number(version),
+                purpose,
+                name: other.data?.points.find((p) => p.version === Number(version))?.name ?? selected?.name,
+                type: selected?.type,
+              },
+            ])
+            choose('')
+            pick('')
+          }}
+        >
+          <Plus />
+          添加引用
+        </Button>
       </div>
-    </details>
+      {conflict && version && <Feedback>同一份资产只能引用一个固定版本，同一用途只需添加一次。</Feedback>}
+      {(catalog.error || other.error) && <Feedback>暂时无法读取可用版本，请重新选择。</Feedback>}
+    </div>
   )
 }
 
@@ -212,7 +304,9 @@ function Editor({
   saved,
   type,
   back,
+  warningPanel,
 }: {
+  warningPanel?: React.ReactNode
   record?: RecordView
   saved?: Snapshot
   type: string
@@ -221,17 +315,28 @@ function Editor({
   const navigate = useNavigate()
   const state = useLibraryState()
   const ask = useConfirm()
-  const { a, busy } = useWork()
+  const { busy } = useWork()
   const { send, pending, lookup, retry } = useWrite()
   const [value, set] = useState<Form>(() =>
     saved ? asForm(saved) : { name: '', description: '', content: initial(type), links: [] },
   )
+  const [sources, remember] = useState<Original[]>(saved?.sources ?? [])
+  const previewValue = { ...value, sources }
   const [record, setRecord] = useState(startingRecord)
   const [external, setExternal] = useState<RecordView>()
   const [seq, advance] = useState(record?.seq)
+  const [validating, validate] = useState(0)
+  const operation = useRef<'draft' | 'version'>('draft')
+  const [linkDraft, editLinks] = useState<Dependency[]>()
   const [reason, explainChange] = useState('')
   const [review, reviewing] = useState(false)
   const [notice, info] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const hide = window.setTimeout(() => info(''), 5000)
+    return () => window.clearTimeout(hide)
+  }, [notice])
+
   const [issue, fail] = useState('')
   const [dirty, mark] = useState(false)
   const [locked, lock] = useState(false)
@@ -303,7 +408,8 @@ function Editor({
       },
     })
   }
-  const blocked = dirty || !!reason || uploading || pending
+  const linksChanged = linkDraft !== undefined && JSON.stringify(linkDraft) !== JSON.stringify(value.links)
+  const blocked = dirty || !!reason || uploading || pending || linksChanged
   const blockedExit = () =>
     ask({
       title: '离开编辑？',
@@ -316,7 +422,7 @@ function Editor({
       !leaving.current && (locked || uploading || (blocked && !(await blockedExit()))),
     enableBeforeUnload: blocked || locked,
   })
-  const disabled = locked || uploading || pending || busy || !!loadKey
+  const disabled = !!warningPanel || locked || uploading || pending || busy || !!loadKey || !!linkDraft
   function update(next: Partial<Form>) {
     set((prev) => ({ ...prev, ...next }))
     fail('')
@@ -351,7 +457,7 @@ function Editor({
   }
   async function commit(publish: boolean, recover?: () => Promise<Receipt>) {
     if (!recover && publish && latest && !verified) return fail('请先读取并核对正式版本。')
-    if (locked || uploading) return
+    if (warningPanel || locked || uploading || busy || linkDraft || (pending && !recover)) return
     const warning = check(publish)
     if (warning) return fail(warning)
     if (publish && !reason.trim()) return fail('请填写本次版本说明。')
@@ -380,7 +486,7 @@ function Editor({
         await navigate({
           to: publish ? '/assets/view/$item' : '/assets/edit/$item',
           params: { item: result.id },
-          state: { libraryKey: state.libraryKey },
+          state: { libraryKey: state.libraryKey, libraryPath: state.libraryPath },
           replace: true,
         })
       } else {
@@ -421,6 +527,7 @@ function Editor({
       })
     ) {
       set(asForm(point))
+      remember(point.sources)
       mark(true)
       restartFiles((x) => x + 1)
       setRestore(undefined)
@@ -428,101 +535,128 @@ function Editor({
       info('已载入，核对后再保存。')
     }
   }
+  const problem = issue ? (
+    <Feedback
+      actions={
+        pending ? (
+          <div className="actions">
+            <Button size="compact" onClick={() => void commit(deferred, lookup)}>
+              核对原操作
+            </Button>
+            <Button size="compact" onClick={() => void commit(deferred, retry)}>
+              重试原请求
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      {issue}
+    </Feedback>
+  ) : null
+  const location = { libraryKey: state.libraryKey, libraryPath: state.libraryPath }
+  const restorePoint = record?.points.find((p) => p.key === loadKey)
+  const savedPoints = record?.points.filter((p) => !p.version) ?? []
+  const hint = uploading
+    ? '请完成文件操作或取消'
+    : conflict
+      ? '请先核对其他窗口的更改'
+      : pending
+        ? '请先核对原操作'
+        : loadKey
+          ? '请先处理恢复内容'
+          : undefined
+  function proceed() {
+    if (disabled || conflict) return
+    if (operation.current === 'draft') {
+      void commit(false)
+      return
+    }
+    const warning = check(true)
+    if (warning) {
+      const current = value.content.files.find((f) => f.path === value.content.entry)
+      const rows =
+        current?.kind === 'typed' && types.find((t) => t.id === type)?.structured
+          ? readRows(type, current.body)
+          : undefined
+      const first = rows && rowIssues(type, rows)[0]
+      fail(first?.missing || first?.field ? '' : warning)
+      validate((x) => x + 1)
+      return
+    }
+    fail('')
+    info('')
+    reviewing(true)
+  }
+  const submit = (what: 'draft' | 'version') => {
+    operation.current = what
+    const form = document.getElementById('asset-properties')
+    if (form instanceof HTMLFormElement) form.requestSubmit()
+  }
   return (
     <div className="library lib-editor">
-      {record ? (
-        <Link
-          className="lib-back"
-          to="/assets/view/$item"
-          params={{ item: record.id }}
-          state={{ libraryKey: state.libraryKey }}
-        >
-          <ArrowLeft size={15} />
-          返回资产
-        </Link>
-      ) : (
-        <button
-          type="button"
-          className="lib-back"
-          disabled={disabled}
-          onClick={async () => {
-            if (!blocked || (await blockedExit())) back?.()
-          }}
-        >
-          <ArrowLeft size={15} />
-          重新选择类型
-        </button>
-      )}
-      <PageHeader
-        title={review ? '核对新版本' : record ? '编辑资产' : '新建资产'}
-        subtitle={typeName(type) + '　·　' + a.displayName + '　·　仅自己可见'}
-      >
-        {review ? (
+      <ObjectBar
+        sticky
+        icon={record ? <PencilLine /> : <FilePlus2 />}
+        title={record ? record.points[0]!.name : '新建' + typeName(type)}
+        status={
+          record ? (
+            <span className="object-state" data-tone={dirty ? 'draft' : 'muted'}>
+              {dirty ? '未保存' : record.points[0]?.version ? '编辑中' : '草稿'}
+            </span>
+          ) : undefined
+        }
+        meta={
           <>
-            <Button disabled={disabled} variant="outline" onClick={() => reviewing(false)}>
-              返回编辑
-            </Button>
-            <Button
-              loading={locked}
-              disabled={disabled || (!!latest && !verified)}
-              onClick={() => void commit(true)}
-            >
-              <Check />
-              确认保存新版本
-            </Button>
+            {record && <span>{typeName(type)}</span>}
+            {latest && <span>当前 V{latest.version}</span>}
+            <span>
+              <LockKeyhole size={13} />
+              仅自己可见
+            </span>
+            {!record && (
+              <button type="button" className="link" disabled={disabled} onClick={() => back?.()}>
+                重新选择类型
+              </button>
+            )}
           </>
-        ) : (
+        }
+        actions={
           <>
+            {record && !state.libraryDirect ? (
+              <Link className="link" to="/assets/view/$item" params={{ item: record.id }} state={location}>
+                <ArrowLeft size={15} />
+                返回资产
+              </Link>
+            ) : (
+              <Back />
+            )}
             <Button
+              type="button"
               variant="outline"
-              loading={locked}
+              data-fn-tip={hint}
+              loading={locked && !deferred}
               disabled={disabled || !!conflict}
-              onClick={() => void commit(false)}
+              onClick={() => submit('draft')}
             >
               <Save />
               保存草稿
             </Button>
             <Button
+              type="button"
+              data-fn-tip={hint || '核对改动并保存完整版本'}
               disabled={disabled || !!conflict}
-              onClick={() => {
-                const warning = check(true)
-                if (warning) {
-                  fail(warning)
-                  document.querySelector('.lib-editor')?.scrollIntoView()
-                  return
-                }
-                fail('')
-                info('')
-                reviewing(true)
-              }}
+              onClick={() => submit('version')}
             >
               保存新版本
             </Button>
           </>
-        )}
-      </PageHeader>
-      {issue && (
-        <Feedback
-          actions={
-            pending ? (
-              <div className="actions">
-                <Button size="compact" onClick={() => void commit(deferred, lookup)}>
-                  核对原操作
-                </Button>
-                <Button size="compact" onClick={() => void commit(deferred, retry)}>
-                  重试原请求
-                </Button>
-              </div>
-            ) : undefined
-          }
-        >
-          {issue}
-        </Feedback>
-      )}
+        }
+      />
+      {!review && problem}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {conflict && (
         <Panel title={'与已保存内容比较 · ' + date(conflict.saved)}>
-          <Differences before={conflict} after={value} type={type} />
+          <Differences before={conflict} after={previewValue} type={type} />
           <div className="actions">
             <Button
               variant="outline"
@@ -536,6 +670,7 @@ function Editor({
                 )
                   return
                 set(asForm(conflict))
+                remember(conflict.sources)
                 setRecord(external)
                 advance(conflict.key)
                 mark(false)
@@ -561,145 +696,261 @@ function Editor({
           </div>
         </Panel>
       )}
-      {review ? (
-        <div className="lib-stack">
-          <Panel title={value.name}>
-            <label className="lib-field">
-              版本说明
-              <FormInput
-                autoFocus
-                required
-                aria-label="版本说明"
-                value={reason}
-                maxLength={500}
-                placeholder="本次保存了哪些内容"
-                onChange={(e) => explainChange(e.target.value)}
-              />
-            </label>
-            <p className="lib-note">
-              本次将保存全部 {value.content.files.length} 个文件与 {value.links.length} 项固定引用。
-            </p>
-          </Panel>
-          {record && latest ? (
-            <Panel title={'相对 V' + latest.version + ' 的变化'}>
-              {verified && baseline.data ? (
-                <Differences before={baseline.data} after={value} type={type} />
-              ) : (
-                <State error={baseline.error} retry={() => void baseline.refetch()}>
-                  请先核对当前正式版本
-                </State>
-              )}
-            </Panel>
-          ) : (
-            <Panel title="首版内容">
-              <p>{value.description}</p>
-              {value.content.files.map((f) => (
-                <p key={f.path}>
-                  {f.path}　{f.kind === 'binary' ? '二进制' : f.kind === 'typed' ? typeName(type) : '文本'}
-                </p>
-              ))}
-            </Panel>
-          )}
-        </div>
-      ) : (
-        <fieldset disabled={locked || busy || pending} className="lib-stack">
-          {record && loadKey && (
-            <Panel title={restore ? '从历史版本起草' : '恢复草稿'}>
-              <WithSnapshot record={record} point={record.points.find((p) => p.key === loadKey)}>
-                {(older) => (
-                  <>
-                    <Differences before={value} after={older} type={type} />
-                    <div className="actions">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          load(undefined)
-                          setRestore(undefined)
-                        }}
-                      >
-                        取消
-                      </Button>
-                      <Button onClick={() => void takeSnapshot(older)}>将这份内容载入编辑区</Button>
-                    </div>
-                  </>
+      {review && (
+        <TaskDialog
+          blocked={warningPanel}
+          wide
+          title="核对新版本"
+          description={value.name + '　·　' + typeName(type)}
+          onClose={() => reviewing(false)}
+          busy={locked || pending}
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked || pending}
+                onClick={() => reviewing(false)}
+              >
+                返回编辑
+              </Button>
+              <Button
+                form="version-form"
+                type="submit"
+                disabled={disabled || (!!latest && !verified)}
+                loading={locked}
+                data-fn-tip={latest && !verified ? '请先核对当前正式版本' : '保存为完整版本'}
+              >
+                <Check />
+                确认保存新版本
+              </Button>
+            </>
+          }
+        >
+          <div className="library lib-stack">
+            {record && latest ? (
+              <section className="review-changes">
+                <h3>相对 V{latest.version} 的变化</h3>
+                {verified && baseline.data ? (
+                  <Differences before={baseline.data} after={previewValue} type={type} />
+                ) : (
+                  <State error={baseline.error} retry={() => void baseline.refetch()}>
+                    请先核对当前正式版本
+                  </State>
                 )}
-              </WithSnapshot>
-            </Panel>
-          )}
-          <div className="panel lib-meta">
-            <label className="lib-field">
-              资产名称
+              </section>
+            ) : (
+              <section className="review-changes">
+                <h3>首版内容</h3>
+                {value.description && <p>{value.description}</p>}
+                <p>
+                  {value.content.files.length} 个文件 · {value.links.length} 项引用
+                </p>
+                {value.links.map((link) => (
+                  <p key={link.asset + link.purpose}>
+                    {link.name} · V{link.version}
+                  </p>
+                ))}
+                {value.content.files.length > 1 &&
+                  value.content.files.map((f) => (
+                    <div key={f.path}>
+                      {f.path}
+                      {f.path === value.content.entry ? '（入口）' : ''}
+                    </div>
+                  ))}
+              </section>
+            )}
+            <CheckedForm id="version-form" onSubmit={() => void commit(true)}>
+              <Field caption="版本说明">
+                {(id) => (
+                  <FormInput
+                    id={id}
+                    name="reason"
+                    data-initial-focus
+                    required
+                    aria-label="版本说明"
+                    disabled={locked || pending}
+                    maxLength={500}
+                    value={reason}
+                    onChange={(e) => {
+                      explainChange(e.target.value)
+                      fail('')
+                    }}
+                    placeholder="简要说明本次修改及原因"
+                  />
+                )}
+              </Field>
+            </CheckedForm>
+            {problem}
+          </div>
+        </TaskDialog>
+      )}
+      {linkDraft && (
+        <TaskDialog
+          blocked={warningPanel}
+          title="引用资产"
+          description="每份引用固定到一个正式版本，加入编辑稿后随资产保存。"
+          wide
+          onClose={() => editLinks(undefined)}
+          actions={
+            <>
+              <Button variant="outline" onClick={() => editLinks(undefined)}>
+                取消
+              </Button>
+              <Button
+                disabled={!linksChanged || !!warningPanel || busy}
+                data-fn-tip={linksChanged ? '应用到本次编辑稿' : '请先添加或移除引用'}
+                onClick={() => {
+                  update({ links: linkDraft })
+                  editLinks(undefined)
+                  info('引用已更新到编辑稿。')
+                }}
+              >
+                应用到编辑稿
+              </Button>
+            </>
+          }
+        >
+          <div className="library">
+            <Relations id={record?.id} links={linkDraft} change={editLinks} />
+          </div>
+        </TaskDialog>
+      )}
+      <fieldset disabled={locked || busy || pending || review || !!linkDraft} className="lib-stack">
+        {record && loadKey && (
+          <Panel
+            title={
+              restore
+                ? '从 V' + (restorePoint?.version ?? '—') + ' 起草'
+                : '恢复草稿' + (restorePoint ? ' · ' + date(restorePoint.saved) : '')
+            }
+            action={
+              <Button
+                variant="outline"
+                size="compact"
+                onClick={() => {
+                  load(undefined)
+                  setRestore(undefined)
+                }}
+              >
+                取消载入
+              </Button>
+            }
+          >
+            <WithSnapshot record={record} point={restorePoint}>
+              {(older) => (
+                <>
+                  <Differences before={previewValue} after={older} type={type} />
+                  <div className="actions">
+                    <Button onClick={() => void takeSnapshot(older)}>将这份内容载入编辑区</Button>
+                  </div>
+                </>
+              )}
+            </WithSnapshot>
+          </Panel>
+        )}
+        <CheckedForm id="asset-properties" className="form-grid lib-meta" onSubmit={proceed}>
+          <Field caption="资产名称">
+            {(id) => (
               <FormInput
                 required
+                name="name"
+                id={id}
                 aria-label="资产名称"
                 maxLength={120}
-                placeholder="输入资产名称"
                 value={value.name}
+                placeholder={'为' + typeName(type) + '命名'}
                 onChange={(e) => update({ name: e.target.value })}
               />
-            </label>
-            <label className="lib-field">
-              用途说明
+            )}
+          </Field>
+          <Field caption="用途说明" optional>
+            {(id) => (
               <FormArea
+                name="description"
+                id={id}
                 rows={1}
                 maxLength={2000}
                 aria-label="用途说明"
+                placeholder="适用场景和范围"
                 value={value.description}
                 onChange={(e) => update({ description: e.target.value })}
-                placeholder="说明适用场景和范围（选填）"
               />
-            </label>
-            {record && record.points.some((p) => !p.version) && (
-              <Select
-                aria-label="草稿恢复点"
-                value=""
-                onValueChange={(key) => {
-                  setRestore(undefined)
-                  load(Number(key))
-                }}
-              >
-                <option value="">恢复草稿</option>
-                {record.points
-                  .filter((p) => !p.version)
-                  .map((p) => (
+            )}
+          </Field>
+        </CheckedForm>
+        {modelError && <Feedback>{modelError}</Feedback>}
+        {type === '02.04' &&
+          value.content.files.some((f) => f.kind === 'typed') &&
+          models.map((m, i) => (
+            <Button
+              type="button"
+              key={i}
+              variant="outline"
+              disabled={disabled}
+              onClick={() => void derive(m.body)}
+            >
+              从「{m.name}」生成质量标准
+            </Button>
+          ))}
+        <FilesEditor
+          remember={(source) =>
+            remember((prev) => (prev.some((item) => item.id === source.id) ? prev : [...prev, source]))
+          }
+          warningPanel={warningPanel}
+          validation={validating}
+          tools={
+            <>
+              {savedPoints.length > 0 && (
+                <Select
+                  aria-label="草稿恢复点"
+                  disabled={disabled}
+                  value=""
+                  onValueChange={(key) => {
+                    setRestore(undefined)
+                    load(Number(key))
+                  }}
+                >
+                  <option value="">恢复草稿</option>
+                  {savedPoints.map((p) => (
                     <option key={p.key} value={String(p.key)}>
                       {date(p.saved) + ' · 第 ' + p.key + ' 次保存'}
                     </option>
                   ))}
-              </Select>
-            )}
-          </div>
-          {modelError && <Feedback>{modelError}</Feedback>}
-          {type === '02.04' &&
-            value.content.files.some((f) => f.kind === 'typed') &&
-            models.map((m, i) => (
-              <Button type="button" key={i} variant="outline" onClick={() => void derive(m.body)}>
-                从「{m.name}」生成质量标准
+                </Select>
+              )}
+              <Button
+                type="button"
+                size="compact"
+                variant="subtle"
+                disabled={disabled}
+                onClick={() => editLinks(value.links)}
+              >
+                <GitBranch />
+                引用资产{value.links.length ? ' (' + value.links.length + ')' : ''}
               </Button>
-            ))}
-          <FilesEditor
-            modelFields={models.flatMap((m) => modelFields(m.body))}
-            key={restart}
-            type={type}
-            value={value.content}
-            update={(content) => update({ content })}
-            autoName={(name) =>
-              set((x) => ({
-                ...x,
-                name:
-                  x.name ||
-                  name
-                    .split('/')
-                    .at(-1)!
-                    .replace(/\.[^.]+$/, ''),
-              }))
-            }
-            status={upload}
-            sourceId={state.librarySource}
-          />
-          <Relations id={record?.id} links={value.links} change={(links) => update({ links })} />
-        </fieldset>
-      )}
+            </>
+          }
+          modelFields={models.flatMap((m) => modelFields(m.body))}
+          key={restart}
+          type={type}
+          value={value.content}
+          update={(content) => update({ content })}
+          autoName={(name) =>
+            set((x) => ({
+              ...x,
+              name:
+                x.name ||
+                name
+                  .split('/')
+                  .at(-1)!
+                  .replace(/\.[^.]+$/, ''),
+            }))
+          }
+          status={upload}
+          sourceId={state.librarySource}
+        />
+      </fieldset>
     </div>
   )
 }
@@ -755,29 +1006,29 @@ function InitialRecord({
         <State error={point.error} retry={() => void point.refetch()} />
       </>
     )
-  const warning = alert || point.error
+  const warning = (alert || point.error) && (
+    <Feedback
+      actions={
+        <Button
+          variant="outline"
+          size="compact"
+          onClick={() => {
+            if (alert) reload()
+            if (point.error) void point.refetch()
+          }}
+        >
+          重新读取
+        </Button>
+      }
+    >
+      读取失败，已保留编辑输入，核对后可继续。
+    </Feedback>
+  )
   return (
     <>
-      {warning && (
-        <Feedback
-          actions={
-            <Button
-              variant="outline"
-              size="compact"
-              onClick={() => {
-                if (alert) reload()
-                if (point.error) void point.refetch()
-              }}
-            >
-              重新读取
-            </Button>
-          }
-        >
-          读取失败，已保留编辑输入，核对后可继续。
-        </Feedback>
-      )}
+      {warning}
       <fieldset disabled={!!warning} style={{ minWidth: 0 }}>
-        <Editor type={base.type} record={base} saved={saved} />
+        <Editor type={base.type} record={base} saved={saved} warningPanel={warning} />
       </fieldset>
     </>
   )

@@ -1,10 +1,11 @@
-import { useId, useRef, useState } from 'react'
+import { Field } from '@/components/ui/field'
+import { useId, useRef, useState, useLayoutEffect } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Trash2, X, Table2, Database, Network, Code2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm'
 import { Feedback } from '@/components/ui/feedback'
-import { FormArea, FormInput } from '@/components/ui/form'
+import { Form, FormArea, FormInput } from '@/components/ui/form'
 import { Select } from '@/components/ui/select'
 import { firstPage, paginate, Pagination } from '@/components/ui/pagination'
 import { Search } from '@/shared/ui'
@@ -96,6 +97,95 @@ function renderVariables(row: Row) {
   )
 }
 
+function RelationGraph({ rows, links }: { rows: Row[]; links: Row[] }) {
+  const [scale, zoom] = useState(100)
+  const models = new Map(dictionary(rows).map((t) => [t.name, t.columns]))
+  const renderTable = (name: string, active: string) => {
+    const fields = models.get(name)
+    if (!fields)
+      return (
+        <div className="schema-table">
+          <strong>{name}</strong>
+          <p>{active} · 目标待核</p>
+        </div>
+      )
+    const selected = fields.find((f) => f.字段名 === active)
+    const subset =
+      fields.length <= 6
+        ? fields
+        : [
+            ...new Set([
+              ...(selected ? [selected] : []),
+              ...fields.filter((f) => yes(f.主键)),
+              ...fields.slice(0, 3),
+            ]),
+          ].slice(0, 6)
+    return (
+      <div className="schema-table">
+        <strong>
+          <Table2 size={16} />
+          {name}
+        </strong>
+        {subset.map((field, i) => (
+          <div key={i} data-active={field.字段名 === active}>
+            <b>
+              {field.字段名}
+              {yes(field.主键) ? <small>PK</small> : field.外键 ? <small>FK</small> : null}
+            </b>
+            <span>{field.类型}</span>
+          </div>
+        ))}
+        {!selected && <p>{active} · 字段待核</p>}
+        {subset.length < fields.length && <small>另有 {fields.length - subset.length} 个字段</small>}
+      </div>
+    )
+  }
+  return (
+    <div className="schema-map">
+      <div className="typed-tools" data-fn>
+        <b>表间关系 · {links.length}</b>
+        <Button
+          type="button"
+          size="compact"
+          variant="subtle"
+          disabled={scale <= 75}
+          onClick={() => zoom(scale - 25)}
+        >
+          缩小
+        </Button>
+        <small>{scale}%</small>
+        <Button
+          type="button"
+          size="compact"
+          variant="subtle"
+          disabled={scale >= 175}
+          onClick={() => zoom(scale + 25)}
+        >
+          放大
+        </Button>
+      </div>
+      <div className="schema-lines" style={{ fontSize: scale + '%' }}>
+        {links.map((r, i) => {
+          const target = r.外键 || r.逻辑关系 || ''
+          const split = target.lastIndexOf('.')
+          return (
+            <div key={i} className="schema-pair">
+              {renderTable(r.表名 ?? '', r.字段名 ?? '')}
+              <div className="schema-connector">
+                <span>{r.外键 ? '外键' : '逻辑关系'}</span>
+              </div>
+              {renderTable(
+                split > 0 ? target.slice(0, split) : target,
+                split > 0 ? target.slice(split + 1) : '',
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function Model({
   rows,
   filter = '',
@@ -107,12 +197,26 @@ function Model({
 }) {
   const tables = dictionary(rows.filter((row) => has(row, filter)))
   const positions = new Map(rows.map((r, index) => [r, index]))
-  const keys = new Set(rows.map((r) => r.表名 + '.' + r.字段名))
+  const [view, setView] = useState('fields')
   const links = rows.filter((row) => row.外键 || row.逻辑关系)
   return (
     <div className="typed-model">
-      <details open>
-        <summary>字段字典 · {tables.length} 张表</summary>
+      <div className="typed-modes">
+        <button type="button" aria-pressed={view === 'fields'} onClick={() => setView('fields')}>
+          <Database size={15} />
+          字段字典 · {tables.length} 张表
+        </button>
+        <button type="button" aria-pressed={view === 'relations'} onClick={() => setView('relations')}>
+          <Network size={15} />
+          ER 图 · {links.length} 条关系
+        </button>
+        <button type="button" aria-pressed={view === 'ddl'} onClick={() => setView('ddl')}>
+          <Code2 size={15} />
+          DDL 预览
+        </button>
+      </div>
+      <section hidden={view !== 'fields'} className="model-fields">
+        {!tables.length && <p>没有匹配的字段。</p>}
         {filter && <small>搜索仅筛选字段字典，ER 图和 DDL 根据完整模型生成。</small>}
         {tables.map((t) => (
           <details key={t.name} open={tables.length <= 3}>
@@ -170,26 +274,14 @@ function Model({
             </div>
           </details>
         ))}
-      </details>
-      <details open>
-        <summary>ER 图 · {links.length} 条关系</summary>
-        {links.length ? (
-          <Graph
-            edges={links.map((r) => ({
-              from: r.表名 + '.' + r.字段名,
-              to: r.外键 || r.逻辑关系!,
-              condition: r.外键 ? (keys.has(r.外键) ? '外键' : '外键 · 目标待核') : '逻辑关系',
-            }))}
-          />
-        ) : (
-          <small>填写外键或逻辑关系后显示连线。</small>
-        )}
-      </details>
-      <details>
-        <summary>DDL 预览</summary>
+      </section>
+      <section hidden={view !== 'relations'}>
+        {links.length ? <RelationGraph rows={rows} links={links} /> : <p>填写外键或逻辑关系后显示连线。</p>}
+      </section>
+      <section hidden={view !== 'ddl'}>
         <small>根据已填字段生成通用 SQL 草稿。缺失类型、方言及约束须人工核对，不执行。</small>
         <pre>{ddl(rows)}</pre>
-      </details>
+      </section>
     </div>
   )
 }
@@ -256,7 +348,46 @@ const caseGuide: Record<string, string> = {
   跨省差异: '说明各省口径和差异生效范围。',
   问答: '直接填写问题和答复。已有背景和处理说明会保留。',
 }
-function RowEditor({ type, rows, onChange, modelFields = [] }: Omit<EditProps, 'value'> & { rows: Row[] }) {
+const layout: Record<string, [string, string[]][]> = {
+  '01.02': [
+    ['术语信息', ['标准名', '别名', '定义']],
+    ['适用范围与地方映射', ['范围', '来源', '地方名称', '语义差异']],
+  ],
+  '01.03': [
+    ['业务对象', ['对象', '分类', '定义', '属性']],
+    ['关系与行为', ['关系', '目标对象', '状态', '事件', '动作', '语义约束']],
+  ],
+  '02.01': [
+    ['字段定义', ['表名', '字段名', '含义', '类型', '实体', '方言']],
+    ['约束与默认值', ['主键', '非空', '唯一', '默认值', '枚举', '索引']],
+    ['表间关系', ['外键', '逻辑关系']],
+  ],
+  '02.03': [
+    ['来源与目标', ['源对象', '目标对象', '源字段', '目标字段']],
+    ['转换规则', ['转换条件', '转换说明']],
+  ],
+  '03.03': [['判断与执行', ['规则编号', '优先级', '条件', '动作']]],
+  '05.01': [['工程约束', ['条款', '触发点', '检查方法']]],
+  '07.01': [['场景与预期', ['场景', '操作步骤', '预期结果']]],
+}
+function groupsFor(type: string, fields: string[], required: string[]) {
+  const rest = new Set(fields)
+  const groups = (layout[type] ?? [['必填信息', required] as [string, string[]]])
+    .map(([title, keys]) => ({
+      title,
+      keys: keys.filter((key) => rest.delete(key)),
+    }))
+    .filter((g) => g.keys.length)
+  if (rest.size) groups.push({ title: '补充信息', keys: [...rest] })
+  return groups
+}
+function RowEditor({
+  type,
+  rows,
+  onChange,
+  validation = 0,
+  modelFields = [],
+}: Omit<EditProps, 'value'> & { rows: Row[] }) {
   const listId = useId()
   const hasFields = type === '02.03' && modelFields.length > 0
   const [index, select] = useState(0)
@@ -267,6 +398,21 @@ function RowEditor({ type, rows, onChange, modelFields = [] }: Omit<EditProps, '
     row = rows[active]
   const fields = fieldsOf(type),
     required = requiredFields(type)
+  const groups = groupsFor(type, fields, required)
+  const verified = useRef(0)
+  useLayoutEffect(() => {
+    if (!validation || verified.current === validation) return
+    const issue = rowIssues(type, rows)[0]
+    if (!issue) return
+    if (issue.row !== active || filter) {
+      select(issue.row)
+      setFilter('')
+      return
+    }
+    verified.current = validation
+    const form = box.current?.querySelector('form')
+    form?.requestSubmit()
+  }, [validation, rows, type, active, filter])
   const noun = nouns[type] ?? '条目'
   const options = rows.map((r, i) => ({ r, i })).filter(({ r }) => has(r, filter))
   const change = (next: Row[], at: number) => {
@@ -303,25 +449,11 @@ function RowEditor({ type, rows, onChange, modelFields = [] }: Omit<EditProps, '
     }
   }
   const issues = rowIssues(type, rows).filter((issue) => !emptyRow(rows[issue.row]!) && !issue.missing)
+  const checks = Object.fromEntries(
+    issues.filter((i) => i.row === active && i.field).map((i) => [i.field!, () => i.message]),
+  )
   return (
-    <div className="typed-root">
-      <div className="typed-tools" data-fn>
-        <b>
-          {noun} · {rows.length}
-        </b>
-        <Button
-          type="button"
-          size="compact"
-          variant="outline"
-          disabled={rows.length >= limit}
-          data-fn-tip={rows.length >= limit ? '最多 2,000 条' : undefined}
-          onClick={add}
-        >
-          <Plus />
-          添加{noun}
-        </Button>
-      </div>
-      {hints[type] && <small>{hints[type]}</small>}
+    <div className="typed-root typed-entry">
       {hasFields && (
         <>
           <small>源字段和目标字段可从已引用的模型版本选择，也可直接输入。</small>
@@ -334,18 +466,35 @@ function RowEditor({ type, rows, onChange, modelFields = [] }: Omit<EditProps, '
       )}
       <div className="typed-work">
         <aside>
-          <Search value={filter} label={'检索' + noun} onChange={setFilter} />
+          <div className="typed-tools" data-fn>
+            <b>
+              {noun} <span className="count">{rows.length}</span>
+            </b>
+            <Button
+              type="button"
+              size="compact"
+              variant="outline"
+              disabled={rows.length >= limit}
+              data-fn-tip={rows.length >= limit ? '最多 2,000 条' : undefined}
+              aria-label={'添加' + noun}
+              onClick={add}
+            >
+              <Plus />
+              添加
+            </Button>
+          </div>
+          <Search icon value={filter} label={'检索' + noun} onChange={setFilter} />
           <div className="typed-list">
             {options.map(({ r, i }) => (
               <button type="button" key={i} aria-pressed={i === active} onClick={() => select(i)}>
                 <small>{i + 1}</small>
                 <span>
                   {required
-                    .slice(0, 2)
+                    .slice(0, type === '02.01' || type === '02.03' ? 2 : 1)
                     .map((k) => r[k])
                     .filter(Boolean)
-                    .join(' · ')
-                    .slice(0, 80) || '待填写'}
+                    .join(type === '02.03' ? ' → ' : ' · ')
+                    .slice(0, 70) || '待填写'}
                 </span>
               </button>
             ))}
@@ -353,29 +502,39 @@ function RowEditor({ type, rows, onChange, modelFields = [] }: Omit<EditProps, '
           </div>
         </aside>
         {row && (
-          <section>
+          <section className="typed-current">
             <div className="typed-tools" data-fn>
-              <b>第 {active + 1} 条</b>
-              <Button
-                type="button"
-                size="compact"
-                variant="subtle"
-                aria-label="上移条目"
-                disabled={!active}
-                onClick={() => move(active - 1)}
-              >
-                <ArrowUp />
-              </Button>
-              <Button
-                type="button"
-                size="compact"
-                variant="subtle"
-                aria-label="下移条目"
-                disabled={active >= rows.length - 1}
-                onClick={() => move(active + 1)}
-              >
-                <ArrowDown />
-              </Button>
+              <b>
+                {noun} {active + 1}
+                <span className="typed-sep">/</span>
+                <small>{rows.length}</small>
+              </b>
+              {rows.length > 1 && (
+                <>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="subtle"
+                    data-fn-tip={!active ? '已经是第一条' : '上移条目'}
+                    aria-label="上移条目"
+                    disabled={!active}
+                    onClick={() => move(active - 1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="subtle"
+                    data-fn-tip={active >= rows.length - 1 ? '已经是最后一条' : '下移条目'}
+                    aria-label="下移条目"
+                    disabled={active >= rows.length - 1}
+                    onClick={() => move(active + 1)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                </>
+              )}
               <Button
                 type="button"
                 size="compact"
@@ -389,51 +548,81 @@ function RowEditor({ type, rows, onChange, modelFields = [] }: Omit<EditProps, '
             {type === '01.04' && row.案例类型 && Object.hasOwn(caseGuide, row.案例类型) && (
               <small>{caseGuide[row.案例类型]}</small>
             )}
-            <div ref={box} className="typed-fields">
-              {fields.map((key) => {
-                const mandatory = required.includes(key)
-                const cell = row[key] ?? ''
-                if (type === '01.04' && row.案例类型 === '问答' && ['背景', '处理'].includes(key) && !cell)
-                  return null
-                const update = (value: string) => patch(key, value)
-                const options = choices[key]
-                if (options)
-                  return (
-                    <div key={key}>
-                      <Select field aria-label={key} value={cell} onValueChange={update}>
-                        <option value="">请选择</option>
-                        {cell && !options.includes(cell) && <option value={cell}>{cell}</option>}
-                        {options.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                      </Select>
+            {hints[type] && <small>{hints[type]}</small>}
+            <div ref={box}>
+              <Form key={active} checks={checks} onSubmit={() => {}}>
+                {groups.map((g, i) => (
+                  <fieldset key={g.title} className="typed-block">
+                    {i > 0 && <legend>{g.title}</legend>}
+                    <div className="form-grid">
+                      {g.keys.map((key) => {
+                        const paired =
+                          type === '01.03' &&
+                          ((key === '关系' && !!row.目标对象?.trim()) ||
+                            (key === '目标对象' && !!row.关系?.trim()))
+                        const mandatory =
+                          required.includes(key) || paired || (!row[key]?.trim() && !!checks[key])
+                        const cell = row[key] ?? ''
+                        if (
+                          type === '01.04' &&
+                          row.案例类型 === '问答' &&
+                          ['背景', '处理'].includes(key) &&
+                          !cell
+                        )
+                          return null
+                        const update = (value: string) => patch(key, value)
+                        const options = choices[key]
+                        if (options)
+                          return (
+                            <div key={key}>
+                              <Select
+                                field
+                                required={mandatory}
+                                aria-label={key}
+                                value={cell}
+                                onValueChange={update}
+                              >
+                                <option value="">请选择</option>
+                                {cell && !options.includes(cell) && <option value={cell}>{cell}</option>}
+                                {options.map((v) => (
+                                  <option key={v} value={v}>
+                                    {v}
+                                  </option>
+                                ))}
+                              </Select>
+                            </div>
+                          )
+                        const props = {
+                          name: key,
+                          'aria-label': key,
+                          'aria-required': mandatory,
+                          required: mandatory,
+                          value: cell,
+                          onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+                            update(e.target.value),
+                        }
+                        return (
+                          <Field key={key} caption={key} wide={longFields.has(key) || cell.includes('\n')}>
+                            {(id) =>
+                              longFields.has(key) || cell.includes('\n') ? (
+                                <FormArea id={id} rows={3} {...props} />
+                              ) : (
+                                <FormInput
+                                  id={id}
+                                  {...props}
+                                  list={
+                                    hasFields && ['源字段', '目标字段'].includes(key) ? listId : undefined
+                                  }
+                                />
+                              )
+                            }
+                          </Field>
+                        )
+                      })}
                     </div>
-                  )
-                const props = {
-                  'aria-label': key,
-                  'aria-required': mandatory,
-                  required: mandatory,
-                  value: cell,
-                  onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-                    update(e.target.value),
-                }
-                return (
-                  <label key={key}>
-                    {key}
-                    {mandatory ? ' *' : ''}
-                    {longFields.has(key) || cell.includes('\n') ? (
-                      <FormArea rows={3} {...props} />
-                    ) : (
-                      <FormInput
-                        {...props}
-                        list={hasFields && ['源字段', '目标字段'].includes(key) ? listId : undefined}
-                      />
-                    )}
-                  </label>
-                )
-              })}
+                  </fieldset>
+                ))}
+              </Form>
             </div>
             <Supplement type={type} row={row} />
           </section>
@@ -444,7 +633,14 @@ function RowEditor({ type, rows, onChange, modelFields = [] }: Omit<EditProps, '
           第 {issues[0]!.row + 1} 条，{issues[0]!.message}
         </Feedback>
       )}
-      <Extras type={type} rows={rows} locate={select} />
+      {type === '02.01' ? (
+        <details className="model-preview">
+          <summary>预览数据模型</summary>
+          <Extras type={type} rows={rows} locate={select} />
+        </details>
+      ) : (
+        <Extras type={type} rows={rows} locate={select} />
+      )}
     </div>
   )
 }
@@ -547,30 +743,32 @@ function RowReader({ type, rows }: { type: string; rows: Row[] }) {
           <Dialog.Portal>
             <Dialog.Overlay className="overlay" />
             <Dialog.Content
-              className="dialog product-info product-info-drawer typed-detail"
+              className="workspace-drawer typed-detail"
               aria-describedby={undefined}
               onCloseAutoFocus={(event) => {
                 event.preventDefault()
                 trigger.current?.focus({ preventScroll: true })
               }}
             >
-              <div className="typed-tools" data-fn>
+              <div className="drawer-title" data-fn>
                 <Dialog.Title>{nouns[type] ?? '条目'}详情</Dialog.Title>
-                <Dialog.Close type="button" aria-label="关闭详情">
+                <Dialog.Close type="button" className="tool" aria-label="关闭详情">
                   <X size={18} />
                 </Dialog.Close>
               </div>
-              <dl>
-                {fields
-                  .filter((f) => row[f])
-                  .map((f) => (
-                    <div key={f}>
-                      <dt>{f}</dt>
-                      <dd>{type === '01.04' && longFields.has(f) ? <Prose text={row[f]!} /> : row[f]}</dd>
-                    </div>
-                  ))}
-              </dl>
-              <Supplement type={type} row={row} />
+              <div className="drawer-body">
+                <dl>
+                  {fields
+                    .filter((f) => row[f])
+                    .map((f) => (
+                      <div key={f}>
+                        <dt>{f}</dt>
+                        <dd>{type === '01.04' && longFields.has(f) ? <Prose text={row[f]!} /> : row[f]}</dd>
+                      </div>
+                    ))}
+                </dl>
+                <Supplement type={type} row={row} />
+              </div>
             </Dialog.Content>
           </Dialog.Portal>
         )}
@@ -588,6 +786,7 @@ export function TypedEditor(props: EditProps) {
       type={props.type}
       rows={rows}
       onChange={props.onChange}
+      validation={props.validation}
       modelFields={props.modelFields}
     />
   ) : (

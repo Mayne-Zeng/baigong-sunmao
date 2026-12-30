@@ -23,6 +23,7 @@ export function Author({
   value,
   change,
   register = false,
+  compact = false,
   locked = false,
   files = [],
   original,
@@ -32,11 +33,13 @@ export function Author({
   value: string
   change: (s: string) => void
   register?: boolean
+  compact?: boolean
   locked?: boolean
   files?: FileEntry[]
   original?: FileEntry[]
   changeFiles?: (files: FileEntry[]) => void
 }) {
+  const [rowsVisible, toggleRows] = useState(false)
   const [open, expand] = useState(false)
   const [draft, set] = useState<Record<string, string>>({})
   const [error, fail] = useState('')
@@ -59,6 +62,17 @@ export function Author({
           <small>{value.length.toLocaleString()} 字符</small>
         </div>
         <div className="actions">
+          {compact && kind !== 'skill' && !structured.rows.length && (
+            <button
+              type="button"
+              className="link"
+              aria-expanded={rowsVisible}
+              onClick={() => toggleRows(!rowsVisible)}
+            >
+              <ListPlus size={16} />
+              {rowsVisible ? '收起分条录入' : '分条录入'}
+            </button>
+          )}
           <label className="link">
             <FileUp size={15} /> 追加文本文件
             <input
@@ -84,7 +98,7 @@ export function Author({
           </label>
           <button type="button" className="link" aria-expanded={open} onClick={() => expand(!open)}>
             <ListPlus size={16} />
-            {open ? '收起字段' : '按' + kinds[kind] + '字段录入'}
+            {open ? '收起字段' : compact ? '补充说明' : '按' + kinds[kind] + '字段录入'}
           </button>
         </div>
       </div>
@@ -99,7 +113,9 @@ export function Author({
           original={original}
         />
       ) : (
-        <EntryEditor kind={kind} value={value} change={change} />
+        (!compact || rowsVisible || !!structured.rows.length) && (
+          <EntryEditor kind={kind} value={value} change={change} />
+        )
       )}
       {error && <Feedback>{error}</Feedback>}
       {open && (
@@ -125,7 +141,11 @@ export function Author({
             >
               追加到原文
             </button>
-            <small>追加为文字说明。需要逐条维护时，请使用上方表格。</small>
+            <small>
+              {compact
+                ? '填写后点击追加到原文，保存时一起写入。'
+                : '追加为文字说明。需要逐条维护时，请使用上方表格。'}
+            </small>
           </div>
         </div>
       )}
@@ -134,7 +154,7 @@ export function Author({
           <input type="hidden" name={register ? 'body' : undefined} value={value} />
           {!!structured.rows.length && (
             <details>
-              <summary>查看当前原文</summary>
+              <summary>{compact ? '查看源文本' : '查看当前原文'}</summary>
               <pre>{value}</pre>
             </details>
           )}

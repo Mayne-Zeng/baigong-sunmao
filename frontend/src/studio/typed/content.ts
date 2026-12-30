@@ -80,7 +80,7 @@ export function keyFields(type: string): string[] {
 export const rowKey = (type: string, row: Row) =>
   JSON.stringify(keyFields(type).map((f) => row[f]?.trim() ?? ''))
 
-export type Issue = { row: number; message: string; missing?: boolean }
+export type Issue = { row: number; message: string; missing?: boolean; field?: string }
 export function rowIssues(type: string, rows: Row[]): Issue[] {
   const issues: Issue[] = []
   const seen = new Map<string, number>()
@@ -88,7 +88,7 @@ export function rowIssues(type: string, rows: Row[]): Issue[] {
   const objects = new Set(rows.map((row) => row.对象?.trim()))
   const required = requiredFields(type)
   rows.forEach((row, i) => {
-    const fail = (message: string) => issues.push({ row: i, message })
+    const fail = (message: string, field?: string) => issues.push({ row: i, message, field })
     const missing = required.filter((f) => !row[f]?.trim())
     if (missing.length)
       return issues.push({ row: i, missing: true, message: '请填写' + missing.join('、') + '。' })
@@ -99,21 +99,24 @@ export function rowIssues(type: string, rows: Row[]): Issue[] {
         type === '01.02' && rows[prior]?.定义 !== row.定义
           ? '同名术语定义不同'
           : '与第 ' + (prior + 1) + ' 条的' + keyFields(type).join('、') + '重复'
-      fail(prefix + '，请核实。')
+      fail(prefix + '，请核实。', keyFields(type)[0])
     }
     seen.set(key, i)
     if (type === '01.03') {
       const name = row.对象!.trim()
-      if (definitions.has(name) && definitions.get(name) !== row.定义!.trim()) fail('同一对象的定义不一致。')
+      if (definitions.has(name) && definitions.get(name) !== row.定义!.trim())
+        fail('同一对象的定义不一致。', '定义')
       definitions.set(name, row.定义!.trim())
-      if (Boolean(row.关系?.trim()) !== Boolean(row.目标对象?.trim())) fail('请同时填写关系与目标对象。')
-      else if (row.目标对象?.trim() && !objects.has(row.目标对象.trim())) fail('目标对象尚未定义。')
+      if (Boolean(row.关系?.trim()) !== Boolean(row.目标对象?.trim()))
+        fail('请同时填写关系与目标对象。', row.关系?.trim() ? '目标对象' : '关系')
+      else if (row.目标对象?.trim() && !objects.has(row.目标对象.trim()))
+        fail('目标对象尚未定义。', '目标对象')
     }
-    if (type === '03.03' && row.优先级 && !/^\d+$/.test(row.优先级)) fail('优先级请填写非负整数。')
+    if (type === '03.03' && row.优先级 && !/^\d+$/.test(row.优先级)) fail('优先级请填写非负整数。', '优先级')
     if (type === '08.01' && !/^(?:[\da-f]{40}|[\da-f]{64})$/i.test(row.完整提交号!))
-      fail('请填写 40 或 64 位十六进制完整提交号。')
+      fail('请填写 40 或 64 位十六进制完整提交号。', '完整提交号')
     if (type === '08.03' && !/^(?:sha256:)?[\da-f]{64}$/i.test(row.摘要!))
-      fail('请填写 64 位十六进制 SHA-256 摘要。')
+      fail('请填写 64 位十六进制 SHA-256 摘要。', '摘要')
   })
   return issues
 }

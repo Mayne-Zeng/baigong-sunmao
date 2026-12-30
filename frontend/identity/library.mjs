@@ -77,6 +77,20 @@ async function negativeCases(p, original) {
     await expect(button(p, '保存草稿')).toBeEnabled()
     await expect(target).toHaveValue('重连时保留的定义')
   }
+  await click(p, '保存新版本')
+  const review = p.getByRole('dialog')
+  await field(p, '版本说明').fill('断线重读后继续')
+  await expect(button(p, '确认保存新版本')).toBeEnabled()
+  await p.route(root, (r) => r.abort(), { times: 1 })
+  await p.context().setOffline(true)
+  await expect(review).toBeHidden()
+  await p.context().setOffline(false)
+  await expect(review.getByText(/读取失败，已保留编辑输入/)).toBeVisible()
+  await expect(review.locator('button[type=submit]')).toBeDisabled()
+  await review.getByText('重新读取').click()
+  await expect(button(p, '确认保存新版本')).toBeEnabled()
+  await expect(field(p, '版本说明')).toHaveValue('断线重读后继续')
+  await click(p, '返回编辑')
   const other = await p.context().newPage()
   other.setDefaultTimeout(10000)
   await other.goto(p.url())
@@ -119,7 +133,7 @@ async function directoryChecks(p) {
   await expect(p.locator('.lib-row:not(.lib-head)').first()).toBeVisible()
   await select('按产品筛选', '群组管理')
   await click(p, '原始资料')
-  await click(p, '返回资产目录')
+  await click(p, '资产目录')
   await expect(field(p, '按产品筛选')).toContainText('群组管理')
   await select('资产范围', '全部资产')
   await expect(field(p, '筛选二级类型')).toContainText('全部类型')
@@ -147,10 +161,31 @@ async function binaryCheck(p) {
   await expect(p.locator('.lib-article textarea')).toHaveCount(0)
   await click(p, '上传替换')
   const next = Buffer.from([255, 1, 2, 3])
-  await field(p, '选择替换文件').setInputFiles({ ...entry, buffer: next })
+  const release = Promise.withResolvers()
+  await p.route(
+    '**/api/v1/library/sources',
+    async (r) => {
+      await release.promise
+      await r.continue()
+    },
+    { times: 1 },
+  )
+  try {
+    await field(p, '选择替换文件').setInputFiles({ ...entry, buffer: next })
+    await expect(field(p, '默认入口')).toBeDisabled()
+    await expect(p.locator('.lib-tree button').first()).toBeDisabled()
+    await expect(button(p, '保存草稿')).toBeDisabled()
+  } finally {
+    release.resolve()
+  }
   await p.getByRole('alertdialog').getByText('替换', { exact: true }).click()
   await expect(p.locator('.feedback-success')).toBeVisible()
-  await publish(p, '只替换子目录文件')
+  await click(p, '保存新版本')
+  await expect(p.locator('.lib-change-list ins')).toContainText(['原图.bin · 4 B'])
+  await expect(p.locator('.lib-change-list ins').last()).toContainText(/摘要 [a-f0-9]{8}/i)
+  await field(p, '版本说明').fill('只替换子目录文件')
+  await click(p, '确认保存新版本')
+  await p.locator('.lib-reading').waitFor()
   await expect(p.locator('.page-head')).toContainText('V2')
   await expect(p.locator('.lib-article')).not.toContainText('原始压缩包')
   await expect(p.locator('.lib-tree button')).toHaveCount(2)
@@ -159,10 +194,178 @@ async function binaryCheck(p) {
   await p.locator('.lib-article').getByText('下载原件').click()
   assert.deepEqual(await readFile(await (await download).path()), next)
   await p.goto(link + '/version/1')
+  await click(p, '版本历史')
+  await p.locator('.lib-timeline button').first().click()
+  await click(p, '返回资产')
+  await expect(p).toHaveURL(link + '/version/1')
   const previous = p.waitForEvent('download')
   await p.locator('.lib-article').getByText('下载原件').click()
   assert.deepEqual(await readFile(await (await previous).path()), Buffer.from(packed))
-  console.log('PASS PC same-name refusal, ZIP, binary slot replacement and downloads')
+  await click(p, '版本历史')
+  await p.locator('.lib-diff').waitFor()
+  const assetId = link.split('/').at(-1)
+  const history = await (await p.request.get(url + '/api/v1/library/' + assetId)).json()
+  const key = history.points.find((point) => point.version === 1).key
+  await click(p, '从此版起草')
+  await expect(button(p, '将这份内容载入编辑区')).toBeVisible()
+  const unavailable = '**/api/v1/library/' + assetId + '/points/' + key
+  await p.route(unavailable, (r) => r.abort())
+  await p.reload()
+  await expect(button(p, '重试')).toBeVisible()
+  await click(p, '取消载入')
+  await p.unroute(unavailable)
+  await expect(button(p, '保存草稿')).toBeEnabled()
+  await expect(field(p, '资产名称')).toHaveValue('目录替换核对')
+  console.log('PASS PC same-name refusal, ZIP, locked replacement, digest, fixed return and restore failure')
+}
+
+async function checkDirectoryReturn(p) {
+  const first = p.locator('.lib-grid .lib-title-link').first()
+  await first.waitFor()
+  await button(p, '下一页').click()
+  const row = p.locator('.lib-grid .lib-row').nth(4)
+  const name = await row.locator('.lib-title-link').innerText()
+  for (const action of ['阅读', '编辑', '历史']) {
+    const target =
+      action === '阅读'
+        ? row.locator('.lib-title-link')
+        : row.locator('.action-icon').nth(action === '编辑' ? 0 : 1)
+    await target.focus()
+    await target.press('Enter')
+    await p
+      .locator(action === '阅读' ? '.lib-reading' : action === '编辑' ? '.lib-editor' : '.lib-history')
+      .waitFor()
+    await p.locator('main .lib-back').first().click()
+    await expect(row.locator('.lib-title-link')).toHaveText(name)
+    await expect(row.locator('.lib-title-link')).toBeFocused()
+    await expect(field(p, '选择页码')).toHaveAttribute('data-value', '1')
+  }
+  await button(p, '上一页').click()
+  await field(p, '搜索资产').fill('不会命中的资产名')
+  await expect(p.getByText('没有匹配的资产')).toBeVisible()
+  await click(p, '清除筛选')
+  await first.waitFor()
+  console.log('PASS catalog keyboard activation, page and focus restoration for read, edit and compare')
+}
+async function checkReview(p, id) {
+  await p.goto(url + '/assets/new/01.03')
+  await field(p, '资产名称').fill('家庭群组本体')
+  await field(p, '对象').fill('家庭群组')
+  await field(p, '定义').fill('一组家庭成员')
+  for (const [key, missing] of [
+    ['关系', '目标对象'],
+    ['目标对象', '关系'],
+  ]) {
+    await field(p, key).fill(key === '关系' ? '上级' : '家庭群组')
+    await click(p, '保存新版本')
+    await expect(field(p, missing)).toBeFocused()
+    await expect(field(p, missing)).toHaveAttribute('aria-invalid', 'true')
+    await field(p, key).fill('')
+  }
+  await click(p, '保存新版本')
+  await expect(field(p, '版本说明')).toBeVisible()
+  await click(p, '返回编辑')
+  await p.goto(url + '/assets/new/08.01')
+  await field(p, '资产名称').fill('仓库定位')
+  await field(p, '仓库').fill('工作台示例')
+  await field(p, '完整提交号').fill('main')
+  await click(p, '保存新版本')
+  await expect(field(p, '完整提交号')).toBeFocused()
+  await expect(field(p, '完整提交号')).toHaveAttribute('aria-invalid', 'true')
+  await p.goto(url + '/assets/edit/' + id)
+  const dialog = p.getByRole('dialog')
+  for (const action of ['取消', '应用到编辑稿']) {
+    await click(p, '引用资产')
+    await expect(dialog).toContainText('还没有引用')
+    await field(dialog, '引用资产').click()
+    await p
+      .getByRole('option', { name: /数据模型（二版）/ })
+      .first()
+      .click()
+    await field(dialog, '引用版本').click()
+    await p.getByRole('option', { name: 'V2', exact: true }).click()
+    await click(p, '添加引用')
+    await expect(dialog.locator('.lib-related')).toContainText('数据模型')
+    await click(p, action)
+  }
+  await click(p, '保存新版本')
+  await expect(dialog.locator('.lib-change-list')).toContainText('固定引用')
+  await expect(dialog.locator('.lib-change-list ins')).toContainText(['数据模型（二版）'])
+  await click(p, '返回编辑')
+  await expect(button(p, '保存新版本')).toBeFocused()
+  console.log('PASS PC repository field focus and staged, discarded and applied whole-version links')
+}
+
+async function suspendedDownload(p) {
+  await p.goto(url + '/assets')
+  await click(p, '原始资料')
+  const downloads = []
+  const downloaded = (d) => downloads.push(d.suggestedFilename())
+  p.on('download', downloaded)
+  const ready = Promise.withResolvers(),
+    release = Promise.withResolvers()
+  await p.route(
+    '**/api/v1/library/sources/*',
+    async (r) => {
+      const response = await r.fetch()
+      ready.resolve()
+      await release.promise
+      await r.fulfill({ response }).catch(() => {})
+    },
+    { times: 1 },
+  )
+  try {
+    const first = p.getByRole('button', { name: /下载原件/ }).first()
+    await first.click()
+    await Promise.race([
+      ready.promise,
+      new Promise((_, reject) => setTimeout(() => reject(Error('下载请求未到达')), 9500).unref()),
+    ])
+    await p.evaluate(() => window.dispatchEvent(new Event('offline')))
+    await expect(p.getByText(/连接或权限待核/)).toBeVisible()
+    release.resolve()
+    await p.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(first).toBeEnabled()
+    await expect(first).toBeVisible()
+    const downloadedAgain = p.waitForEvent('download')
+    await first.click()
+    await downloadedAgain
+    assert.equal(downloads.length, 1)
+  } finally {
+    release.resolve()
+    p.off('download', downloaded)
+  }
+  console.log('PASS PC suspended download drops late data, fresh request succeeds')
+}
+async function presentation(p) {
+  await click(p, '保存草稿')
+  await expect(field(p, '资产名称')).toBeFocused()
+  await expect(field(p, '资产名称')).toHaveAttribute('aria-invalid', 'true')
+  await field(p, '资产名称').fill('群组业务术语示范')
+  await click(p, '保存新版本')
+  await expect(field(p, '标准名')).toBeFocused()
+  await expect(field(p, '定义')).toHaveAttribute('aria-invalid', 'true')
+  await field(p, '标准名').fill('手填保留')
+  await field(p, '定义').fill('取消导入仍保留内容')
+  await click(p, '引用资产')
+  const dialog = p.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await p.keyboard.press('Escape')
+  await expect(button(p, '引用资产')).toBeFocused()
+  await click(p, '导入内容')
+  await field(p, '选择本地文件').setInputFiles({
+    name: '原件.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('标准名,定义\n主号,订购人'),
+  })
+  await expect(dialog.locator('.typed-import')).toBeVisible()
+  await expect(p.locator('main .object-actions button').filter({ hasText: '保存草稿' })).toBeDisabled()
+  await expect(p.locator('main .object-actions button').filter({ hasText: '保存新版本' })).toBeDisabled()
+  await click(p, '取消导入')
+  await expect(field(p, '定义')).toHaveValue('取消导入仍保留内容')
+  await field(p, '标准名').fill('')
+  await field(p, '定义').fill('')
+  console.log('PASS validation focus, pending import blocks both saves and cancellation preserves input')
 }
 
 let page
@@ -175,12 +378,14 @@ try {
   const ids = types.map((t) => items.find((x) => x.name === t.name + '（二版）' && t.id === x.type))
   assert.equal(ids.filter(Boolean).length, 50)
   await snap(p, 'nine-library')
+  await checkDirectoryReturn(p)
   await click(p, '新建资产')
   await expect(field(p, '资产名称')).toHaveCount(0)
   await expect(field(p, '原件所属产品')).toHaveCount(0)
   await expect(p.locator('.lib-groups button')).toHaveCount(9)
   await snap(p, 'nine-choose')
   await click(p, '业务术语表')
+  await presentation(p)
   await field(p, '资产名称').fill('群组业务术语示范')
   await click(p, '导入内容')
   const input = field(p, '选择本地文件')
@@ -258,6 +463,8 @@ try {
   )
   await negativeCases(p, original)
   await binaryCheck(p)
+  await suspendedDownload(p)
+  await checkReview(p, ids[0].id)
   const participant = await sign('producer', 1440)
   await directoryChecks(participant)
   await participant.context().close()
@@ -283,10 +490,36 @@ try {
           await tab.goto(url + '/assets/' + path + '/' + id)
           await tab.locator(selector).first().waitFor()
           await expect(tab.locator('main .feedback-error')).toHaveCount(0)
-          assert(
-            await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-            type + ' ' + path,
-          )
+          for (const width of [1024, 1440]) {
+            await tab.setViewportSize({ width, height: width === 1024 ? 768 : 900 })
+            const layout = await tab.evaluate(() => {
+              const visible = Array.from(
+                document.querySelectorAll(
+                  'main :is(button,input:not([type=hidden]),textarea,.form-field,.object-actions)',
+                ),
+              ).filter((x) => x.getClientRects().length)
+              const clipped = visible.filter(
+                (el) => el.getBoundingClientRect().right > innerWidth + 2 && !el.closest('.typed-scroll'),
+              )
+              return {
+                page: document.documentElement.scrollWidth <= innerWidth,
+                overflow: clipped.map((el) => el.getAttribute('aria-label') || el.className),
+              }
+            })
+            assert(layout.page, type + ' ' + path + ' ' + width)
+            assert.deepEqual(
+              layout.overflow,
+              [],
+              type + ' ' + path + ' ' + width + ' overflow ' + layout.overflow.join(),
+            )
+          }
+          if (type === '02.01' && path === 'view') {
+            await tab.getByRole('button', { name: /^ER 图/ }).click()
+            await expect(tab.locator('.schema-pair')).toBeVisible()
+            await snap(tab, 'nine-model-graph')
+            await click(tab, 'DDL 预览')
+            await expect(tab.locator('.typed-model pre')).toContainText('CREATE TABLE')
+          }
           if (['02.01', '03.02', '05.03', '05.01', '07.04'].includes(type))
             await snap(tab, 'nine-' + type + '-' + path)
         }

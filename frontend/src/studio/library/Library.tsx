@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { WorkSplit } from '@/components/ui/workspace'
+import { Download, ArrowRight } from 'lucide-react'
+import { request } from '@/shared/api'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation } from '@tanstack/react-router'
 import {
-  Archive,
   Blocks,
   BookOpen,
   Braces,
@@ -35,6 +38,7 @@ import {
   bytes,
   explain,
   getSource,
+  useSourceAccess,
   size,
   typeName,
   useLibrary,
@@ -43,7 +47,17 @@ import {
 } from './service'
 import './library.css'
 
-const icons = [BookOpen, Database, Braces, Network, Sparkles, Blocks, ClipboardCheck, FolderGit2, Wrench]
+export const icons = [
+  BookOpen,
+  Database,
+  Braces,
+  Network,
+  Sparkles,
+  Blocks,
+  ClipboardCheck,
+  FolderGit2,
+  Wrench,
+]
 export function Groups({
   value,
   onChange,
@@ -56,11 +70,12 @@ export function Groups({
   counts?: number[]
 }) {
   return (
-    <nav className="lib-groups" aria-label="资产分类">
+    <div role="group" className="lib-groups" aria-label="资产分类">
       {all && (
         <button type="button" aria-pressed={!value} onClick={() => onChange('')}>
           <Layers3 size={17} />
-          全部分类
+          <span>全部分类</span>
+          {counts && <small>{counts.reduce((a, b) => a + b, 0)}</small>}
         </button>
       )}
       {categories.map((c, i) => {
@@ -73,93 +88,152 @@ export function Groups({
           </button>
         )
       })}
-    </nav>
+    </div>
   )
 }
 
-export function Sources({ onUse }: { onUse?: (item: Original) => void }) {
+export function Sources({ onUse, disabled }: { onUse?: (item: Original) => void; disabled?: boolean }) {
   const { data, error, refetch } = useLibrary<{ items: Original[] }>('/sources')
-  const [q, search] = useState('')
-  const [failure, fail] = useState('')
+  const key = useViewKey()
+  const path = useLocation({ select: (l) => l.pathname })
+  const [filters, change] = useView(onUse ? 'choose-source' : 'source-list', { q: '', paging: firstPage })
+  const [selected, pick] = useState('')
+  const [resume, remember] = useView('source-focus', '')
   const [busy, mark] = useState('')
-  const [paging, page] = useState(firstPage)
+  const [failure, fail] = useState('')
+  const access = useSourceAccess()
+  useEffect(() => {
+    if (!onUse && resume && data) document.getElementById('source-' + resume)?.focus({ preventScroll: true })
+  }, [data, onUse])
   if (!data || error) return <State error={error} retry={() => void refetch()} />
   const { rows, info } = paginate(
-    data.items.filter((x) => (x.path + ' ' + x.origin).toLowerCase().includes(q.toLowerCase())),
-    paging,
+    data.items.filter((x) =>
+      (x.path + ' ' + x.origin).toLowerCase().includes(filters.q.trim().toLowerCase()),
+    ),
+    filters.paging,
   )
   return (
-    <div className="lib-source-list">
-      <div className="lib-tools">
-        <strong>原始资料 · {data.items.length}</strong>
+    <section className="lib-source-list">
+      <div className="filters lib-search">
         <Search
-          value={q}
-          onChange={(s) => {
-            search(s)
-            page(firstPage)
-          }}
           icon
+          value={filters.q}
+          onChange={(q) => {
+            change({ q, paging: firstPage })
+            pick('')
+          }}
           label="搜索原始资料"
           placeholder="搜索文件名或来源"
         />
+        <span className="lib-note">{info.total} 份原件</span>
       </div>
-      <p className="lib-note">每次上传的原件只读保留。导入失败时，可在这里选择原件重新导入。</p>
       {failure && <Feedback>{failure}</Feedback>}
-      {rows.map((x) => (
-        <div key={x.id} className="lib-source">
-          <Archive size={17} />
-          <div>
-            <strong>{x.path}</strong>
-            <small>
-              {x.origin} · {date(x.received)} · {size(x.size)}
-            </small>
-            <details>
-              <summary>文件摘要</summary>
-              <code>SHA-256　{x.sha}</code>
-            </details>
-          </div>
-          <div className="actions" data-fn>
-            <Button
-              type="button"
-              variant="outline"
-              size="compact"
-              disabled={!!busy}
-              loading={busy === x.id}
-              onClick={async () => {
-                mark(x.id)
-                fail('')
-                try {
-                  const raw = await getSource(x.id)
-                  download(x.path, bytes(raw.content))
-                } catch (e) {
-                  fail(explain(e))
-                } finally {
-                  mark('')
-                }
-              }}
-            >
-              下载原件
-            </Button>
-            {onUse ? (
-              <Button type="button" size="compact" onClick={() => onUse(x)}>
-                使用原件
-              </Button>
-            ) : (
-              <Button asChild size="compact">
-                <Link to="/assets/new" state={{ librarySource: x.id }}>
-                  用于新资产
-                </Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      ))}
-      {rows.length ? (
-        <Pagination info={info} change={page} />
+      {rows.length === 0 ? (
+        <State>{filters.q ? '没有匹配的原件' : '上传的文件会保留在这里，导入失败后可以重新选择。'}</State>
       ) : (
-        <State>{q ? '没有匹配的原件' : '暂无上传记录'}</State>
+        <div className="panel lib-table">
+          <div className="work-scroll-area">
+            <table aria-label="原始资料">
+              <thead>
+                <tr>
+                  <th>文件名</th>
+                  <th>来源</th>
+                  <th>接收时间</th>
+                  <th>大小</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((x) => (
+                  <tr key={x.id}>
+                    <td>
+                      <div className="lib-name">
+                        <FileText size={17} />
+                        <button
+                          className="lib-title-link"
+                          aria-expanded={selected === x.id}
+                          data-fn-tip="查看文件摘要"
+                          onClick={() => pick(selected === x.id ? '' : x.id)}
+                          type="button"
+                        >
+                          {x.path}
+                        </button>
+                      </div>
+                      {selected === x.id && <small className="lib-digest">SHA-256　{x.sha}</small>}
+                    </td>
+                    <td>{x.origin}</td>
+                    <td>{date(x.received)}</td>
+                    <td>{size(x.size)}</td>
+                    <td>
+                      <div className="actions" data-fn>
+                        <Button
+                          size="compact"
+                          variant="subtle"
+                          type="button"
+                          aria-label={'下载原件 ' + x.path}
+                          disabled={!!busy || disabled}
+                          loading={busy === x.id}
+                          onClick={async () => {
+                            const signal = access.current?.signal
+                            if (!signal) return
+                            mark(x.id)
+                            fail('')
+                            try {
+                              const raw = await getSource(x.id, signal)
+                              if (!signal.aborted) download(raw.path, bytes(raw.content))
+                            } catch (e) {
+                              if (!signal.aborted) fail(explain(e))
+                            } finally {
+                              mark('')
+                            }
+                          }}
+                        >
+                          <Download />
+                        </Button>
+                        {onUse ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={disabled}
+                            size="compact"
+                            onClick={() => onUse(x)}
+                          >
+                            使用原件
+                          </Button>
+                        ) : (
+                          <Button asChild size="compact" variant="outline">
+                            <Link
+                              id={'source-' + x.id}
+                              onClick={() => remember(x.id)}
+                              to="/assets/new"
+                              state={{
+                                libraryKey: key,
+                                libraryPath: path === '/assets/products' ? path : '/assets',
+                                librarySource: x.id,
+                              }}
+                            >
+                              用于新资产
+                              <ArrowRight />
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            info={info}
+            change={(paging) => {
+              change({ ...filters, paging })
+              pick('')
+            }}
+          />
+        </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -173,14 +247,31 @@ const oldGroup = {
   tool: '06',
   test: '07',
 }
-export function Library() {
-  const { a } = useWork()
+export function Library({
+  registration,
+  activeProduct,
+  setProduct,
+  receipt,
+}: {
+  receipt?: { product: string; name: string }
+  registration: ReactNode
+  activeProduct: string
+  setProduct: (v: string) => void
+}) {
+  const { a, s } = useWork()
+  const libraryPath: '/assets' | '/assets/products' = useLocation({
+    select: (l) => (l.pathname === '/assets/products' ? '/assets/products' : '/assets'),
+  })
+  const [productScope, setProductScope] = useView('library-listing', '')
+  const [top, setTop] = useView('library-top', 0)
+  const scroll = useRef<HTMLDivElement>(null)
+  const [sources, showSources] = useView('library-sources', false)
+  const product = activeProduct
   const nav = useNavigation()
   const key = useViewKey()
   const [category, filter] = useView('library-group', '')
-  const [scope, show] = useView('library-list', 'all')
+  const [scope, show] = useView('library-list', libraryPath === '/assets/products' ? 'product' : 'all')
   const [q, search] = useView('library-search', '')
-  const [product, setProduct] = useView('library-product', '')
   const [kind, select] = useView('library-type', '')
   const [focus, remember] = useView('library-row', '')
   const [paging, page] = useView('library-page', firstPage)
@@ -188,8 +279,42 @@ export function Library() {
   const prior = useRead<Directory>('directory')
   const restored = useRef(false)
   const text = q.toLowerCase().trim()
+  const byProduct = scope === 'product'
+  const fulltext = byProduct && !!text
+  const found = useQuery({
+    queryKey: ['workspace', 'assets/search', q.trim(), product],
+    enabled: fulltext,
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) =>
+      request<{ items: Directory['assets']; unavailable: boolean }>('assets/search', {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': s.csrfToken },
+        body: JSON.stringify({ term: q.trim(), scopeRef: product || 'workspace' }),
+      }),
+  })
+  const legacy = fulltext
+    ? found.error || found.isFetching
+      ? []
+      : (found.data?.items ?? [])
+    : prior.error
+      ? []
+      : (prior.data?.assets ?? [])
+  useEffect(() => {
+    if (!receipt) return
+    search('')
+    filter('')
+    select('')
+    show('product')
+    setProductScope('')
+    page(firstPage)
+    remember('')
+    if (scroll.current) scroll.current.scrollTop = 0
+    window.scrollTo({ top: 0 })
+  }, [receipt])
   const items = [
-    ...(list.data?.items ?? []).map((x) => ({
+    ...(list.error ? [] : (list.data?.items ?? [])).map((x) => ({
       ...x,
       legacy: false,
       origin: '个人',
@@ -199,23 +324,32 @@ export function Library() {
       product: '',
       my: true,
     })),
-    ...(prior.data?.assets ?? []).map((x) => ({
-      id: x.id,
-      name: x.name,
-      description: '',
-      type: '',
-      legacy: true,
-      draft: !!x.hasDraft,
-      imported: false,
-      group: oldGroup[x.category],
-      my: x.owner === a.id,
-      product: x.productIds?.[0] ?? '',
-      origin: nav.data?.products.find((p) => p.id === x.productIds?.[0])?.name ?? '所属产品',
-      category: kinds[x.category],
-      versionText: 'V' + x.revision,
-      version: Number(x.revision),
-      saved: '',
-    })),
+    ...legacy
+      .slice()
+      .reverse()
+      .sort(
+        (l, r) =>
+          Number(r.productIds?.[0] === receipt?.product && r.name === receipt?.name) -
+          Number(l.productIds?.[0] === receipt?.product && l.name === receipt?.name),
+      )
+      .filter((x) => !byProduct || !productScope || x.shared === (productScope === 'public'))
+      .map((x) => ({
+        id: x.id,
+        name: x.name,
+        description: '',
+        type: '',
+        legacy: true,
+        draft: !!x.hasDraft,
+        imported: false,
+        group: oldGroup[x.category],
+        my: x.owner === a.id,
+        product: x.productIds?.[0] ?? '',
+        origin: nav.data?.products.find((p) => p.id === x.productIds?.[0])?.name ?? '所属产品',
+        category: kinds[x.category],
+        versionText: 'V' + x.revision,
+        version: Number(x.revision),
+        saved: '',
+      })),
   ]
   const pool = items.filter(
     (x) =>
@@ -225,255 +359,314 @@ export function Library() {
         (scope === 'imports' && x.imported) ||
         (scope === 'product' && x.legacy)) &&
       (!product || x.product === product) &&
-      (!text || [x.name, x.category, x.type, x.description, x.origin].join(' ').toLowerCase().includes(text)),
+      (!text ||
+        (fulltext && x.legacy) ||
+        [x.name, x.category, x.type, x.description, x.origin].join(' ').toLowerCase().includes(text)),
   )
   const { rows, info } = paginate(
     pool.filter((x) => (!category || x.group === category) && (!kind || kind === x.type)),
     paging,
-    10,
+    7,
   )
   useEffect(() => {
-    if (!restored.current && focus && list.data && prior.data) {
+    if (!restored.current && focus && !list.error && !prior.error && list.data && prior.data && !sources) {
       const link = document.getElementById('lib-' + focus)
       if (link) {
         restored.current = true
+        if (scroll.current) scroll.current.scrollTop = top
         link.focus({ preventScroll: true })
         link.scrollIntoView({ block: 'nearest' })
       }
     }
-  }, [focus, list.data, prior.data])
+  }, [focus, list.data, prior.data, sources, top, found.data])
+
+  function move(next = firstPage) {
+    page(next)
+    setTop(0)
+    remember('')
+    if (scroll.current) scroll.current.scrollTop = 0
+  }
   function group(id: string) {
     filter(id)
     select('')
-    page(firstPage)
+    move()
   }
   function reset() {
     group('')
     show('all')
-    search('')
     setProduct('')
+    setProductScope('')
+    search('')
   }
-  const [sources, showSources] = useView('library-sources', false)
+  const location = { libraryKey: key, libraryPath }
+  const title = categories.find((x) => x.id === category)?.name ?? '全部分类'
+  const products = nav.data?.products.filter((p) => p.assetsEnabled) ?? []
+  const returned = (id: string) => {
+    remember(id)
+    setTop(scroll.current?.scrollTop ?? 0)
+  }
   return (
-    <div className="library">
-      <PageHeader title="资产中心" subtitle="按类型维护资产，保存可回看的完整版本。">
-        {nav.data?.products.some((p) => p.assetsEnabled) && (
-          <Link className="link" to="/assets/products">
-            产品原件
-          </Link>
-        )}
-        <Button variant="outline" aria-pressed={sources} onClick={() => showSources(!sources)}>
-          <Archive />
-          {sources ? '返回资产目录' : '原始资料'}
-        </Button>
+    <div className="library lib-directory">
+      <PageHeader title="资产中心">
+        {!sources && byProduct && products.length > 0 && registration}
         <Button asChild>
-          <Link to="/assets/new" state={{ libraryKey: key, libraryType: kind || category }}>
+          <Link to="/assets/new" state={{ ...location, libraryType: kind || category }}>
             <Plus />
             新建资产
           </Link>
         </Button>
       </PageHeader>
+      <div className="tabs">
+        <button aria-pressed={!sources} onClick={() => showSources(false)}>
+          资产目录
+        </button>
+        <button aria-pressed={sources} onClick={() => showSources(true)}>
+          原始资料
+        </button>
+      </div>
       {sources ? (
-        <div className="panel lib-box">
-          <Sources />
-        </div>
+        <Sources />
       ) : (
         <>
-          <div className="lib-layout">
-            <Groups
-              value={category}
-              onChange={group}
-              all
-              counts={categories.map((c) => pool.filter((x) => x.group === c.id).length)}
+          <div className="filters lib-search">
+            <Search
+              icon
+              value={q}
+              label={byProduct ? '搜索原件' : '搜索资产'}
+              placeholder={byProduct ? '搜索名称、类别或产品原文' : '搜索资产名称、类型或说明'}
+              onChange={(v) => {
+                search(v)
+                move()
+              }}
             />
-            <section className="panel lib-results">
-              <div className="lib-tools">
-                <Search
-                  label="搜索资产"
-                  icon
-                  value={q}
-                  onChange={(value) => {
-                    search(value)
-                    page(firstPage)
-                  }}
-                  placeholder="搜索名称、类型或说明"
-                />
+            <Select
+              aria-label="资产范围"
+              value={scope}
+              onValueChange={(v) => {
+                show(v)
+                setProduct('')
+                setProductScope('')
+                group('')
+              }}
+            >
+              <option value="all">全部资产</option>
+              <option value="mine">我的资产</option>
+              <option value="drafts">有草稿</option>
+              <option value="imports">有原始资料</option>
+              {products.length > 0 && <option value="product">产品原件</option>}
+            </Select>
+            {byProduct ? (
+              <>
                 <Select
-                  aria-label="资产范围"
-                  value={scope}
-                  onValueChange={(value) => {
-                    show(value)
-                    select('')
-                    setProduct('')
-                    page(firstPage)
+                  aria-label="按产品筛选"
+                  value={product}
+                  onValueChange={(v) => {
+                    setProduct(v)
+                    move()
                   }}
                 >
-                  <option value="all">全部资产</option>
-                  <option value="mine">我的资产</option>
-                  <option value="drafts">有草稿</option>
-                  <option value="imports">有原始资料</option>
-                  <option value="product">产品原件</option>
+                  <option value="">全部产品</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
                 </Select>
-                {scope === 'product' ? (
-                  <Select
-                    aria-label="按产品筛选"
-                    value={product}
-                    onValueChange={(v) => {
-                      setProduct(v)
-                      page(firstPage)
-                    }}
-                  >
-                    <option value="">全部产品</option>
-                    {nav.data?.products
-                      .filter((p) => p.assetsEnabled)
-                      .map((p) => (
-                        <option value={p.id} key={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                  </Select>
-                ) : (
-                  <Select
-                    aria-label="筛选二级类型"
-                    value={kind}
-                    onValueChange={(v) => {
-                      select(v)
-                      page(firstPage)
-                    }}
-                  >
-                    <option value="">全部类型</option>
-                    {types
-                      .filter((t) => !category || t.category === category)
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </Select>
-                )}
-                {(q || category || kind || scope !== 'all') && (
-                  <button className="link" onClick={reset}>
-                    重置
-                  </button>
-                )}
-              </div>
-              {prior.data?.unavailable && (
-                <Feedback
-                  tone="warning"
-                  actions={
-                    <button onClick={() => void prior.refetch()} className="link">
-                      重新核对
-                    </button>
-                  }
+                <Select
+                  aria-label="登记范围"
+                  value={productScope}
+                  onValueChange={(v) => {
+                    setProductScope(v)
+                    move()
+                  }}
                 >
-                  部分产品原件暂时无法读取。
-                </Feedback>
-              )}
-              {prior.error && <State error={prior.error} retry={() => void prior.refetch()} />}
-              {list.error || !list.data ? (
-                <State error={list.error} retry={() => void list.refetch()} />
-              ) : !rows.length ? (
-                <div className="lib-empty">
-                  <Find />
-                  <h2>{items.length ? '没有匹配的资产' : '创建第一份资产'}</h2>
-                  {items.length ? (
-                    <button className="link" onClick={reset}>
-                      清除筛选
-                    </button>
-                  ) : (
-                    <p>先选择类型，再编写内容或上传资料。</p>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="lib-row lib-head">
-                    <span>资产名称</span>
-                    <span>类型</span>
-                    <span>归属</span>
-                    <span>版本</span>
-                    <span>操作</span>
-                  </div>
-                  {rows.map((x) => {
-                    const Icon = icons[Number(x.group) - 1] ?? FileText
-                    return (
-                      <div className="lib-row" key={x.id}>
-                        <div className="lib-name">
-                          <Icon size={17} />
-                          <div>
-                            {x.legacy ? (
-                              <Link
-                                id={'lib-' + x.id}
-                                onClick={() => remember(x.id)}
-                                to="/assets/$assetId/$revision"
-                                params={{ assetId: x.id, revision: String(x.version) }}
-                                state={{ libraryKey: key }}
-                              >
-                                {x.name}
-                              </Link>
-                            ) : (
-                              <Link
-                                id={'lib-' + x.id}
-                                onClick={() => remember(x.id)}
-                                to="/assets/view/$item"
-                                params={{ item: x.id }}
-                                state={{ libraryKey: key }}
-                              >
-                                {x.name}
-                              </Link>
-                            )}
-                            {x.saved && <small>{date(x.saved)} 更新</small>}
-                          </div>
-                        </div>
-                        <span>{x.category}</span>
-                        <span>{x.origin}</span>
-                        <span>
-                          {x.versionText}
-                          {x.draft && x.version && <small className="lib-draft">有草稿</small>}
-                        </span>
-                        <div className="actions" data-fn>
-                          {x.legacy ? (
-                            <Link
-                              className="link"
-                              to="/assets/$assetId/$revision"
-                              onClick={() => remember(x.id)}
-                              params={{ assetId: x.id, revision: String(x.version) }}
-                              state={{ libraryKey: key }}
-                            >
-                              查看
-                            </Link>
-                          ) : (
-                            <>
-                              <Link
-                                className="tool"
-                                aria-label={'编辑' + x.name}
-                                to="/assets/edit/$item"
-                                onClick={() => remember(x.id)}
-                                params={{ item: x.id }}
-                                state={{ libraryKey: key }}
-                              >
-                                <Pencil size={15} />
-                              </Link>
-                              <Link
-                                className="tool"
-                                aria-label={x.name + '版本历史'}
-                                to="/assets/history/$item"
-                                onClick={() => remember(x.id)}
-                                params={{ item: x.id }}
-                                state={{ libraryKey: key }}
-                              >
-                                <History size={16} />
-                              </Link>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
-                  <Pagination info={info} change={page} />
-                </>
-              )}
-            </section>
+                  <option value="">全部范围</option>
+                  <option value="public">公共登记</option>
+                  <option value="private">仅产品内</option>
+                </Select>
+              </>
+            ) : (
+              <Select
+                aria-label="筛选二级类型"
+                value={kind}
+                onValueChange={(v) => {
+                  select(v)
+                  move()
+                }}
+              >
+                <option value="">全部类型</option>
+                {types
+                  .filter((x) => !category || x.category === category)
+                  .map((x) => (
+                    <option value={x.id} key={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+              </Select>
+            )}
+            {(q || category || kind || scope !== 'all' || product) && (
+              <button className="link" onClick={reset}>
+                重置
+              </button>
+            )}
           </div>
+          {(fulltext ? found.data?.unavailable : prior.data?.unavailable) && (
+            <Feedback
+              tone="warning"
+              actions={
+                <button className="link" onClick={() => void (fulltext ? found.refetch() : prior.refetch())}>
+                  重新核对
+                </button>
+              }
+            >
+              部分原件无法核实，已暂停展示。请检查存储后重试。
+            </Feedback>
+          )}
+          <WorkSplit
+            className="lib-results"
+            rail={
+              <Groups
+                value={category}
+                onChange={group}
+                all
+                counts={categories.map((c) => pool.filter((x) => x.group === c.id).length)}
+              />
+            }
+          >
+            <div className="lib-caption">
+              <h2>
+                {category ? title : '资产清单'}
+                <span className="count">{info.total} 份</span>
+              </h2>
+              {byProduct && <small>原件由所属产品管理</small>}
+            </div>
+            {prior.error && <State error={prior.error} retry={() => void prior.refetch()} />}
+            {fulltext && found.error ? (
+              <State error={found.error} retry={() => void found.refetch()} />
+            ) : list.error ||
+              !list.data ||
+              (!prior.data && !prior.error) ||
+              (fulltext && found.isFetching) ? (
+              <State error={list.error} retry={() => void list.refetch()} />
+            ) : !rows.length ? (
+              <div className="lib-empty">
+                <Find />
+                <h2>没有匹配的资产</h2>
+                <button className="link" onClick={reset}>
+                  清除筛选
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="work-scroll-area trace-list lib-grid" ref={scroll}>
+                  <table aria-label="资产清单">
+                    <thead>
+                      <tr className="lib-head">
+                        <th>资产名称</th>
+                        <th>类型</th>
+                        <th>归属</th>
+                        <th>版本</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((x) => {
+                        const Icon = icons[Number(x.group) - 1] ?? FileText
+                        const open = {
+                          id: 'lib-' + x.id,
+                          onClick: () => returned(x.id),
+                          state: location,
+                          className: 'lib-title-link',
+                        }
+                        return (
+                          <tr className="lib-row" key={x.id}>
+                            <td>
+                              <div className="lib-name">
+                                <Icon size={17} />
+                                <div>
+                                  {x.legacy ? (
+                                    <Link
+                                      {...open}
+                                      to="/assets/$assetId/$revision"
+                                      params={{ assetId: x.id, revision: String(x.version) }}
+                                    >
+                                      {x.name}
+                                    </Link>
+                                  ) : (
+                                    <Link {...open} to="/assets/view/$item" params={{ item: x.id }}>
+                                      {x.name}
+                                    </Link>
+                                  )}
+                                  {x.saved && <small>{date(x.saved)}</small>}
+                                </div>
+                              </div>
+                            </td>
+                            <td>{x.category}</td>
+                            <td>{x.legacy ? x.origin : <span className="lib-personal">个人</span>}</td>
+                            <td>
+                              <span className="lib-version">{x.versionText}</span>
+                              {x.draft && !!x.version && <small className="lib-draft">有草稿</small>}
+                            </td>
+                            <td>
+                              <div className="actions" data-fn>
+                                {x.legacy ? (
+                                  <Link
+                                    to="/assets/$assetId/$revision"
+                                    params={{ assetId: x.id, revision: String(x.version) }}
+                                    state={{ ...location, libraryDirect: true }}
+                                    onClick={() => returned(x.id)}
+                                    className="action-icon"
+                                    aria-label={'阅读' + x.name}
+                                  >
+                                    <BookOpen />
+                                  </Link>
+                                ) : (
+                                  <Link
+                                    to="/assets/edit/$item"
+                                    params={{ item: x.id }}
+                                    state={{ ...location, libraryDirect: true }}
+                                    onClick={() => returned(x.id)}
+                                    className="action-icon"
+                                    aria-label={'编辑' + x.name}
+                                  >
+                                    <Pencil />
+                                  </Link>
+                                )}
+                                {x.legacy ? (
+                                  <Link
+                                    to="/assets/$assetId/$revision/history"
+                                    params={{ assetId: x.id, revision: String(x.version) }}
+                                    state={{ ...location, libraryDirect: true }}
+                                    onClick={() => returned(x.id)}
+                                    className="action-icon"
+                                    aria-label={x.name + '版本历史'}
+                                  >
+                                    <History />
+                                  </Link>
+                                ) : (
+                                  <Link
+                                    to="/assets/history/$item"
+                                    params={{ item: x.id }}
+                                    state={{ ...location, libraryDirect: true }}
+                                    onClick={() => returned(x.id)}
+                                    className="action-icon"
+                                    aria-label={x.name + '版本历史'}
+                                  >
+                                    <History />
+                                  </Link>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination info={info} change={move} />
+              </>
+            )}
+          </WorkSplit>
         </>
       )}
     </div>

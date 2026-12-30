@@ -1,16 +1,28 @@
-import { useState, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Download, File, Files, History, Pencil } from 'lucide-react'
-import { State, PageHeader, Panel } from '@/shared/ui'
+import {
+  ArrowLeft,
+  Download,
+  File,
+  Files,
+  History,
+  Pencil,
+  BookOpen,
+  Database,
+  LockKeyhole,
+} from 'lucide-react'
+import { State } from '@/shared/ui'
 import { Button } from '@/components/ui/button'
 import { Feedback } from '@/components/ui/feedback'
-import { Select } from '@/components/ui/select'
+import { ObjectBar } from '@/components/ui/workspace'
+import { Versions } from './Versions'
 import { TypedReader, TypedDiff } from '../typed'
 import {
   date,
   typeName,
   bytes,
   getSource,
+  useSourceAccess,
   download,
   size,
   useLibrary,
@@ -28,15 +40,15 @@ import { Attachment } from './Attachment'
 import './library.css'
 
 export function Back() {
-  const { libraryKey } = useLibraryState()
+  const { libraryKey, libraryPath = '/assets', librarySource } = useLibraryState()
   return (
     <Link
       className="lib-back"
-      to="/assets"
-      state={{ restoreView: libraryKey ? { key: libraryKey, path: '/assets' } : undefined }}
+      to={libraryPath}
+      state={{ restoreView: libraryKey ? { key: libraryKey, path: libraryPath } : undefined }}
     >
       <ArrowLeft size={15} />
-      资产中心
+      {librarySource ? '返回原始资料' : '返回资产目录'}
     </Link>
   )
 }
@@ -72,6 +84,7 @@ export function FileList({
 }
 
 export function SourceDownload({ source, label = '下载原件' }: { source: Original; label?: string }) {
+  const access = useSourceAccess()
   const [pending, busy] = useState(false)
   const [issue, fail] = useState('')
   return (
@@ -82,13 +95,15 @@ export function SourceDownload({ source, label = '下载原件' }: { source: Ori
         size="compact"
         loading={pending}
         onClick={async () => {
+          const signal = access.current?.signal
+          if (!signal) return
           busy(true)
           fail('')
           try {
-            const info = await getSource(source.id)
-            download(info.path, bytes(info.content))
+            const info = await getSource(source.id, signal)
+            if (!signal.aborted) download(info.path, bytes(info.content))
           } catch (e) {
-            fail(explain(e))
+            if (!signal.aborted) fail(explain(e))
           } finally {
             busy(false)
           }
@@ -154,43 +169,92 @@ export function SnapshotBody({ point, type }: { point: Snapshot; type: string })
   )
 }
 
-function summary(x: Form) {
-  return [
-    x.name,
-    x.description,
-    x.content.entry,
-    ...x.links.map((l) => l.asset + ' · V' + l.version + ' · ' + l.purpose),
-    ...x.content.imports.map((i) => i.mapping + ' · ' + i.source),
-  ]
+const purposes = { runtime: '运行必需', verification: '验证必需', history: '说明引用' }
+function names(x: Form) {
+  return x.links
+    .map(
+      (l) =>
+        (l.name ?? '引用资产') + ' · V' + l.version + ' · ' + purposes[l.purpose as keyof typeof purposes],
+    )
+    .sort()
+    .join('、')
+}
+function identity(x: Form) {
+  return x.links
+    .map((l) => [l.asset, l.version, l.purpose].join('/'))
+    .sort()
+    .join(',')
+}
+function sourceName(x: Form & { sources?: Original[] }, key: string, fallback: string) {
+  const source = x.sources?.find((s) => s.id === key)
+  return source
+    ? source.path +
+        ' · ' +
+        size(source.size) +
+        ' · ' +
+        date(source.received) +
+        ' · 摘要 ' +
+        source.sha.slice(0, 8)
+    : fallback
 }
 export function Differences({ before, after, type }: { before: Form; after: Form; type: string }) {
   const paths = [...new Set([...before.content.files, ...after.content.files].map((x) => x.path))]
-  const left = summary(before),
-    right = summary(after)
-  const changed = paths.filter(
-    (path) =>
-      JSON.stringify(before.content.files.find((f) => f.path === path)) !==
-      JSON.stringify(after.content.files.find((f) => f.path === path)),
-  )
+  const changed = paths.filter((name) => {
+    const a = before.content.files.find((x) => x.path === name),
+      b = after.content.files.find((x) => x.path === name)
+    return (
+      !a || !b || a.body !== b.body || a.source !== b.source || a.kind !== b.kind || a.member !== b.member
+    )
+  })
+  const entries = [
+    ['资产名称', before.name, after.name],
+    ['用途说明', before.description, after.description],
+    ['默认入口', before.content.entry, after.content.entry],
+  ].filter(([, a, b]) => a !== b)
+  if (identity(before) !== identity(after)) entries.push(['固定引用', names(before), names(after)])
+  if (JSON.stringify(before.content.imports) !== JSON.stringify(after.content.imports)) {
+    const describe = (x: Form) =>
+      x.content.imports.map((i) => sourceName(x, i.source, '新导入') + ' · ' + i.mapping).join('、')
+    entries.push(['导入来源', describe(before), describe(after)])
+  }
+  const single = paths.length === 1
   return (
     <div className="lib-diff">
-      {JSON.stringify(left) !== JSON.stringify(right) && (
-        <TypedDiff type="01.01" before={left.join('\n')} after={right.join('\n')} />
+      {entries.length > 0 && (
+        <div className="lib-change-list">
+          {entries.map(([label, a, b]) => (
+            <div key={label}>
+              <strong>{label}</strong>
+              <del>{a || '未填写'}</del>
+              <ins>{b || '未填写'}</ins>
+            </div>
+          ))}
+        </div>
       )}
-      {changed.length === 0 && <p className="lib-note">正文和文件没有变化。</p>}
+      {changed.length === 0 && !entries.length && (
+        <p className="lib-note">资产内容、说明与引用均未变化。继续保存会生成一份内容相同的新版本。</p>
+      )}
       {changed.map((path) => {
-        const from = before.content.files.find((f) => f.path === path)
-        const to = after.content.files.find((f) => f.path === path)
+        const from = before.content.files.find((f) => f.path === path),
+          to = after.content.files.find((f) => f.path === path)
+        const binary = from?.kind === 'binary' || to?.kind === 'binary'
         return (
           <section key={path}>
-            <h3>
-              {!from ? '新增' : !to ? '删除' : '修改'} · {path}
-            </h3>
-            {from?.kind === 'binary' || to?.kind === 'binary' ? (
-              <p>
-                原件记录　{from?.source || '无'} → {to?.source || '无'}
-              </p>
-            ) : (
+            {!(single && to?.kind === 'typed' && from?.kind === 'typed') && (
+              <h3>
+                {!from ? '新增' : !to ? '移除' : '修改'} · {path}
+              </h3>
+            )}
+            {binary || from?.source !== to?.source ? (
+              <div className="lib-change-list">
+                <div>
+                  <strong>{from && to ? '替换文件' : '来源文件'}</strong>
+                  <del>{from?.source ? sourceName(before, from.source, '原文件') : '无'}</del>
+                  <ins>{to?.source ? sourceName(after, to.source, '本次上传的文件') : '无'}</ins>
+                </div>
+              </div>
+            ) : null}
+            {!binary && (
               <TypedDiff
                 type={
                   (from?.kind === 'typed' && (!to || to.kind === 'typed')) || (!from && to?.kind === 'typed')
@@ -208,14 +272,42 @@ export function Differences({ before, after, type }: { before: Form; after: Form
   )
 }
 
-const purposes = { runtime: '运行必需', verification: '验证必需', history: '说明引用' }
 export function Evidence({ point, record }: { point: Snapshot; record: RecordView }) {
   const { send, pending } = useWrite()
   const [confirmed, mark] = useState(point.replicated)
+  const [verified, verify] = useState(false)
+  useEffect(() => {
+    if (!verified) return
+    const hide = window.setTimeout(() => verify(false), 5000)
+    return () => window.clearTimeout(hide)
+  }, [verified])
   const [issue, fail] = useState(''),
     [working, busy] = useState(false)
   return (
     <div className="lib-evidence">
+      <section>
+        <h3>版本记录</h3>
+        <dl className="lib-facts">
+          <div>
+            <dt>保存人</dt>
+            <dd>{point.author}</dd>
+          </div>
+          <div>
+            <dt>保存时间</dt>
+            <dd>{date(point.saved)}</dd>
+          </div>
+          <div>
+            <dt>版本说明</dt>
+            <dd>{point.reason || '未填写'}</dd>
+          </div>
+          <div>
+            <dt>包含内容</dt>
+            <dd>
+              {point.content.files.length} 个文件，{point.links.length} 项引用
+            </dd>
+          </div>
+        </dl>
+      </section>
       {point.links.length > 0 && (
         <section>
           <h3>固定引用</h3>
@@ -259,12 +351,12 @@ export function Evidence({ point, record }: { point: Snapshot; record: RecordVie
           ))}
         </section>
       )}
-      <details>
-        <summary>版本信息与存储</summary>
-        <p>
-          由 {point.author} 于 {date(point.saved)} 保存。{point.reason}
-        </p>
-        <small>内容摘要　{point.digest}</small>
+      <section>
+        <h3>本地存储</h3>
+        <details>
+          <summary>内容摘要</summary>
+          <code>SHA-256　{point.digest}</code>
+        </details>
         {point.version && record.replica && (
           <div className="lib-tools">
             <span>{confirmed ? '已建立本地副本' : '当前版本保存在主卷'}</span>
@@ -274,6 +366,7 @@ export function Evidence({ point, record }: { point: Snapshot; record: RecordVie
               loading={working}
               onClick={async () => {
                 fail('')
+                verify(false)
                 busy(true)
                 try {
                   await send(
@@ -283,6 +376,7 @@ export function Evidence({ point, record }: { point: Snapshot; record: RecordVie
                     point.id,
                   )
                   mark(true)
+                  verify(true)
                 } catch (e) {
                   fail(explain(e))
                 } finally {
@@ -294,8 +388,9 @@ export function Evidence({ point, record }: { point: Snapshot; record: RecordVie
             </Button>
           </div>
         )}
+        {verified && !issue && <Feedback tone="success">副本已核对，文件与本版一致。</Feedback>}
         {issue && <Feedback>{issue}</Feedback>}
-      </details>
+      </section>
     </div>
   )
 }
@@ -329,166 +424,209 @@ export function WithSnapshot({
   return <>{children(data)}</>
 }
 export function ReadPage({ id, version }: { id: string; version?: string }) {
-  const { libraryKey } = useLibraryState()
+  const { libraryKey, libraryPath } = useLibraryState()
+  const [details, setDetails] = useState(false)
+  const origin = { libraryKey, libraryPath }
   return (
     <div className="library">
       <WithRecord id={id}>
         {(record) => {
           const latest = record.points.find((p) => p.version)
           const point = version
-            ? record.points.find((p) => String(p.version) === version && p.version)
+            ? record.points.find((p) => p.version && String(p.version) === version)
             : (latest ?? record.points[0])
           return (
-            <>
-              <Back />
-              <WithSnapshot record={record} point={point}>
-                {(x) => (
-                  <>
-                    <PageHeader
-                      title={x.name}
-                      subtitle={[
-                        typeName(record.type),
-                        x.version ? 'V' + x.version : '草稿',
-                        x.author,
-                        date(x.saved),
-                      ].join('　·　')}
-                    >
-                      <Button asChild variant="outline">
-                        <Link to="/assets/history/$item" params={{ item: id }} state={{ libraryKey }}>
-                          <History />
-                          版本历史
-                        </Link>
-                      </Button>
-                      {!version && (
-                        <Button asChild>
-                          <Link to="/assets/edit/$item" params={{ item: id }} state={{ libraryKey }}>
-                            <Pencil />
-                            {record.points[0]?.version ? '编辑' : '继续编辑草稿'}
+            <WithSnapshot record={record} point={point}>
+              {(x) => (
+                <>
+                  <ObjectBar
+                    icon={<BookOpen />}
+                    title={x.name}
+                    status={
+                      <span className="object-state" data-tone={x.version ? 'current' : 'draft'}>
+                        {x.version ? 'V' + x.version : '草稿'}
+                      </span>
+                    }
+                    meta={
+                      <>
+                        <span>{typeName(record.type)}</span>
+                        <span>
+                          {x.author} · {date(x.saved)}
+                        </span>
+                        <span>
+                          <LockKeyhole size={13} />
+                          仅自己可见
+                        </span>
+                      </>
+                    }
+                    actions={
+                      <>
+                        <Back />
+                        <Button asChild variant="outline">
+                          <Link
+                            to="/assets/history/$item"
+                            params={{ item: id }}
+                            state={{
+                              ...origin,
+                              libraryCompare: x.version ?? undefined,
+                              libraryReturnVersion: version,
+                            }}
+                          >
+                            <History />
+                            版本历史
                           </Link>
                         </Button>
-                      )}
-                    </PageHeader>
-                    {!version && latest && record.points[0]?.version === null && (
-                      <Feedback tone="info">当前显示 V{latest.version}，另有一份未定版的草稿。</Feedback>
-                    )}
+                        {!version ? (
+                          <Button asChild>
+                            <Link to="/assets/edit/$item" params={{ item: id }} state={origin}>
+                              <Pencil />
+                              {record.points[0]?.version ? '编辑' : '继续编辑草稿'}
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Button asChild>
+                            <Link to="/assets/view/$item" params={{ item: id }} state={origin}>
+                              查看当前版本
+                            </Link>
+                          </Button>
+                        )}
+                      </>
+                    }
+                  />
+                  <div className="tabs">
+                    <button aria-pressed={!details} onClick={() => setDetails(false)}>
+                      资产内容
+                    </button>
+                    <button aria-pressed={details} onClick={() => setDetails(true)}>
+                      版本信息与存储
+                    </button>
+                  </div>
+                  {details ? (
                     <article className="panel lib-reading">
-                      {x.description && <p className="lib-description">{x.description}</p>}
-                      <SnapshotBody key={x.key} type={record.type} point={x} />
-                      <Evidence key={'e' + x.key} point={x} record={record} />
+                      <Evidence point={x} record={record} key={x.key} />
                     </article>
-                  </>
-                )}
-              </WithSnapshot>
-            </>
+                  ) : (
+                    <>
+                      {!version && latest && record.points[0]?.version === null && (
+                        <Feedback tone="info">正在阅读 V{latest.version}，另有一份未定版的草稿。</Feedback>
+                      )}
+                      {x.description && <p className="lib-description">{x.description}</p>}
+                      <article className="panel lib-reading">
+                        <SnapshotBody key={x.key} type={record.type} point={x} />
+                      </article>
+                    </>
+                  )}
+                </>
+              )}
+            </WithSnapshot>
           )
         }}
       </WithRecord>
     </div>
   )
 }
-
 function Timeline({ record }: { record: RecordView }) {
-  const { libraryKey } = useLibraryState()
+  const { libraryKey, libraryPath, libraryCompare, libraryDirect, libraryReturnVersion } = useLibraryState()
   const versions = record.points.filter((p) => p.version)
-  const [key, select] = useState(versions[0]?.key)
-  const [base, change] = useState(versions[1]?.key)
-  const point = versions.find((p) => p.key === key)
-  const compare = versions.find((p) => p.key === base)
+  const start = versions.find((p) => p.version === libraryCompare) ?? versions[0]
+  const [target, setTarget] = useState(String(start?.version ?? ''))
+  const [base, setBase] = useState(String(versions.find((p) => p !== start)?.version ?? ''))
+  const current = versions.find((p) => String(p.version) === target)
+  const compare = versions.find((p) => String(p.version) === base)
+  const [info, show] = useState(false)
   return (
     <>
-      <Link className="lib-back" to="/assets/view/$item" params={{ item: record.id }} state={{ libraryKey }}>
-        <ArrowLeft size={15} />
-        返回资产
-      </Link>
-      <PageHeader
+      <ObjectBar
+        icon={<History />}
         title="版本历史"
-        subtitle={record.points[0]!.name + '　·　' + versions.length + ' 个正式版本'}
-      />
-      {!point ? (
-        <State>当前只有草稿。保存新版本后会在这里显示。</State>
-      ) : (
-        <div className="lib-history">
-          <nav className="panel lib-timeline" aria-label="版本时间轴">
-            {versions.map((p, i) => (
-              <button
-                type="button"
-                key={p.key}
-                aria-pressed={key === p.key}
-                onClick={() => {
-                  select(p.key)
-                  if (base === p.key) change(key)
-                }}
-              >
-                <b>
-                  V{p.version} {i === 0 && <small>当前版本</small>}
-                </b>
-                <span>{p.reason}</span>
-                <small>
-                  {p.author} · {date(p.saved)}
-                </small>
-              </button>
-            ))}
-          </nav>
-          <div>
-            <Panel
-              title={'V' + point.version}
-              action={
-                <div className="actions">
-                  <Select
-                    aria-label="对比基准"
-                    value={String(base ?? '')}
-                    onValueChange={(v) => change(v ? Number(v) : undefined)}
-                  >
-                    <option value="">阅读此版</option>
-                    {versions
-                      .filter((p) => p.key !== key)
-                      .map((p) => (
-                        <option key={p.key} value={String(p.key)}>
-                          与 V{p.version} 比较
-                        </option>
-                      ))}
-                  </Select>
-                  <Button asChild variant="outline" size="compact">
-                    <Link
-                      to="/assets/edit/$item"
-                      params={{ item: record.id }}
-                      state={{ libraryKey, libraryRestore: point.key }}
-                    >
-                      从此版起草
-                    </Link>
-                  </Button>
-                </div>
-              }
+        status={<span className="object-state">{versions.length} 个版本</span>}
+        meta={
+          <>
+            <span>{record.points[0]!.name}</span>
+            <span>{typeName(record.type)}</span>
+          </>
+        }
+        actions={
+          libraryDirect ? (
+            <Back />
+          ) : libraryReturnVersion ? (
+            <Link
+              className="lib-back"
+              to="/assets/view/$item/version/$version"
+              params={{ item: record.id, version: libraryReturnVersion }}
+              state={{ libraryKey, libraryPath }}
             >
-              <WithSnapshot record={record} point={point}>
-                {(current) => (
-                  <>
-                    {compare ? (
-                      <WithSnapshot record={record} point={compare}>
-                        {(from) => (
-                          <>
-                            <h3>
-                              V{compare.version} → V{point.version}
-                            </h3>
-                            <Differences
-                              key={from.key + '-' + current.key}
-                              before={from}
-                              after={current}
-                              type={record.type}
-                            />
-                          </>
-                        )}
-                      </WithSnapshot>
-                    ) : (
-                      <SnapshotBody key={current.key} point={current} type={record.type} />
-                    )}
-                    <Evidence key={'e' + current.key} point={current} record={record} />
-                  </>
-                )}
-              </WithSnapshot>
-            </Panel>
-          </div>
-        </div>
+              <ArrowLeft size={15} />
+              返回资产
+            </Link>
+          ) : (
+            <Link
+              className="lib-back"
+              to="/assets/view/$item"
+              params={{ item: record.id }}
+              state={{ libraryKey, libraryPath }}
+            >
+              <ArrowLeft size={15} />
+              返回资产
+            </Link>
+          )
+        }
+      />
+      {!current ? (
+        <State>当前只有草稿，保存新版本后可在这里比较。</State>
+      ) : (
+        <Versions
+          details={info}
+          active={target}
+          base={base}
+          items={versions.map((p) => ({ ...p, version: String(p.version) }))}
+          choose={(v) => {
+            setTarget(v)
+            show(false)
+            if (v === base) setBase(target)
+          }}
+          compare={(v) => {
+            setBase(v)
+            show(false)
+          }}
+          actions={
+            <>
+              <Button
+                size="compact"
+                variant="subtle"
+                aria-label="版本信息与存储"
+                aria-pressed={info}
+                onClick={() => show(!info)}
+              >
+                <Database />
+                版本信息
+              </Button>
+              <Button asChild variant="outline" size="compact">
+                <Link
+                  to="/assets/edit/$item"
+                  params={{ item: record.id }}
+                  state={{ libraryKey, libraryPath, libraryRestore: current.key }}
+                >
+                  从此版起草
+                </Link>
+              </Button>
+            </>
+          }
+        >
+          <WithSnapshot record={record} point={current}>
+            {(value) =>
+              info ? (
+                <Evidence key={value.key} point={value} record={record} />
+              ) : compare ? (
+                <WithSnapshot record={record} point={compare}>
+                  {(from) => <Differences before={from} after={value} type={record.type} />}
+                </WithSnapshot>
+              ) : (
+                <SnapshotBody key={value.key} point={value} type={record.type} />
+              )
+            }
+          </WithSnapshot>
+        </Versions>
       )}
     </>
   )
@@ -496,7 +634,7 @@ function Timeline({ record }: { record: RecordView }) {
 export function HistoryPage({ id }: { id: string }) {
   return (
     <div className="library">
-      <WithRecord id={id}>{(x) => <Timeline record={x} />}</WithRecord>
+      <WithRecord id={id}>{(record) => <Timeline record={record} />}</WithRecord>
     </div>
   )
 }

@@ -336,6 +336,10 @@ export function Workspace({
   const navigate = useNavigate()
   const { productId, projectId, draftId } = useParams({ strict: false })
   const section = location.pathname.split('/')[1] ?? ''
+  const view=location.pathname.split('/')[2]
+  const assetCrumb=w.identity&&section==='assets'&&view?
+    (location.pathname.endsWith('/history')||view==='history'?'版本历史':
+      view==='new'?'新建资产':view==='products'?'产品原件':view==='edit'?'编辑资产':view==='view'?'资产详情':'产品原件'):undefined
   const { data, error, refetch } = useNavigation()
   const nav = error || !data ? blank : data
   const project = nav.projects.find((p) => p.id === projectId)
@@ -557,7 +561,8 @@ export function Workspace({
             </button>
             <Link to={home}>{w.config.name}</Link>
             <ChevronRight size={15} />
-            {page ? <Link to={page.to}>{page.name}</Link> : labels[section]}
+            {page ? <Link to={section==='assets'&&location.state.libraryPath==='/assets/products'?'/assets/products':page.to} state={section==='assets'&&location.state.libraryKey?{restoreView:{key:location.state.libraryKey,path:location.state.libraryPath??'/assets'}}:undefined}>{page.name}</Link> : labels[section]}
+            {assetCrumb&&<><ChevronRight size={15}/><b className="crumb">{assetCrumb}</b></>}
             {location.pathname === '/work/notes' && <><ChevronRight size={15} /><b className="crumb">个人备忘录</b></>}
             {creating && (
               <>

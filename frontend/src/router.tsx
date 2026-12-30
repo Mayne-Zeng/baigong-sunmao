@@ -112,10 +112,14 @@ const release = createRoute({
 const work = createRoute({ getParentRoute: () => root, path: '/work', component: MyWork })
 function AccountLanding() {
   const { a } = useWork()
-  return <Settings area={a.admin ? "accounts" : "profile"} />
+  return <Settings area={a.admin ? 'accounts' : 'profile'} />
 }
 const accounts = createRoute({ getParentRoute: () => root, path: '/accounts', component: AccountLanding })
-const profile = createRoute({ getParentRoute: () => root, path: '/profile', component: () => <Settings area="profile" /> })
+const profile = createRoute({
+  getParentRoute: () => root,
+  path: '/profile',
+  component: () => <Settings area="profile" />,
+})
 const settings = createRoute({
   getParentRoute: () => root,
   path: '/settings/$area',
@@ -127,36 +131,67 @@ const draft = createRoute({
   component: () =>
     validId(draft.useParams().draftId) ? <Draft id={draft.useParams().draftId} /> : <Invalid />,
 })
-const Library = lazy(() => import('./studio/library/Library').then(m=>({default:m.Library})))
-const CreateAsset = lazy(() => import('./studio/library/Editor').then(m=>({default:m.CreatePage})))
-const EditAsset = lazy(() => import('./studio/library/Editor').then(m=>({default:m.EditPage})))
-const ReadAsset = lazy(() => import('./studio/library/Views').then(m=>({default:m.ReadPage})))
-const AssetHistory = lazy(() => import('./studio/library/Views').then(m=>({default:m.HistoryPage})))
-function AssetHome(){
-  return useWork().a.personalLibrary ? <Library/> : <Assets/>
+
+const CreateAsset = lazy(() => import('./studio/library/Editor').then((m) => ({ default: m.CreatePage })))
+const EditAsset = lazy(() => import('./studio/library/Editor').then((m) => ({ default: m.EditPage })))
+const ReadAsset = lazy(() => import('./studio/library/Views').then((m) => ({ default: m.ReadPage })))
+const AssetHistory = lazy(() => import('./studio/library/Views').then((m) => ({ default: m.HistoryPage })))
+
+function PersonalAsset() {
+  const { a } = useWork()
+  const { item, version } = useParams({ strict: false })
+  const path = useLocation({ select: (l) => l.pathname })
+  if (!a.personalLibrary) return <Invalid />
+  if (path === '/assets/new' || path.startsWith('/assets/new/')) return <CreateAsset />
+  if (!item || !validId(item)) return <Invalid />
+  if (path.startsWith('/assets/edit/')) return <EditAsset key={item} id={item} />
+  if (path.startsWith('/assets/history/')) return <AssetHistory key={item} id={item} />
+  return <ReadAsset key={item} id={item} version={version} />
 }
-function PersonalAsset(){
-  const {a}=useWork()
-  const {item,version}=useParams({strict:false})
-  const path=useLocation({select:l=>l.pathname})
-  if(!a.personalLibrary)return <Invalid/>
-  if(path==='/assets/new')return <CreateAsset/>
-  if(!item||!validId(item))return <Invalid/>
-  if(path.startsWith('/assets/edit/'))return <EditAsset key={item} id={item}/>
-  if(path.startsWith('/assets/history/'))return <AssetHistory key={item} id={item}/>
-  return <ReadAsset key={item} id={item} version={version}/>
-}
-const assets = createRoute({ getParentRoute: () => root, path: '/assets', component: AssetHome })
-const createAsset = createRoute({getParentRoute:()=>root,path:'/assets/new',component:PersonalAsset})
-const readAsset = createRoute({getParentRoute:()=>root,path:'/assets/view/$item',component:PersonalAsset})
-const fixedAsset = createRoute({getParentRoute:()=>root,path:'/assets/view/$item/version/$version',component:PersonalAsset})
-const editAsset = createRoute({getParentRoute:()=>root,path:'/assets/edit/$item',component:PersonalAsset})
-const assetHistory = createRoute({getParentRoute:()=>root,path:'/assets/history/$item',component:PersonalAsset})
-const productOriginals = createRoute({getParentRoute:()=>root,path:'/assets/products',component:Assets})
-const originalHistory = createRoute({getParentRoute:()=>root,path:'/assets/$assetId/$revision/history',component:()=>{
-  const {assetId,revision}=originalHistory.useParams()
-  return validId(assetId)&&validId(revision)?<OriginalPage id={assetId} revision={revision} key={assetId+revision} history/>:<Invalid/>
-}})
+const assets = createRoute({ getParentRoute: () => root, path: '/assets', component: Assets })
+const createAsset = createRoute({ getParentRoute: () => root, path: '/assets/new', component: PersonalAsset })
+const assetTypeForm = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/new/$assetType',
+  component: PersonalAsset,
+})
+const readAsset = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/view/$item',
+  component: PersonalAsset,
+})
+const fixedAsset = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/view/$item/version/$version',
+  component: PersonalAsset,
+})
+const editAsset = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/edit/$item',
+  component: PersonalAsset,
+})
+const assetHistory = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/history/$item',
+  component: PersonalAsset,
+})
+const productOriginals = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/products',
+  component: Assets,
+})
+const originalHistory = createRoute({
+  getParentRoute: () => root,
+  path: '/assets/$assetId/$revision/history',
+  component: () => {
+    const { assetId, revision } = originalHistory.useParams()
+    return validId(assetId) && validId(revision) ? (
+      <OriginalPage id={assetId} revision={revision} key={assetId + revision} history />
+    ) : (
+      <Invalid />
+    )
+  },
+})
 const original = createRoute({
   getParentRoute: () => root,
   path: '/assets/$assetId/$revision',
@@ -201,8 +236,16 @@ export const router = createRouter({
     finding,
     projects,
     instance,
-    assets, createAsset, readAsset, fixedAsset, editAsset, assetHistory,
-    original, productOriginals, originalHistory,
+    assets,
+    createAsset,
+    assetTypeForm,
+    readAsset,
+    fixedAsset,
+    editAsset,
+    assetHistory,
+    original,
+    productOriginals,
+    originalHistory,
     assistantPage,
     home,
     directory,

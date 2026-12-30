@@ -260,3 +260,14 @@
   min-height: var(--control-height);
   padding: 7px 11px;
 }
+
+/* Choosing a shared original temporarily takes the list's place. Keep its page mounted. */
+.product-library .library-grid[hidden]{display:none}
+.public-selection .public-candidates{max-height:max(310px,calc(100dvh - 390px));overflow:auto}
+.public-candidate{display:flex;align-items:center;gap:var(--field-gap);padding:12px var(--row-pad)}
+.public-candidate+.public-candidate{border-top:1px solid var(--faint)}
+.public-candidate:hover{background:var(--row-hover)}
+.public-candidate .candidate-name{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;text-align:left}
+.public-candidate .candidate-name small{font-size:13px;color:var(--color-muted)}
+.public-candidate form.command.actions{margin:0 0 0 auto;flex-shrink:0}
+.public-selection .field-search{max-width:420px}

@@ -1,0 +1,280 @@
+/* Object workspaces use the same surfaces, dimensions and focus states as the main controls. */
+.object-bar.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin: 0 0 var(--panel-gap);
+}
+.object-identity,
+.object-actions,
+.object-title,
+.object-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.object-identity {
+  flex: 1 1 320px;
+  gap: 14px;
+  flex-wrap: nowrap;
+}
+.object-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--jade);
+  border-radius: 11px;
+  width: 46px;
+  height: 46px;
+}
+.object-mark svg {
+  width: 23px;
+  height: 23px;
+  stroke-width: 1.7;
+}
+.object-info {
+  min-width: 0;
+}
+.object-title h1 {
+  font-size: 23px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.object-meta {
+  gap: 6px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.object-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.object-actions {
+  margin-left: auto;
+}
+.object-sticky {
+  position: sticky;
+  top: 57px;
+  z-index: 4;
+  background: white;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.object-state {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  background: var(--soft);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 600;
+  padding: 1px 8px;
+  color: var(--jade);
+}
+.object-state[data-tone='muted'] {
+  color: var(--quiet);
+  background: var(--paper);
+}
+.object-state[data-tone='draft'] {
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+.work-split {
+  display: grid;
+  grid-template-columns: var(--rail-size, clamp(200px, 20%, 264px)) minmax(0, 1fr);
+  overflow: hidden;
+  min-width: 0;
+  align-items: stretch;
+}
+.work-rail {
+  border-right: 1px solid var(--color-line);
+  background: var(--rail-fill, #fbfcfb);
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.work-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.work-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.work-scroll-area thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--paper);
+}
+.work-split .pagination {
+  margin: 0;
+  border-top: 1px solid var(--color-line);
+  flex: none;
+}
+.task-shade {
+  z-index: 46;
+}
+.task-dialog {
+  position: fixed;
+  z-index: 47;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100vw - 80px));
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 72px);
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 22px 64px #092b2638;
+  overflow: hidden;
+}
+.task-wide {
+  width: min(960px, calc(100vw - 96px));
+}
+.task-title,
+.task-actions {
+  display: flex;
+  gap: var(--field-gap);
+  align-items: center;
+  flex: none;
+  padding: 16px 22px;
+}
+.task-title {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-line);
+}
+.task-title h2 {
+  font-size: 18px;
+  line-height: 1.5;
+}
+.task-title p {
+  font-size: 13px;
+  color: var(--color-muted);
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.task-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 22px;
+  overscroll-behavior: contain;
+}
+.task-body :is(input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--control-ring);
+}
+.task-actions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--color-line);
+  background: var(--tint);
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+  align-items: start;
+  min-width: 0;
+}
+.form-grid .form-field-wide {
+  grid-column: 1/-1;
+}
+.form-grid .field-caption {
+  color: var(--quiet);
+  font-weight: 500;
+}
+.form-grid .form-field:has(:required, [aria-required='true']) .field-caption:after {
+  content: '*';
+  color: var(--color-danger);
+  font-size: 13px;
+}
+.form-grid .form-field > textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+.form-grid .form-field :is(input, textarea) {
+  flex: none;
+}
+@media (max-width: 1150px) {
+  .object-bar.page-head {
+    column-gap: 10px;
+  }
+  .object-identity {
+    flex-basis: 246px;
+    gap: 10px;
+  }
+  .object-title h1 {
+    font-size: 21px;
+  }
+  .object-mark {
+    width: 40px;
+    height: 40px;
+  }
+  .object-meta {
+    gap: 4px 9px;
+  }
+  .form-grid {
+    gap: 14px;
+  }
+}
+.workspace-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 54;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 64px);
+  width: clamp(520px, 46vw, 760px);
+  border-left: 1px solid var(--color-line);
+  box-shadow: -12px 0 36px #102b2620;
+  outline: none;
+}
+.drawer-title {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--color-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.drawer-title h2 {
+  font-size: 18px;
+}
+.drawer-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 8px 24px 20px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.drawer-body dt {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.drawer-body dl div {
+  gap: 14px;
+}
+
+.task-blocked {
+  padding: 12px 22px 0;
+}
+.task-dialog [inert] {
+  opacity: 0.55;
+}

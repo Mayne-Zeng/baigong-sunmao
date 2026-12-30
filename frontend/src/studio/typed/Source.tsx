@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Bold, Code, Heading2, Italic, List, Quote, Columns2 } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,11 @@ import { apiOperations, flow, isApiSource, isObject, skill, type Edge } from './
 import { template } from './content'
 
 export type SourceProps = { type: string; value: string }
-export type EditProps = SourceProps & { onChange: (value: string) => void; modelFields?: string[] }
+export type EditProps = SourceProps & {
+  validation?: number
+  onChange: (value: string) => void
+  modelFields?: string[]
+}
 
 export function Graph({ edges, onLocate }: { edges: Edge[]; onLocate?: (name: string) => void }) {
   const [zoom, setZoom] = useState(100)
@@ -189,24 +194,25 @@ export function sourceView(type: string, value: string) {
 export function SourceReader({ type, value }: SourceProps) {
   const [raw, showRaw] = useState(false)
   return (
-    <div className="typed-root">
-      <div className="typed-tools" data-fn>
-        <Button
-          type="button"
-          size="compact"
-          variant="outline"
-          aria-pressed={raw}
-          onClick={() => showRaw(!raw)}
-        >
-          {raw ? '返回预览' : '查看源码'}
-        </Button>
+    <div className="typed-root typed-document">
+      <div className="typed-modes">
+        <button type="button" aria-pressed={!raw} onClick={() => showRaw(false)}>
+          预览
+        </button>
+        <button type="button" aria-pressed={raw} onClick={() => showRaw(true)}>
+          源码
+        </button>
       </div>
       {raw ? <pre>{value}</pre> : sourceView(type, value)}
     </div>
   )
 }
 
-export function SourceEditor({ type, value, onChange }: EditProps) {
+export function SourceEditor({ type, value, onChange, validation = 0 }: EditProps) {
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (validation) host.current?.querySelector('textarea')?.focus()
+  }, [validation])
   const [preview, toggle] = useState(type === '03.02' || type === '03.05')
   const heading =
     type === '03.02'
@@ -216,10 +222,58 @@ export function SourceEditor({ type, value, onChange }: EditProps) {
         : type === '05.03'
           ? 'SKILL.md 正文'
           : 'Markdown 正文'
+  function format(start: string, end = '') {
+    const input = host.current?.querySelector('textarea')
+    if (!input || input.disabled) return
+    const from = input.selectionStart,
+      to = input.selectionEnd
+    const pos = end ? from : value.lastIndexOf('\n', Math.max(0, from - 1)) + 1
+    const part = value.slice(pos, to)
+    const replacement = end
+      ? start + part + end
+      : part
+          .split('\n')
+          .map((x) => start + x)
+          .join('\n')
+    onChange(value.slice(0, pos) + replacement + value.slice(to))
+    requestAnimationFrame(() => {
+      if (!input.isConnected) return
+      input.focus()
+      input.setSelectionRange(from + start.length, pos + replacement.length - end.length)
+    })
+  }
+  const markdown = type !== '03.02' && type !== '03.05'
   return (
-    <div className="typed-root">
+    <div ref={host} className="typed-root typed-source">
       <div className="typed-tools" data-fn>
-        <b>{heading}</b>
+        {markdown ? (
+          <div className="md-toolbar" role="group" aria-label="Markdown 排版">
+            {(
+              [
+                [Heading2, '二级标题', '## '],
+                [Bold, '加粗', '**', '**'],
+                [Italic, '斜体', '*', '*'],
+                [List, '无序列表', '- '],
+                [Quote, '引用', '> '],
+                [Code, '行内代码', '`', '`'],
+              ] as const
+            ).map(([Icon, label, start, end]) => (
+              <button
+                key={label}
+                type="button"
+                className="tool"
+                aria-label={label}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => format(start, end)}
+              >
+                <Icon size={16} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <b>{heading}</b>
+        )}
+        <small>{value.length.toLocaleString()} 字符</small>
         {!value.trim() && (
           <Button type="button" size="compact" variant="outline" onClick={() => onChange(template(type))}>
             插入模板
@@ -232,6 +286,7 @@ export function SourceEditor({ type, value, onChange }: EditProps) {
           aria-pressed={preview}
           onClick={() => toggle(!preview)}
         >
+          <Columns2 />
           {preview ? '收起预览' : '分栏预览'}
         </Button>
       </div>
@@ -243,6 +298,9 @@ export function SourceEditor({ type, value, onChange }: EditProps) {
         <FormArea
           aria-label={heading}
           value={value}
+          placeholder={
+            type === '03.05' ? '输入接口说明、OpenAPI JSON 或 YAML' : '输入正文，或使用上方模板开始编写'
+          }
           rows={15}
           spellCheck={false}
           onChange={(event) => onChange(event.target.value)}

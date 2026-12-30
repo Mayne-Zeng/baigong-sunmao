@@ -22,7 +22,7 @@ type ImportProps = {
 
 function Actions({ onCancel, onSubmit }: { onCancel: () => void; onSubmit?: () => void }) {
   return (
-    <div className="typed-tools" data-fn>
+    <div className="typed-tools import-actions" data-fn>
       <Button type="button" variant="outline" onClick={onCancel}>
         取消导入
       </Button>
@@ -165,6 +165,7 @@ function SheetPreview({ sheet, props }: { sheet: Sheet; props: ImportProps }) {
           />
         </label>
       </div>
+      <h3>字段对应</h3>
       <div className="typed-fields typed-mappings">
         {fieldsOf(type).map((field) => (
           <div key={field}>
@@ -290,18 +291,20 @@ function Workbook({ sheets, props }: { sheets: Sheet[]; props: ImportProps }) {
   const sheet = sheets[selection.index]
   return (
     <>
-      <Select
-        field
-        aria-label="工作表"
-        value={selection.index}
-        onValueChange={(value) => select({ ...selection, index: Number(value) })}
-      >
-        {sheets.map(({ name }, i) => (
-          <option key={i} value={i}>
-            {name}
-          </option>
-        ))}
-      </Select>
+      {sheets.length > 1 && (
+        <Select
+          field
+          aria-label="工作表"
+          value={selection.index}
+          onValueChange={(value) => select({ ...selection, index: Number(value) })}
+        >
+          {sheets.map(({ name }, i) => (
+            <option key={i} value={i}>
+              {name}
+            </option>
+          ))}
+        </Select>
+      )}
       {props.filename.toLowerCase().endsWith('.xlsx') && (
         <small>按原始单元格值预览，不套用日期或数字格式。含公式的行需转成静态值。</small>
       )}
@@ -327,7 +330,7 @@ export function TypedImport(props: ImportProps) {
     }
   }, [type, filename, bytes])
   return (
-    <section className="typed-root" aria-label="导入预览">
+    <section className="typed-root typed-import" aria-label="导入预览">
       <b>导入预览 · {filename}</b>
       {'message' in parsed ? (
         <>

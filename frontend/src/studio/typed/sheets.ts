@@ -217,11 +217,25 @@ function objects(name: string, input: unknown, warnings?: string[]): Sheet {
   return { name, lines, columns, warnings }
 }
 
+export function importFormats(type: string) {
+  if (!fieldsOf(type).length) return ['txt', 'md', 'markdown', 'mmd', 'mermaid', 'json', 'yaml', 'yml']
+  return [
+    'xlsx',
+    'csv',
+    'tsv',
+    'json',
+    'jsonl',
+    'yaml',
+    'yml',
+    ...(type === '02.01' ? ['sql'] : type === '02.04' ? ['sql', 'txt'] : type === '05.05' ? ['md'] : []),
+  ]
+}
+
 export function parseInput(type: string, filename: string, bytes: Uint8Array): Parsed {
   if (!bytes.length || bytes.length > maxSize) throw Error('请使用非空且不超过 12 MiB 的原件。')
   const ext = filename.split('.').pop()!.toLowerCase()
   if (!fieldsOf(type).length) {
-    if (!['txt', 'md', 'markdown', 'mmd', 'mermaid', 'json', 'yaml', 'yml'].includes(ext))
+    if (!importFormats(type).includes(ext))
       throw Error('仅支持 UTF-8 文本、Markdown、Mermaid、JSON 或 YAML。其他格式请保留原件供阅读。')
     return { text: decode(bytes) }
   }

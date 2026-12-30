@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Failure, request } from '@/shared/api'
 import { useWork } from '@/work/Session'
 import { initialContent, types } from '../typed'
@@ -77,6 +77,10 @@ export type Receipt = {
 declare module '@tanstack/react-router' {
   interface HistoryState {
     libraryKey?: string
+    libraryDirect?: boolean
+    libraryCompare?: number
+    libraryReturnVersion?: string
+    libraryPath?: '/assets' | '/assets/products'
     libraryType?: string
     libraryRestore?: number
     librarySource?: string
@@ -146,8 +150,27 @@ export function base64(data: Uint8Array) {
     raw += String.fromCharCode(...data.subarray(offset, offset + 32768))
   return btoa(raw)
 }
-export function getSource(id: string, unpack = false) {
-  return request<Raw>('library/sources/' + id + (unpack ? '?unpack=true' : '')).then((result) => {
+// The session keeps editors mounted while it verifies access. End reads from the
+// previous session window, including follow-up work after a write receipt arrives.
+export function useSourceAccess(blocked = false) {
+  const { suspended } = useWork()
+  const access = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    if (suspended || blocked) return
+    const controller = new AbortController()
+    access.current = controller
+    return () => {
+      controller.abort(new Error('读取已暂停，请重新选择原件。'))
+      access.current = null
+    }
+  }, [suspended, blocked])
+  return access
+}
+
+export function getSource(id: string, signal: AbortSignal, unpack = false) {
+  signal.throwIfAborted()
+  return request<Raw>('library/sources/' + id + (unpack ? '?unpack=true' : ''), { signal }).then((result) => {
+    signal.throwIfAborted()
     if (result.id !== id) throw Error('原件标识有变，请重新读取。')
     return result
   })
