@@ -388,7 +388,7 @@ function Library({
         <div className="library-heading" data-fn>
           <div>
             <h2>
-              {publicOnly ? '公共资产' : '产品资产'} <span className="chip">{list.length} 份</span>
+              {publicOnly ? '公共原件' : '原件目录'} <span className="chip">{list.length} 份</span>
             </h2>
             <p>
               {publicOnly
@@ -529,7 +529,7 @@ function Library({
         </div>
         <section className="library-content">
           <div className="library-heading" data-fn>
-            <h3>{active ? kindNames[active] : '全部原件'}</h3>
+            <h3>{filter.trim() ? '搜索结果' : active ? kindNames[active] : '全部原件'}</h3>
             {local ? (
               <>
                 <span className="count">
@@ -544,18 +544,6 @@ function Library({
                     value={filter}
                     onChange={search}
                   />
-                  {(filter || active) && (
-                    <button
-                      className="link"
-                      type="button"
-                      onClick={() => {
-                        select('')
-                        search('')
-                      }}
-                    >
-                      重置
-                    </button>
-                  )}
                   {canEdit && (
                     <Button type="button" onClick={() => open(!draft || publicOnly ? 'create' : 'original')}>
                       <Plus />
@@ -585,7 +573,7 @@ function Library({
                   : filter
                     ? '当前范围内没有匹配的原件。'
                     : '此类别暂无原件。'}
-              {(publicOnly || active || filter) && (
+              {(publicOnly || active) && (
                 <button
                   className="link"
                   onClick={() => {

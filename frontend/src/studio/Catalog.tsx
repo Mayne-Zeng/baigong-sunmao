@@ -378,9 +378,11 @@ export function Assets(): React.JSX.Element {
               placeholder={s.identity ? '搜索名称、类别或封存原文' : '跨八类搜索资产名称或类别'}
               onChange={(text) => {
                 search(text)
-                filter('')
+                if (text) {
+                  filter('')
+                  listAll(true)
+                }
                 turn(firstPage)
-                listAll(true)
               }}
             />
             <Select
@@ -477,19 +479,21 @@ export function Assets(): React.JSX.Element {
                 {!list.length ? (
                   <State>
                     无匹配原件。
-                    <button
-                      className="link"
-                      onClick={() => {
-                        filter('')
-                        choose('资产目录')
-                        setScope('')
-                        turn(firstPage)
-                        bind('')
-                        search('')
-                      }}
-                    >
-                      清除筛选
-                    </button>
+                    {(product || scope || type || group !== '资产目录') && (
+                      <button
+                        className="link"
+                        onClick={() => {
+                          filter('')
+                          choose('资产目录')
+                          setScope('')
+                          turn(firstPage)
+                          bind('')
+                          search('')
+                        }}
+                      >
+                        清除筛选
+                      </button>
+                    )}
                   </State>
                 ) : all ? (
                   <div className="panel trace-list">

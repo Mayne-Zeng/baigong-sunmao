@@ -100,11 +100,6 @@ export function CreatePage() {
           placeholder="搜索全部 50 种类型，例如规则、接口、模型"
           onChange={search}
         />
-        {q && (
-          <button className="link" onClick={() => search('')}>
-            清空
-          </button>
-        )}
       </div>
       <WorkSplit
         className="lib-chooser"

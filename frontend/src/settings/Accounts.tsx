@@ -145,9 +145,9 @@ export default function Accounts() {
           <option value="change">待改密</option>
           {w.identity && <option value="held">限制待核</option>}
         </Select>
-        {(text || system || role || state || source) && (
+        {(system || role || state || source) && (
           <button className="link" onClick={clear}>
-            重置筛选
+            清除筛选
           </button>
         )}
         <small aria-live="polite" className="ml-auto">
@@ -249,12 +249,7 @@ export default function Accounts() {
           </tbody>
         </table>
         {!rows.length ? (
-          <State>
-            没有匹配的账号。
-            <button type="button" className="link" onClick={clear}>
-              清除筛选
-            </button>
-          </State>
+          <State>没有匹配的账号。</State>
         ) : (
           <Pagination info={info} change={turn} />
         )}

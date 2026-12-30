@@ -544,10 +544,6 @@ main a.bg-primary:hover {
   height: 36px;
   font-size: 13px;
 }
-.field-search:focus-within {
-  outline: 2px solid #188e79;
-  outline-offset: 1px;
-}
 .field-search svg {
   width: 16px;
   flex: none;
@@ -1133,7 +1129,7 @@ main a.bg-primary:hover {
   gap: 4px;
   flex-wrap: wrap;
 }
-.chat-list > input {
+.chat-list > div.field-search {
   min-width: 0;
   width: 100%;
 }

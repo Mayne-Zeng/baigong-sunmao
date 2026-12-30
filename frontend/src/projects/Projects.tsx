@@ -287,7 +287,7 @@ export function List(): React.ReactElement {
         {!visible.length && (
           <State>
             没有匹配项目。
-            {(!!query || !!method || !!productId || tab !== 0) && (
+            {(!!method || !!productId || tab !== 0) && (
               <button type="button" className="link" onClick={reset}>
                 清除筛选
               </button>

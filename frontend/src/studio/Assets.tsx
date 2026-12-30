@@ -1058,9 +1058,7 @@ function Conversations({ data, requested }: { data: Assistant; requested?: strin
           <div className="chat-history">
             {!visible.length &&
               (query ? (
-                <button type="button" className="link" onClick={() => search('')}>
-                  没有匹配会话，清空搜索
-                </button>
+                <small>没有匹配会话</small>
               ) : (
                 <small>提问后可在此继续会话</small>
               ))}

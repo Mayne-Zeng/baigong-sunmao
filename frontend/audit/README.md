@@ -52,3 +52,4 @@ python3 -B audit/build.py --check
 - ED3 核对账号模式下的产品原件统计、范围登记、回程和逐型编辑。使用 [产品目录口径](../src/product/inventory.test.ts)、[编辑布局与内容](../src/studio/typed/editing.test.tsx)及 [隔离服务](../../dev/verify-assets.py)。演练端沿用原 P09、P13 等关联或引入行为。原件数不表示本版已关联的数量，正式关联和影响分析按 R04a/b 接入。
 
 - IN4 核对产品资产的范围与分类布局、独立文本附件、版本和提示横幅。以 [账号联验](../identity/assets.mjs) 检查双窗口、同路径确认和旧版读取，演练沿用 [原件用例](../e2e/studio.spec.ts)。控件规范见 [横幅内的操作](../DESIGN.md#横幅内的操作)。
+- SC5 复验框内清空、组合筛选与页签信息层级。见 [Search 测试](../src/shared/Search.test.tsx)、[工作区回归](../e2e/workspace.spec.ts)、[产品与资产账号联验](../identity/assets.mjs)和 [设计约定](../DESIGN.md#页签下的标题和操作区)。

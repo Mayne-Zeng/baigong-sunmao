@@ -1,3 +1,4 @@
+import { Search } from '@/shared/ui'
 import { useRef, useState } from 'react'
 import { FormInput, FormArea } from '@/components/ui/form'
 import { Select } from '@/components/ui/select'
@@ -137,12 +138,11 @@ export function Candidates({
       {mode === '从资产提炼' && (
         <div className="stack">
           <div className="actions">
-            <FormInput
-              type="search"
-              aria-label="搜索提炼来源"
+            <Search
+              label="搜索提炼来源"
               placeholder="搜索资产名称"
               value={search}
-              onChange={(e) => filter(e.target.value)}
+              onChange={filter}
             />
             <Button
               variant="outline"

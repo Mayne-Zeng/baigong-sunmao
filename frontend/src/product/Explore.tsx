@@ -146,7 +146,7 @@ export function Capabilities({ view }: { view: Props }) {
         <aside className="functions-tree" aria-label="功能清单">
           <div className="feature-row">
             <h2>
-              功能清单 <small>{caps.length}</small>
+              功能清单 <small>{query.trim() ? matches.length + ' / ' + caps.length : caps.length}</small>
             </h2>
             {canEdit && (
               <div className="action-strip" data-fn>
@@ -206,7 +206,7 @@ export function Capabilities({ view }: { view: Props }) {
                 </section>
               )
             })}
-            {!matches.length && <p>{query ? '没有找到匹配的功能' : '暂无功能'}</p>}
+            {!query && !matches.length && <p>暂无功能</p>}
           </div>
         </aside>
         {missingLink ? (
@@ -219,26 +219,22 @@ export function Capabilities({ view }: { view: Props }) {
           <div className="function-empty">
             <FolderOpen size={30} />
             <h2>{query ? '未找到匹配的功能' : '为本版建立功能清单'}</h2>
-            {query ? (
-              <button className="link" onClick={() => setQuery('')}>
-                清除搜索
-              </button>
-            ) : (
-              canEdit && (
-                <div className="actions">
-                  {!view.product.capabilityOnly && <>
-                  <button className="link" onClick={() => edit('导入功能清单')}>
-                    导入已有清单
-                  </button>
-                  <button className="link" onClick={() => edit('从资产提炼')}>
-                    从原件整理
-                  </button>
-                  </>}
-                  <button className="link" onClick={() => edit('新建能力')}>
-                    手动新建
-                  </button>
-                </div>
-              )
+            {!query && canEdit && (
+              <div className="actions">
+                {!view.product.capabilityOnly && (
+                  <>
+                    <button className="link" onClick={() => edit('导入功能清单')}>
+                      导入已有清单
+                    </button>
+                    <button className="link" onClick={() => edit('从资产提炼')}>
+                      从原件整理
+                    </button>
+                  </>
+                )}
+                <button className="link" onClick={() => edit('新建能力')}>
+                  手动新建
+                </button>
+              </div>
             )}
           </div>
         ) : (

@@ -347,7 +347,7 @@
     },
     "P02": {
       "file": "page-audit.spec.ts",
-      "line": 177,
+      "line": 180,
       "title": "P02 首页面板、指标和八类下钻",
       "status": "passed",
       "steps": [
@@ -405,7 +405,7 @@
     },
     "P03": {
       "file": "page-audit.spec.ts",
-      "line": 238,
+      "line": 241,
       "title": "P03 版本与项目、整版清单导出和反向定位",
       "status": "passed",
       "steps": []
@@ -426,7 +426,7 @@
     },
     "P04": {
       "file": "page-audit.spec.ts",
-      "line": 281,
+      "line": 284,
       "title": "P04 功能检索、分组、八类预览和影响关系",
       "status": "passed",
       "steps": [
@@ -463,7 +463,7 @@
     },
     "P05": {
       "file": "page-audit.spec.ts",
-      "line": 314,
+      "line": 318,
       "title": "P05 产品支持范围启停、编辑及移交取消",
       "status": "passed",
       "steps": []
@@ -477,7 +477,7 @@
     },
     "P06": {
       "file": "page-audit.spec.ts",
-      "line": 333,
+      "line": 337,
       "title": "P06 手动候选、归并选择、移除功能及按需依赖",
       "status": "passed",
       "steps": []
@@ -491,7 +491,7 @@
     },
     "A01": {
       "file": "page-audit.spec.ts",
-      "line": 370,
+      "line": 374,
       "title": "A01 资产中心四个范围、目录、分类阅读、明细入口",
       "status": "passed",
       "steps": [
@@ -521,14 +521,14 @@
     },
     "A02": {
       "file": "page-audit.spec.ts",
-      "line": 436,
+      "line": 442,
       "title": "A02 登记内容保护 · 切类别确认、收起再开、避免隐式覆盖",
       "status": "passed",
       "steps": []
     },
     "A03": {
       "file": "page-audit.spec.ts",
-      "line": 463,
+      "line": 469,
       "title": "A03 中心三种依赖、登记、查看依赖和历史对照收起",
       "status": "passed",
       "steps": []
@@ -549,7 +549,7 @@
     },
     "A04": {
       "file": "page-audit.spec.ts",
-      "line": 507,
+      "line": 513,
       "title": "A04 技能文件目录导入、编辑、分栏、预览、移除、封存与变更",
       "status": "passed",
       "steps": []
@@ -577,7 +577,7 @@
     },
     "P07": {
       "file": "page-audit.spec.ts",
-      "line": 555,
+      "line": 561,
       "title": "P07 资产目录八类、登记现有原件、取消和应用范围",
       "status": "passed",
       "steps": [
@@ -628,7 +628,7 @@
     },
     "P08": {
       "file": "page-audit.spec.ts",
-      "line": 597,
+      "line": 603,
       "title": "P08 草稿新增产品内原件、公共登记与用于本稿",
       "status": "passed",
       "steps": []
@@ -649,7 +649,7 @@
     },
     "P09": {
       "file": "page-audit.spec.ts",
-      "line": 645,
+      "line": 651,
       "title": "P09 未完成的原件稿、从功能回到中心、采用新修订",
       "status": "passed",
       "steps": []
@@ -663,7 +663,7 @@
     },
     "P10": {
       "file": "page-audit.spec.ts",
-      "line": 677,
+      "line": 683,
       "title": "P10 跳转来源、资料授权、转交与补传",
       "status": "passed",
       "steps": []
@@ -684,7 +684,7 @@
     },
     "E01": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E01 登记编辑器 · knowledge",
       "status": "passed",
       "steps": [
@@ -708,7 +708,7 @@
     },
     "E02": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E02 登记编辑器 · model",
       "status": "passed",
       "steps": [
@@ -717,7 +717,7 @@
     },
     "E03": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E03 登记编辑器 · spec",
       "status": "passed",
       "steps": [
@@ -729,7 +729,7 @@
     },
     "E04": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E04 登记编辑器 · rule",
       "status": "passed",
       "steps": [
@@ -738,7 +738,7 @@
     },
     "E05": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E05 登记编辑器 · skill",
       "status": "passed",
       "steps": []
@@ -752,7 +752,7 @@
     },
     "E06": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E06 登记编辑器 · test",
       "status": "passed",
       "steps": [
@@ -761,7 +761,7 @@
     },
     "E07": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E07 登记编辑器 · agent",
       "status": "passed",
       "steps": [
@@ -777,7 +777,7 @@
     },
     "E08": {
       "file": "page-audit.spec.ts",
-      "line": 710,
+      "line": 716,
       "title": "E08 登记编辑器 · tool",
       "status": "passed",
       "steps": [
@@ -807,28 +807,28 @@
     },
     "T280": {
       "file": "workspace.spec.ts",
-      "line": 283,
+      "line": 294,
       "title": "版本链接拒绝非本站地址，能从发布版定位历史版，助手只查目标版",
       "status": "passed",
       "steps": []
     },
     "T302": {
       "file": "workspace.spec.ts",
-      "line": 305,
+      "line": 316,
       "title": "导航待核或失败时版本内快捷键不会跳到其他产品",
       "status": "passed",
       "steps": []
     },
     "A05": {
       "file": "page-audit.spec.ts",
-      "line": 759,
+      "line": 765,
       "title": "A05 在技能卡独立评测、许可、验收、共享和撤回",
       "status": "passed",
       "steps": []
     },
     "P11": {
       "file": "page-audit.spec.ts",
-      "line": 808,
+      "line": 814,
       "title": "P11 零版本、空功能三入口、发布检查跳转",
       "status": "passed",
       "steps": [
@@ -838,14 +838,14 @@
     },
     "P12": {
       "file": "page-audit.spec.ts",
-      "line": 848,
+      "line": 854,
       "title": "P12 补件候选、编辑定义、核对并纳入、空类新增与批量用途",
       "status": "passed",
       "steps": []
     },
     "P13": {
       "file": "page-audit.spec.ts",
-      "line": 886,
+      "line": 892,
       "title": "P13 版本草稿校验、固定与批量替换、未通过复测",
       "status": "passed",
       "steps": [
@@ -854,70 +854,70 @@
     },
     "P14": {
       "file": "page-audit.spec.ts",
-      "line": 919,
+      "line": 925,
       "title": "P14 版本创建取消、功能选择取消与导入纠错",
       "status": "passed",
       "steps": []
     },
     "P15": {
       "file": "page-audit.spec.ts",
-      "line": 960,
+      "line": 966,
       "title": "P15 资料列表移除与取消整理、候选定位",
       "status": "passed",
       "steps": []
     },
     "P16": {
       "file": "page-audit.spec.ts",
-      "line": 995,
+      "line": 1001,
       "title": "P16 已建立稿件读取失败时重新打开",
       "status": "passed",
       "steps": []
     },
     "P17": {
       "file": "page-audit.spec.ts",
-      "line": 995,
+      "line": 1001,
       "title": "P17 已建立稿件读取失败时重新打开",
       "status": "passed",
       "steps": []
     },
     "A06": {
       "file": "page-audit.spec.ts",
-      "line": 1010,
+      "line": 1016,
       "title": "A06 资产中心工具提示、鼠标临时查看、公共登记切换与清单翻页",
       "status": "passed",
       "steps": []
     },
     "P18": {
       "file": "page-audit.spec.ts",
-      "line": 1037,
+      "line": 1043,
       "title": "P18 新建自定版本、牵头人、资料来源与搜索提炼",
       "status": "passed",
       "steps": []
     },
     "P19": {
       "file": "page-audit.spec.ts",
-      "line": 1063,
+      "line": 1077,
       "title": "P19 公共分类下登记选择、已封存正文折叠、草稿原件编辑",
       "status": "passed",
       "steps": []
     },
     "P20": {
       "file": "page-audit.spec.ts",
-      "line": 1090,
+      "line": 1104,
       "title": "P20 样本单份撤回、资料查看与用途复核",
       "status": "passed",
       "steps": []
     },
     "P21": {
       "file": "page-audit.spec.ts",
-      "line": 1106,
+      "line": 1120,
       "title": "P21 版本检查来源、功能过滤、项目列表交接、未保存保护",
       "status": "passed",
       "steps": []
     },
     "A07": {
       "file": "page-audit.spec.ts",
-      "line": 1124,
+      "line": 1138,
       "title": "A07 中心登记的八类编辑器、类别变更与表格独立性",
       "status": "passed",
       "steps": [
@@ -933,35 +933,35 @@
     },
     "A08": {
       "file": "page-audit.spec.ts",
-      "line": 1149,
+      "line": 1163,
       "title": "A08 编辑表单和目录的产品筛选一致",
       "status": "passed",
       "steps": []
     },
     "P22": {
       "file": "page-audit.spec.ts",
-      "line": 1165,
+      "line": 1179,
       "title": "P22 条件夹具 · 发布缺项跳转与来源建议",
       "status": "passed",
       "steps": []
     },
     "P23": {
       "file": "page-audit.spec.ts",
-      "line": 1191,
+      "line": 1205,
       "title": "P23 并发条款更新可取消并再次明确确认",
       "status": "passed",
       "steps": []
     },
     "P24": {
       "file": "page-audit.spec.ts",
-      "line": 1215,
+      "line": 1229,
       "title": "P24 版本变化读取出错后重试、原件读取失败返回",
       "status": "passed",
       "steps": []
     },
     "A09": {
       "file": "page-audit.spec.ts",
-      "line": 1231,
+      "line": 1245,
       "title": "A09 原文有未保存编辑时恢复需要确认，检索失败可重新查询",
       "status": "passed",
       "steps": []

@@ -41,7 +41,7 @@ export function Products({ rows }: { rows: Row[] }) {
     classify('')
     choose('')
   }
-  const active = filter.trim() || scope || mode || state
+  const active = scope || mode || state
   const canCreate = canOwnProduct(a, s.presetEnabled)
   const empty = all.length
     ? base.length
@@ -96,7 +96,7 @@ export function Products({ rows }: { rows: Row[] }) {
           <option value="published">已发布</option>
           <option value="draft">草稿</option>
         </Select>
-        {active && !!items.length && (
+        {active && (
           <button className="link" onClick={clear}>
             清除筛选
           </button>
@@ -201,22 +201,7 @@ export function Products({ rows }: { rows: Row[] }) {
             </div>
           )
         })}
-        {!items.length && (
-          <State>
-            {all.length ? (
-              <>
-                <span>{empty}</span>
-                {base.length && (
-                  <button className="link" onClick={clear}>
-                    清除筛选
-                  </button>
-                )}
-              </>
-            ) : (
-              empty
-            )}
-          </State>
-        )}
+        {!items.length && <State>{empty}</State>}
       </div>
     </div>
   )

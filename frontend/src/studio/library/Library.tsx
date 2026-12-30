@@ -506,9 +506,9 @@ export function Library({
                   ))}
               </Select>
             )}
-            {(q || category || kind || scope !== 'all' || product) && (
+            {(category || kind || scope !== 'all' || product || productScope) && (
               <button className="link" onClick={reset}>
-                重置
+                清除筛选
               </button>
             )}
           </div>
@@ -554,9 +554,6 @@ export function Library({
               <div className="lib-empty">
                 <Find />
                 <h2>没有匹配的资产</h2>
-                <button className="link" onClick={reset}>
-                  清除筛选
-                </button>
               </div>
             ) : (
               <>

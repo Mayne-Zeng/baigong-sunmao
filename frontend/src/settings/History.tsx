@@ -128,11 +128,6 @@ export function Logs({
             <option value="mine">仅看本人</option>
           </Select>
         )}
-        {query && (
-          <button type="button" className="link" onClick={() => search('')}>
-            清空搜索
-          </button>
-        )}
         <small className="ml-auto" aria-live="polite">
           共 {entries.length} 条
         </small>

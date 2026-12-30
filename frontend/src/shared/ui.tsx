@@ -1,7 +1,7 @@
 import { Feedback } from '@/components/ui/feedback'
-import { type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { RefreshCw, Search as Magnifier } from 'lucide-react'
+import { RefreshCw, Search as Magnifier, X } from 'lucide-react'
 
 export function State({
   error,
@@ -72,22 +72,40 @@ export function Search({
   placeholder?: string
   icon?: boolean
 }) {
-  const input = (
-    <input
-      type="search"
-      aria-label={label}
-      placeholder={placeholder ?? label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  )
-  return icon ? (
-    <label className="field-search">
-      <Magnifier aria-hidden />
-      {input}
-    </label>
-  ) : (
-    input
+  const input = useRef<HTMLInputElement>(null)
+  const id = useId()
+  return (
+    <div className="field-search">
+      <label htmlFor={id}>
+        {icon && <Magnifier aria-hidden />}
+        <input
+          id={id}
+          ref={input}
+          type="search"
+          aria-label={label}
+          placeholder={placeholder ?? label}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </label>
+      {value.length > 0 && (
+        <button
+          type="button"
+          className="search-clear"
+          aria-label="清空搜索"
+          aria-description={label}
+          data-fn-tip="清空搜索"
+          aria-controls={id}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            onChange('')
+            input.current?.focus({ preventScroll: true })
+          }}
+        >
+          <X aria-hidden />
+        </button>
+      )}
+    </div>
   )
 }
 
