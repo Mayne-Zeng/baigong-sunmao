@@ -1,3 +1,4 @@
+import { MarkdownBody } from '@/components/ui/markdown'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Link, useLocation } from '@tanstack/react-router'
 import { ArrowUpRight, Pencil, X } from 'lucide-react'
@@ -30,7 +31,7 @@ export function EditOriginal({
     <Link
       className={compact ? 'action-icon' : 'link preview-edit'}
       aria-label={compact ? '编辑原件 · ' + name : undefined}
-      data-fn-tip={'到资产中心编辑最新原件 · ' + revision}
+      data-fn-tip="到资产中心编辑最新原件"
       to="/assets/$assetId/$revision"
       params={{ assetId: id, revision }}
       state={(prev) => ({ ...prev, assetFrom: { path, key } })}
@@ -94,7 +95,7 @@ function PreviewContents({ id, revision, fixed, editable }: Source) {
           <Dialog.Description>
             {asset && sealed && (
               <>
-                {kindNames[asset.category]} · 修订 {revision} ·{' '}
+                {kindNames[asset.category]} · 修订 {sealed?.versionLabel??revision} ·{' '}
                 {fixed ? '本版固定' : asset.revision === revision ? '最新封存' : '历史封存'} ·{' '}
               </>
             )}
@@ -116,7 +117,7 @@ function PreviewContents({ id, revision, fixed, editable }: Source) {
         <>
           {asset.revision !== revision && (
             <p className="preview-notice">
-              当前查看修订 {revision}，最新封存为 {asset.revision}。{canEdit && '进入资产中心将编辑最新版。'}
+              当前查看修订 {sealed?.versionLabel??revision}，最新封存为 {asset.versionLabel??asset.revision}。{canEdit && '进入资产中心将编辑最新版。'}
             </p>
           )}
           <SealedContent kind={asset.category} sealed={sealed} />
@@ -154,7 +155,7 @@ function SealedContent({ kind, sealed }: { kind: Original['category']; sealed: R
       {(files.length > 1 || skill) && (
         <div className="preview-files" data-fn>
           <b>文件 · {files.length}</b>
-          <Select tip="选择封存文件" aria-label="查看原件文件" value={selected} onValueChange={choose}>
+          <Select tip="选择封存文件" searchable={!!sealed.versionLabel} aria-label="查看原件文件" value={selected} onValueChange={choose}>
             {files.map((item, index) => (
               <option key={index} value={String(index)}>
                 {item.path}
@@ -179,7 +180,7 @@ function SealedContent({ kind, sealed }: { kind: Original['category']; sealed: R
           <pre>{file.body}</pre>
         ) : (
           <EntryView kind={kind} value={sealed.body}>
-            <pre>{sealed.body}</pre>
+            {sealed.versionLabel?<MarkdownBody text={sealed.body}/>:<pre>{sealed.body}</pre>}
           </EntryView>
         )}
         {sealed.external && <small>外部位置 · {sealed.offline ? '位置失联' : '同版同文'}</small>}

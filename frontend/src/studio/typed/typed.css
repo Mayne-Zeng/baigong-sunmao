@@ -258,33 +258,21 @@
 .typed-model details details {
   padding-left: 12px;
 }
-.typed-timeline,
-.typed-prose :is(ol, ul) {
+.typed-timeline {
   list-style: decimal;
   padding-left: 1.5em;
 }
-.typed-prose ul {
-  list-style: disc;
-}
-.typed-prose :is(h1, h2, h3, h4) {
-  font-weight: 600;
-  margin: 16px 0 8px;
-  font-size: 16px;
-}
-.typed-prose h1 {
-  font-size: 20px;
-}
-.typed-prose p {
-  margin-bottom: 8px;
-  line-height: 1.9;
-}
-.typed-prose table {
+.typed-document:has(> .source-toggle) {
   display: block;
-  overflow: auto;
 }
-.typed-prose button {
-  color: var(--color-primary);
-  text-align: left;
+.typed-document .source-toggle {
+  float: right;
+  margin: 0 0 8px 20px;
+  font-size: 13px;
+  line-height: 26px;
+}
+.typed-document:has(> .source-toggle) > pre {
+  clear: both;
 }
 .typed-line-diff > div {
   display: grid;

@@ -46,3 +46,5 @@ python3 -B audit/build.py --check
 - N03 对应 M03 九类重验。原编号中的八类、封存和触发手势保留为原演练或旧产品兼容核查，个人资产现行入口见 A12 和变更记录的六组原编号。服务及主入口复跑使用 [双卷脚本](../../dev/verify-assets.py)，其中含 [50 型验证](../../dev/verify-library.py)及[浏览器联验](../identity/library.mjs)。
 
 - UX3 沿原编号追加本地资产中心体验修正。[设计约定](../DESIGN.md#目录表单与版本操作)、[多阶段反馈](../FEEDBACK.md#5编辑中的多阶段操作)适用选型、资料、读取、修改、比较和产品回程。演练专属行为保留原证据。本地账号按上述双卷脚本复跑，检查范围另含草稿保护、焦点和两档 PC 下的实际操作。
+
+- VR5 沿用原编号核对三段版号、原件详情、版本切换及恢复。[影响范围测试](../src/studio/library/impact.test.ts)、[产品建稿](../identity/product.mjs)、[个人资产](../identity/library.mjs)和[产品原件](../identity/assets.mjs)配合 [V5 升级及复验](../../dev/README.md#三段版号)。回流采纳只覆盖演练端。

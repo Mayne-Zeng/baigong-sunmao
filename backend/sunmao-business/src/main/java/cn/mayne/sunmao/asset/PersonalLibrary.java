@@ -119,12 +119,13 @@ public final class PersonalLibrary {
     }
     private Map<String,Object> metadata(Source s) {
         return Map.of("id",s.ref(),"path",s.path(),"origin",s.origin(),"sha",s.sha(),
-                "size",s.size(),"received",s.received().toInstant().toString());
+                "size",s.size(),"received",s.received().toInstant().toString(),"uploader",s.uploader());
     }
     private Map<String,Object> metadata(Point p) {
         var fields=new LinkedHashMap<String,Object>();
         fields.put("key",p.key());
         fields.put("version",p.version());
+        fields.put("versionLabel",p.versionLabel());
         fields.put("name",p.name());
         fields.put("description",p.description());
         fields.put("reason",p.reason());
@@ -192,19 +193,26 @@ public final class PersonalLibrary {
     }
 
     private Map<String,Object> save() {
-        object(body,"type","name","description","reason","publish","content","links");
+        if (body.containsKey("changeKind"))
+            object(body,"type","name","description","reason","publish","content","links","changeKind");
+        else object(body,"type","name","description","reason","publish","content","links");
         boolean create=op.equals("createPersonal");
         String type=value(body,"type",5);
         require(TYPES.containsKey(type) && body.get("publish") instanceof Boolean,INVALID_INPUT);
         boolean publish=Boolean.TRUE.equals(body.get("publish"));
         String name=value(body,"name",120).strip(),description=value(body,"description",2000).strip();
         String reason=value(body,"reason",500).strip();
-        require(!name.isEmpty() && (!publish || !reason.isEmpty()),INVALID_INPUT);
+        require(!name.isEmpty(),INVALID_INPUT);
         var current=create ? null : asset(scope);
         if (!create) {
             version(request.version(),current.seq());
             require(current.type().equals(type),INVALID_INPUT);
         }
+        // Reject an invalid level before either pass can stage bytes on the volume.
+        Long number=null;
+        if (publish) number=create ? 1L : db.lastVersion(org,user,current.id())+1;
+        String level=ReleaseLevel.level(body,number!=null && number>1);
+        if (publish && reason.isEmpty()) reason=ReleaseLevel.summary(level);
         var content=object(body.get("content"),"schema","entry","files","imports");
         String string=JSON.writeValueAsString(content);
         require(string.getBytes(StandardCharsets.UTF_8).length<=LocalVolume.MAX,FILE_REJECTED);
@@ -247,9 +255,7 @@ public final class PersonalLibrary {
             current=asset(ref);
         } else updated(db.advancePersonal(org,user,current));
         long seq=create?1:current.seq()+1;
-        Long number=publish ? history(current).stream().filter(p->p.version()!=null)
-                .mapToLong(Point::version).max().orElse(0L)+1 : null;
-        long id=db.addPersonalPoint(org,user,current.id(),seq,number,name,description,reason,
+        long id=db.addPersonalPoint(org,user,current.id(),seq,number,name,description,reason,level,
                 file,sources.size(),count);
         for (var source:sources.values()) updated(db.personalOrigin(org,user,id,source.id()));
         for (var link:links.entrySet()) for (String purpose:link.getValue())

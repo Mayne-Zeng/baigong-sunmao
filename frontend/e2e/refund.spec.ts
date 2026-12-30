@@ -17,7 +17,7 @@ test('从空白建立标准、补条款并在重新进入后读取', async ({ pa
   const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
   await click('新建版本套餐')
   await click('建立工作稿')
-  await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
+  await expect(p.getByLabel('选择版本')).toHaveText('V1.0.0 · 工作稿')
   await openMaterials(p)
   await p.getByText('手工补充来源资料').click()
   await p.getByLabel('首条原文').fill('已支付订单可发起一次退款')
@@ -48,7 +48,7 @@ test('负责人登记六类退款原件，按文件定义能力、自测修正�
   await p.goto('/products/p-2')
   await click('新建版本套餐')
   await click('建立工作稿')
-  await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
+  await expect(p.getByLabel('选择版本')).toHaveText('V1.0.0 · 工作稿')
   await openMaterials(p)
   await p.getByLabel('选择资料', { exact: true }).setInputFiles(
     materials.map(([, name, text]) => ({

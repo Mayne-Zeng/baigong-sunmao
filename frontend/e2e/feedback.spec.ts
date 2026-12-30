@@ -70,9 +70,14 @@ test('弹窗内的业务错误归属当前操作，点击提交只发送一次�
   const dialog = p.getByRole('dialog')
   const version = input(p, '目标版本')
   const submit = button(p, '建立工作稿')
+  await expect(version).toHaveValue(/^V\d+\.\d+\.\d+$/)
+  await version.fill('')
   await submit.click()
   await expect(version).toBeFocused()
   await expect(version).toHaveAccessibleDescription('请输入目标版本')
+  await version.fill('V'+'9'.repeat(157)+'.1')
+  await submit.click()
+  await expect(version).toHaveAccessibleDescription('完整三段版号最多 160 个字符')
   await version.fill('V2.0')
   let requests = 0
   let release!: () => void

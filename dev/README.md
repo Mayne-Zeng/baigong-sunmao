@@ -218,3 +218,11 @@ python3 -B dev/verify-durable.py "$AGENTSCOPE_21_SOURCE"
 脚本按固定摘要核对 Durable Runtime 和 JDBC 源文件及协议，再单独编译可选适配器。依赖版本和摘要见 [libraries.sha256](durable/libraries.sha256)。优先读取本地 Maven 库和 `.local/durable-probe`，缺少的依赖取自 Maven Central。提前准备好依赖和 postgres:17-alpine 镜像后可以加 `--offline`。数据库只映射回环地址上的临时端口，退出时清理本次容器。
 
 前两次 JVM 分别在受理后、业务写回前强退，第三次必须以相同运行号和受理号恢复，确认提交、执行、结果写入各一次。还会检查独立子作业取消失败及重启补停、旧轮隔离、撤权以及原受理号下排队输入被改写。业务请求、权限和结果写入由[隔离夹具](durable/Probe.java)提供。该测试不开启 PC 会话或线上模型。
+
+### 三段版号
+
+V5 在个人正式保存点和产品原件修订各记录一个可选变更级别，草稿不编号。按不可变正式序列生成 versionLabel，版本键、链接、固定引用、并发字段和命令回执保持原协议。首版为 V1.0.0。新增正式版可传 changeKind 为 major、feature 或 patch。省略时按功能升级兼容旧写入。旧产品套餐标签保留，数值相同的两段与三段标签不可重复。
+
+升级只针对明确获准的实例。先停写、核实组织及部署、备份库和库外核对点、验证独立恢复。按原 identity-migrate 和 identity-validate 操作。若旧标签存在数值别名冲突，迁移会拒绝，不自动改名。校验升级前后所有原列、文件校验值及既有权限。回退须先停止新写入，保留新库及文件，使用同版本备份应用进行已验证的兼容回读，禁止覆盖升级后的新数据。
+
+在隔离开发环境先构建当前后端和账号模式前端。以 SUNMAO_V4_JAR 指向 68ba5c5 构建的旧包，以 SUNMAO_ASSET_UI=1 执行 python3 -B dev/verify-assets.py。另跑 python3 -B dev/verify-product.py，验证产品首版、继承、判重及旧链接。V3 升级路径仍可单独指定 SUNMAO_V3_JAR。

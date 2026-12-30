@@ -263,7 +263,7 @@ export function Assets(): React.JSX.Element {
                 <Select
                   disabled={locked}
                   field
-                  aria-label="原件所属产品"
+                  searchable aria-label="原件所属产品"
                   value={registration}
                   onValueChange={(next) => {
                     setRegistration(next)
@@ -317,7 +317,7 @@ export function Assets(): React.JSX.Element {
                 field
                 disabled={locked}
                 name="dependency"
-                aria-label="依赖原件"
+                searchable={!!s.identity} aria-label="依赖原件"
                 value={dependency}
                 onValueChange={(next) => {
                   depend(next)
@@ -329,7 +329,7 @@ export function Assets(): React.JSX.Element {
                   .filter((x) => !s.identity || x.productIds?.includes(registration))
                   .map((x) => (
                     <option key={x.id} value={x.id}>
-                      {x.name} · {x.revision}
+                      {x.name} · {x.versionLabel??x.revision}
                     </option>
                   ))}
               </Select>

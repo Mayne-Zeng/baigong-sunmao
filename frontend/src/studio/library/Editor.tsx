@@ -28,6 +28,9 @@ import { categories, types, validateContent, modelFields, qualityRows } from '..
 import { readRows, rowIssues } from '../typed/content'
 import { apiOperations } from '../typed/formats'
 import { Back, WithSnapshot, Differences } from './Views'
+import { labelOf, VersionSuggestion } from './Versions'
+import { impact } from './impact'
+import type { Level } from '@/shared/version'
 import { Groups } from './Library'
 import { FilesEditor } from './Files'
 import {
@@ -189,7 +192,7 @@ function Relations({
         {links.map((row, i) => (
           <div className="lib-tools" key={row.asset + row.purpose}>
             <strong>
-              {row.name}　V{row.version}
+              {row.name}　{labelOf(row)}
             </strong>
             {purposes[row.purpose]}
             <button
@@ -205,6 +208,7 @@ function Relations({
       <div className="lib-related-form">
         <Select
           field
+          searchable
           aria-label="引用资产"
           value={asset}
           onValueChange={(v) => {
@@ -221,13 +225,20 @@ function Relations({
               </option>
             ))}
         </Select>
-        <Select field aria-label="引用版本" value={version} onValueChange={pick} disabled={!selected}>
+        <Select
+          field
+          searchable
+          aria-label="引用版本"
+          value={version}
+          onValueChange={pick}
+          disabled={!selected}
+        >
           <option value="">选择正式版本</option>
           {other.data?.points
             .filter((p) => p.version)
             .map((p) => (
               <option key={p.key} value={String(p.version)}>
-                {'V' + p.version}
+                {labelOf(p)}
               </option>
             ))}
         </Select>
@@ -257,6 +268,7 @@ function Relations({
               {
                 asset,
                 version: Number(version),
+                versionLabel: other.data?.points.find((p) => p.version === Number(version))?.versionLabel,
                 purpose,
                 name: other.data?.points.find((p) => p.version === Number(version))?.name ?? selected?.name,
                 type: selected?.type,
@@ -328,6 +340,7 @@ function Editor({
   const [validating, validate] = useState(0)
   const operation = useRef<'draft' | 'version'>('draft')
   const [linkDraft, editLinks] = useState<Dependency[]>()
+  const [override, selectLevel] = useState<Level>()
   const [reason, explainChange] = useState('')
   const [review, reviewing] = useState(false)
   const [notice, info] = useState('')
@@ -360,6 +373,15 @@ function Editor({
     baseline.data.id === record?.id &&
     baseline.data.key === latest.key &&
     baseline.data.digest === latest.digest
+  const suggestion =
+    verified && baseline.data
+      ? impact(type, baseline.data, {
+          ...value,
+          name: value.name.trim(),
+          description: value.description.trim(),
+        })
+      : undefined
+  const changed = !latest || !!suggestion
   const [models, setModels] = useState<{ name: string; body: string }[]>([])
   const [modelError, modelIssue] = useState('')
   const modelsKey = JSON.stringify(value.links.filter((x) => x.type === '02.01'))
@@ -460,7 +482,7 @@ function Editor({
     if (warningPanel || locked || uploading || busy || linkDraft || (pending && !recover)) return
     const warning = check(publish)
     if (warning) return fail(warning)
-    if (publish && !reason.trim()) return fail('请填写本次版本说明。')
+    if (publish && !recover && !changed) return
     fail('')
     info('')
     lock(true)
@@ -470,7 +492,8 @@ function Editor({
         ...value,
         links: value.links.map(({ asset, version, purpose }) => ({ asset, version, purpose })),
         type,
-        reason: publish ? reason.trim() : '',
+        reason: publish ? reason.trim() || suggestion?.message || '首次发布' : '',
+        ...(publish && latest ? { changeKind: override ?? suggestion?.level } : {}),
         publish,
       }
       const result = recover
@@ -518,22 +541,25 @@ function Editor({
       lock(false)
     }
   }
-  async function takeSnapshot(point: Snapshot) {
-    if (
-      await ask({
-        title: '载入这份内容？',
-        detail: '替换编辑区内容。已保存的草稿和版本均保留，本次操作不会生成新版本。',
-        action: '载入编辑区',
-      })
-    ) {
-      set(asForm(point))
-      remember(point.sources)
-      mark(true)
-      restartFiles((x) => x + 1)
-      setRestore(undefined)
-      load(undefined)
-      info('已载入，核对后再保存。')
-    }
+  const editorRoot = useRef<HTMLDivElement>(null)
+  function cancelRestore() {
+    if (!restore)
+      requestAnimationFrame(() =>
+        editorRoot.current
+          ?.querySelector<HTMLButtonElement>('[aria-label="草稿恢复点"]')
+          ?.focus({ preventScroll: true }),
+      )
+    setRestore(undefined)
+    load(undefined)
+  }
+  function takeSnapshot(point: Snapshot) {
+    set(asForm(point))
+    remember(point.sources)
+    mark(true)
+    restartFiles((x) => x + 1)
+    cancelRestore()
+    fail('')
+    info('已载入，核对后再保存。')
   }
   const problem = issue ? (
     <Feedback
@@ -585,6 +611,7 @@ function Editor({
     }
     fail('')
     info('')
+    selectLevel(undefined)
     reviewing(true)
   }
   const submit = (what: 'draft' | 'version') => {
@@ -593,7 +620,7 @@ function Editor({
     if (form instanceof HTMLFormElement) form.requestSubmit()
   }
   return (
-    <div className="library lib-editor">
+    <div ref={editorRoot} className="library lib-editor">
       <ObjectBar
         sticky
         icon={record ? <PencilLine /> : <FilePlus2 />}
@@ -608,7 +635,7 @@ function Editor({
         meta={
           <>
             {record && <span>{typeName(type)}</span>}
-            {latest && <span>当前 V{latest.version}</span>}
+            {latest && <span>当前 {labelOf(latest)}</span>}
             <span>
               <LockKeyhole size={13} />
               仅自己可见
@@ -717,9 +744,15 @@ function Editor({
               <Button
                 form="version-form"
                 type="submit"
-                disabled={disabled || (!!latest && !verified)}
+                disabled={disabled || !changed || (!!latest && !verified)}
                 loading={locked}
-                data-fn-tip={latest && !verified ? '请先核对当前正式版本' : '保存为完整版本'}
+                data-fn-tip={
+                  latest && !verified
+                    ? '请先核对当前正式版本'
+                    : !changed
+                      ? '没有改动，无需另存版本'
+                      : '保存为完整版本'
+                }
               >
                 <Check />
                 确认保存新版本
@@ -728,9 +761,16 @@ function Editor({
           }
         >
           <div className="library lib-stack">
+            <VersionSuggestion
+              current={latest ? labelOf(latest) : undefined}
+              suggested={suggestion}
+              override={override}
+              change={selectLevel}
+              disabled={locked || pending}
+            />
             {record && latest ? (
               <section className="review-changes">
-                <h3>相对 V{latest.version} 的变化</h3>
+                <h3>相对 {labelOf(latest)} 的变化</h3>
                 {verified && baseline.data ? (
                   <Differences before={baseline.data} after={previewValue} type={type} />
                 ) : (
@@ -748,7 +788,7 @@ function Editor({
                 </p>
                 {value.links.map((link) => (
                   <p key={link.asset + link.purpose}>
-                    {link.name} · V{link.version}
+                    {link.name} · {labelOf(link)}
                   </p>
                 ))}
                 {value.content.files.length > 1 &&
@@ -760,27 +800,28 @@ function Editor({
                   ))}
               </section>
             )}
-            <CheckedForm id="version-form" onSubmit={() => void commit(true)}>
-              <Field caption="版本说明">
-                {(id) => (
-                  <FormInput
-                    id={id}
-                    name="reason"
-                    data-initial-focus
-                    required
-                    aria-label="版本说明"
-                    disabled={locked || pending}
-                    maxLength={500}
-                    value={reason}
-                    onChange={(e) => {
-                      explainChange(e.target.value)
-                      fail('')
-                    }}
-                    placeholder="简要说明本次修改及原因"
-                  />
-                )}
-              </Field>
-            </CheckedForm>
+            {changed && (
+              <CheckedForm id="version-form" onSubmit={() => void commit(true)}>
+                <Field caption="变更说明" optional>
+                  {(id) => (
+                    <FormInput
+                      id={id}
+                      name="reason"
+                      data-initial-focus
+                      aria-label="变更说明"
+                      disabled={locked || pending}
+                      maxLength={500}
+                      value={reason}
+                      onChange={(e) => {
+                        explainChange(e.target.value)
+                        fail('')
+                      }}
+                      placeholder={'留空自动记录「' + (suggestion?.message ?? '首次发布') + '」'}
+                    />
+                  )}
+                </Field>
+              </CheckedForm>
+            )}
             {problem}
           </div>
         </TaskDialog>
@@ -818,36 +859,55 @@ function Editor({
       )}
       <fieldset disabled={locked || busy || pending || review || !!linkDraft} className="lib-stack">
         {record && loadKey && (
-          <Panel
+          <TaskDialog
+            wide
+            blocked={warningPanel}
             title={
-              restore
-                ? '从 V' + (restorePoint?.version ?? '—') + ' 起草'
-                : '恢复草稿' + (restorePoint ? ' · ' + date(restorePoint.saved) : '')
+              restore ? '从 ' + (restorePoint ? labelOf(restorePoint) : '历史版本') + ' 起草' : '恢复草稿'
             }
-            action={
-              <Button
-                variant="outline"
-                size="compact"
-                onClick={() => {
-                  load(undefined)
-                  setRestore(undefined)
-                }}
-              >
-                取消载入
-              </Button>
+            description={
+              (restorePoint ? date(restorePoint.saved) + ' · ' : '') +
+              '核对当前编辑稿与所选内容的差异。载入只替换编辑稿，已保存的版本保持不变。'
             }
+            onClose={cancelRestore}
           >
-            <WithSnapshot record={record} point={restorePoint}>
-              {(older) => (
-                <>
-                  <Differences before={previewValue} after={older} type={type} />
-                  <div className="actions">
-                    <Button onClick={() => void takeSnapshot(older)}>将这份内容载入编辑区</Button>
-                  </div>
-                </>
-              )}
-            </WithSnapshot>
-          </Panel>
+            <div className="library lib-stack">
+              <WithSnapshot record={record} point={restorePoint}>
+                {(older) => {
+                  const differs = impact(type, previewValue, older)
+                  return (
+                    <>
+                      {differs ? (
+                        <>
+                          <div className="recovery-direction">
+                            当前编辑稿 <ArrowRight size={16} />
+                            {restore ? '所选版本' : '所选草稿'}
+                          </div>
+                          <Differences before={previewValue} after={older} type={type} />
+                        </>
+                      ) : (
+                        <p className="lib-note">所选内容与当前编辑稿一致，无需恢复。</p>
+                      )}
+                      <div className="actions restore-actions" data-fn>
+                        <Button type="button" variant="outline" onClick={cancelRestore}>
+                          {differs ? '取消' : '关闭并返回'}
+                        </Button>
+                        {differs && (
+                          <Button
+                            type="button"
+                            disabled={busy || !!warningPanel}
+                            onClick={() => takeSnapshot(older)}
+                          >
+                            {dirty ? '替换未保存的编辑稿' : '载入编辑稿'}
+                          </Button>
+                        )}
+                      </div>
+                    </>
+                  )
+                }}
+              </WithSnapshot>
+            </div>
+          </TaskDialog>
         )}
         <CheckedForm id="asset-properties" className="form-grid lib-meta" onSubmit={proceed}>
           <Field caption="资产名称">
@@ -903,6 +963,7 @@ function Editor({
             <>
               {savedPoints.length > 0 && (
                 <Select
+                  searchable
                   aria-label="草稿恢复点"
                   disabled={disabled}
                   value=""

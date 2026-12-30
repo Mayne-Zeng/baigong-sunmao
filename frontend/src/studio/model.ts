@@ -1,12 +1,13 @@
 import type { AssetInfo, Edition, Definition } from '@/product/model'
 export type FileEntry = { digest?: string; path: string; body: string; fileId: string }
 export type Revision = {
+  versionLabel?: string
   localBackup?: boolean
   digest?: string
   reason?: string
   author?: string
   created?: string
-  dependencies?: { assetId: string; revision: string; kind?: '运行必需' | '验证必需' | '说明引用' }[]
+  dependencies?: { assetId: string; versionLabel?:string; revision: string; kind?: '运行必需' | '验证必需' | '说明引用' }[]
   reproduction?: { order: string[]; checkedBy: string; proof: string }
   blocked?: boolean
   files?: FileEntry[]

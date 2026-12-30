@@ -103,7 +103,7 @@ export async function localAssetWrite(op: string, f: Fields, headers: Fields, in
     return write(op, root + '/revisions', {
       draftId: f.draftId, draftSeq: Number(f.draftSeq), manifestRef: f.contentRef,
       revision: String(Number(f.revision) + 1), digest: f.draftDigest,
-      dependencies: base.dependencies, reason: f.reason?.trim() || '核对工作稿后封存',
+      dependencies: base.dependencies.map(({assetId,revision,purpose,conditionRef,locatorRef})=>({assetId,revision,purpose,conditionRef,locatorRef})), reason: f.reason?.trim() || '修订了原件内容',changeKind:f.changeKind,
     }, '新修订已封存，原修订仍可查阅', id, seq)
   }
 

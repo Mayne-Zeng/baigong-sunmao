@@ -1,3 +1,4 @@
+import {nextVersion,firstVersion,versionPattern} from '@/shared/version'
 import { VersionField } from '@/work/Forms'
 import { FormArea, FormInput } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
@@ -291,6 +292,9 @@ function Improvements({
             parts: JSON.stringify(c.parts.map((x) => x.text)),
           }
           const target = sources[0]
+          const product=nav.data?.products.find(x=>x.releases.some(r=>r.id===c.target))
+          const suggested=target&&versionPattern.test(target.target)?
+            nextVersion(target.target,'feature',product?[...product.releases,...product.drafts].map(row=>row.label):[]):firstVersion
           const shifted =
             target &&
             !c.draft &&
@@ -368,7 +372,7 @@ function Improvements({
                         </label>
                       ))}
                     <Input name="reason" label="采纳理由" />
-                    <VersionField label="新稿版本" />
+                    <VersionField key={c.target} label="新稿版本" value={suggested} />
                   </CommandForm>
                   <CommandForm op="returnCandidate" data={data} label="退回候选">
                     <Input name="reason" label="退回理由" />

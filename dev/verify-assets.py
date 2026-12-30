@@ -189,7 +189,7 @@ def exercise(a,b,sql,admin,secret,primary,secondary):
     check(not lead.call("assets?filterRef="+other)["items"],"product scope")
     check(member.call("assets/search",dict(term="人数上限",scopeRef=p))["items"][0]["id"]==x,"search body")
     check(len(peer.call("assets/search",dict(term="知识",scopeRef=p))["items"])==1,"authorized category")
-    check(peer.call(path+"/revisions/1")["dependencies"]==edges,"three dependency types")
+    check(peer.call(path+"/revisions/1")["dependencies"]==[dict(e,versionLabel="V1.0.0") for e in edges],"three dependency types")
     member.call(path+"/drafts",dict(baseRev="1"),seq=1,key=key(),error=missing)
     print("R02a: eight categories, UTF-8, product and file scope, search and fixed dependencies passed",flush=True)
 
@@ -210,7 +210,7 @@ def exercise(a,b,sql,admin,secret,primary,secondary):
     race(sql,(lambda:update(2,error=(503,"AUDIT_UNAVAILABLE")),True),lambda:update(2,node=b))
     recovered=peer.call(draft,dict(action="restore",pointId="2"),seq=3,key=key())
     check(recovered["seq"]==4 and lead.call(draft)["contentRef"]==m["id"],"recovery")
-    seal=dict(draftId=d,draftSeq=4,manifestRef=m["id"],reason="更新说明",dependencies=edges)
+    seal=dict(changeKind="patch",draftId=d,draftSeq=4,manifestRef=m["id"],reason="更新说明",dependencies=edges)
     lead.call(path+"/revisions",dict(seal,draftSeq=2),seq=2,key=key(),error=stale)
     lead.call(path+"/revisions",dict(seal,draftSeq=3,manifestRef=m2["id"]),seq=2,key=key(),error=stale)
     k=key()
@@ -223,9 +223,10 @@ def exercise(a,b,sql,admin,secret,primary,secondary):
     rework,restored_files=plan(lead,skill,"使用说明",entries[1:])
     restored=lead.call(path+"/drafts",dict(baseRev="1",contentRef=rework["id"]),key=key(),seq=3)
     check(lead.call("asset-drafts/"+restored["id"])["baseRev"]=="1","historic base")
-    latest=lead.call(path+"/revisions",dict(seal,draftId=restored["id"],draftSeq=1,manifestRef=rework["id"]),
+    latest=lead.call(path+"/revisions",dict(seal,changeKind="major",draftId=restored["id"],draftSeq=1,manifestRef=rework["id"]),
         key=key(),seq=4)
-    check(latest["revision"]=="3" and lead.call(path+"/revisions/3")["dependencies"]==edges,"historic edges")
+    check(latest["revision"]=="3" and lead.call(path+"/revisions/3")["dependencies"]==[dict(e,versionLabel="V1.0.0") for e in edges],"historic edges")
+    check([v["versionLabel"] for v in lead.call(path)["revisions"]]==["V1.0.0","V1.0.1","V2.0.0"],"product release labels")
     check(peer.call("commands/lookup",dict(key=k,operationId="revise",scope=skill))["result"]==result,"fixed replay with new head")
     check(lead.call(path+"/revisions/2/original")["content"]["index.md"]=="新的说明","fixed v2")
     print("Historical editing, inherited edges and fixed seal receipt after next revision passed")
@@ -281,7 +282,8 @@ def exercise(a,b,sql,admin,secret,primary,secondary):
     return p
 
 
-def upgrade(previous):
+def upgrade(previous, personal=False):
+    library=runpy.run_path(str(Path(__file__).with_name("verify-library.py")))
     home=Path.cwd()/".local"
     home.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=home) as tmp,h["database"]() as (query,mapped,owner,runtime),contextlib.ExitStack() as stack:
@@ -340,20 +342,42 @@ def upgrade(previous):
             admin.call(path,error=missing,node=url)
             return [c.call(endpoint,node=url) for endpoint in
                 (path,r1,r1+"/original",path+"/revisions/2/original","asset-drafts/"+pending["id"])]
+        if personal:
+            body=library['doc']('01.01','迁移样本','首版原文')
+            token=key()
+            receipt=c.call("library",body,key=token)
+            asset="library/"+receipt["id"]
+            old_point=c.call(asset+"/points/1")
         before=read(old)
         check(before[1]["backup"] and before[2]["content"]["index.md"]=="原产品第一版","V3 fixed source")
         run(*java,"identity-migrate",env=migrate)
         run(*java,"identity-validate",env=migrate)
         current=node("v4")
-        check(read(current)==before and read(old)==before,"V3 full history and owner unchanged")
-        check(not c.call("library",node=current)["items"],"no reassignment to personal assets")
+        def compatible():
+            result=read(current)
+            check(result[0].pop("versionLabel")=="V1.1.0","existing product label")
+            check([item.pop("versionLabel") for item in result[0]["revisions"]]==["V1.0.0","V1.1.0"],"prior revisions")
+            return result
+        check(compatible()==before and read(old)==before,"full history and owner unchanged")
+        if personal:
+            new_point=c.call(asset+"/points/1",node=current)
+            check(new_point.pop("versionLabel")=="V1.0.0" and new_point==old_point,"frozen initial content")
+            check(c.call("library",body,key=token,node=current)==receipt,"same prior creation receipt")
+            new=dict(body,changeKind="major",reason="",description="结构调整")
+            c.call(asset+"/points",new,key=key(),seq=1,node=current)
+            check(c.call(asset+"/points/2",node=old)["version"]==2,"legacy read after major")
+            c.call(asset+"/points",dict(body,description="旧应用追加"),key=key(),seq=2,node=old)
+            check(c.call(asset,node=current)["points"][0]["versionLabel"]=="V2.1.0","legacy increment after major")
+            print("PASS V4 to V5 immutable history and replay, mixed writers after major",flush=True)
+        else:
+            check(not c.call("library",node=current)["items"],"no reassignment to personal assets")
         replacement=manifest("旧应用回退后仍能写稿",old)
         updated=c.call("asset-drafts/"+pending["id"],dict(action="save",reason="manual",contentRef=replacement),
                        key=key(),seq=pending["seq"],node=old)
         check(updated["seq"]==2 and c.call("asset-drafts/"+pending["id"],node=current)["contentRef"]==replacement,
               "V3 writer and V4 reader")
-        check(read(current)[:4]==before[:4],"no published changes on draft save")
-        print("PASS V3 to V4 existing owner, draft, revisions, backup, denied admin and old writer",flush=True)
+        check(compatible()[:4]==before[:4],"no published changes on draft save")
+        print("PASS legacy to V5 existing owner, draft, revisions, backup, denied admin and old writer",flush=True)
 
 
 def main():
@@ -424,6 +448,8 @@ def main():
 
 
 if __name__=="__main__":
+    if os.environ.get("SUNMAO_V4_JAR"):
+        upgrade(os.environ["SUNMAO_V4_JAR"],True)
     if os.environ.get("SUNMAO_V3_JAR"):
         upgrade(os.environ["SUNMAO_V3_JAR"])
     main()

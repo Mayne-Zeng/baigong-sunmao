@@ -59,7 +59,7 @@ def exercise(owner, stranger, admin, b=None):
         check(owner.call('library',body,key=command,node=b)==registered,'first replay')
         owner.call('library',{**body,'name':'同键异文'},key=command,error=(409,'KEY_CONFLICT'))
         entry = owner.call(url+'/points/1')
-        check(entry['content']==body['content'] and entry['version']==1, t+' first read')
+        check(entry['content']==body['content'] and entry['version']==1 and entry['versionLabel']=='V1.0.0', t+' first read')
         stranger.call(url,error=missing)
         admin.call(url+'/points/1',error=missing)
         check(revised!=example,t+' revised content')
@@ -91,7 +91,20 @@ def exercise(owner, stranger, admin, b=None):
     owner.call('library',doc('10.01','错误类型','xx'),key=key(),error=(400,'INVALID_INPUT'))
     ref=dict(asset=first,version=1,purpose='runtime')
     dependent=owner.call('library',{**simple,'links':[ref]},key=key())['id']
-    check(owner.call('library/'+dependent+'/points/1')['links'][0]['version']==1,'fixed target')
+    pinned=owner.call('library/'+dependent+'/points/1')['links'][0]
+    check(pinned['version']==1 and pinned['versionLabel']=='V1.0.0','fixed target')
+    fp='library/'+dependent+'/points'
+    for i,(level,label) in enumerate([('feature','V1.1.0'),('patch','V1.1.1'),('major','V2.0.0')],1):
+        change=dict(simple,description=level,changeKind=level,reason='')
+        token=key()
+        saved=owner.call(fp,change,seq=i,key=token)
+        owner.call(fp,dict(change,changeKind='major' if level!='major' else 'feature'),seq=i,key=token,
+                   node=b,error=(409,'KEY_CONFLICT'))
+        check(owner.call(fp,change,seq=i,node=b,key=token)==saved,'same release replay')
+        point=owner.call(fp+'/'+str(i+1),node=b)
+        check(point['versionLabel']==label and point['reason'],'version and fallback reason')
+        check(next(x for x in owner.call('library')['items'] if x['id']==dependent)['versionLabel']==label,'directory label')
+    print('PASS release increments, scope fingerprint, labels, fixed links and reason',flush=True)
     owner.call('library',{**simple,'links':[{**ref,'version':3}]},key=key(),error=(409,'DEPENDENCY_CONFLICT'))
     owner.call('library',{**simple,'links':[{**ref,'asset':independent}]},key=key(),error=missing)
     raw=b'\x00\xff\x02\x03'
@@ -136,6 +149,8 @@ def guards(owner, other, sql, b, race, primary, backup):
         return sql(statement,user="sunmao_identity",fail=error)
     for table in ['library_source','library_asset','library_snapshot','library_copy','library_origin','library_dependency']:
         run('DELETE FROM '+table, 'permission denied')
+    run("UPDATE library_snapshot SET change_kind='major'",'permission denied')
+    run("UPDATE asset_revision SET change_kind='major'",'permission denied')
     run('UPDATE library_source SET raw_size=0', 'permission denied')
     run('UPDATE library_snapshot SET frozen=false', 'incomplete or frozen')
     run("""INSERT INTO library_origin(org_id,owner_user_id,snapshot_id,source_id,created_by)
@@ -146,6 +161,18 @@ def guards(owner, other, sql, b, race, primary, backup):
     bad = doc('01.01','并发核验','初始值')
     ref=owner.call('library',bad,key=key())['id']
     path='library/'+ref
+    def receipt_count():
+        return sql("SELECT count(*) FROM audit_command WHERE action IN ('savePersonal','createPersonal')")
+    receipts=receipt_count()
+    objects=set(primary.iterdir())
+    points=owner.call(path)['points']
+    invalid=(400,'INVALID_INPUT')
+    owner.call('library',dict(bad,changeKind='feature'),key=key(),error=invalid)
+    owner.call(path+'/points',dict(bad,changeKind='patch',publish=False),key=key(),seq=1,error=invalid)
+    owner.call(path+'/points',dict(bad,changeKind='typo'),key=key(),seq=1,error=invalid)
+    check(set(primary.iterdir())==objects and owner.call(path)['points']==points and receipt_count()==receipts,
+          'invalid change kind must not stage bytes or allocate versions')
+    print('PASS invalid release levels leave volume and snapshots unchanged', flush=True)
     stale=(412,'VERSION_CHANGED')
     failed=(503,'AUDIT_UNAVAILABLE')
     def save(seq, publish, **kwargs):

@@ -6,6 +6,7 @@ import { useWork } from '@/work/Session'
 import { initialContent, types } from '../typed'
 
 export type Summary = {
+  versionLabel?: string
   id: string
   name: string
   description: string
@@ -18,6 +19,7 @@ export type Summary = {
 }
 export type Catalog = { items: Summary[]; replica: boolean }
 export type Original = {
+  uploader?: string
   id: string
   path: string
   origin: string
@@ -43,9 +45,17 @@ export type Content = {
   files: Entry[]
   imports: { source: string; mapping: string }[]
 }
-export type Dependency = { asset: string; version: number; purpose: string; name?: string; type?: string }
+export type Dependency = {
+  versionLabel?: string
+  asset: string
+  version: number
+  purpose: string
+  name?: string
+  type?: string
+}
 export type Form = { name: string; description: string; content: Content; links: Dependency[] }
 export type Point = {
+  versionLabel?: string
   key: number
   version: number | null
   reason: string
@@ -78,6 +88,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     libraryKey?: string
     libraryDirect?: boolean
+    historyMode?: 'read' | 'info' | 'comparison'
+    historyBase?: string
     libraryCompare?: number
     libraryReturnVersion?: string
     libraryPath?: '/assets' | '/assets/products'

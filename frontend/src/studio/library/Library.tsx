@@ -1,3 +1,5 @@
+import { SourceDetails } from './SourceDetails'
+import { labelOf } from './Versions'
 import { useQuery } from '@tanstack/react-query'
 import { WorkSplit } from '@/components/ui/workspace'
 import { Download, ArrowRight } from 'lucide-react'
@@ -97,7 +99,6 @@ export function Sources({ onUse, disabled }: { onUse?: (item: Original) => void;
   const key = useViewKey()
   const path = useLocation({ select: (l) => l.pathname })
   const [filters, change] = useView(onUse ? 'choose-source' : 'source-list', { q: '', paging: firstPage })
-  const [selected, pick] = useState('')
   const [resume, remember] = useView('source-focus', '')
   const [busy, mark] = useState('')
   const [failure, fail] = useState('')
@@ -108,7 +109,9 @@ export function Sources({ onUse, disabled }: { onUse?: (item: Original) => void;
   if (!data || error) return <State error={error} retry={() => void refetch()} />
   const { rows, info } = paginate(
     data.items.filter((x) =>
-      (x.path + ' ' + x.origin).toLowerCase().includes(filters.q.trim().toLowerCase()),
+      (x.path + ' ' + x.origin + ' ' + (x.uploader ?? ''))
+        .toLowerCase()
+        .includes(filters.q.trim().toLowerCase()),
     ),
     filters.paging,
   )
@@ -120,10 +123,9 @@ export function Sources({ onUse, disabled }: { onUse?: (item: Original) => void;
           value={filters.q}
           onChange={(q) => {
             change({ q, paging: firstPage })
-            pick('')
           }}
           label="搜索原始资料"
-          placeholder="搜索文件名或来源"
+          placeholder="搜索文件名、来源或上传人"
         />
         <span className="lib-note">{info.total} 份原件</span>
       </div>
@@ -138,7 +140,8 @@ export function Sources({ onUse, disabled }: { onUse?: (item: Original) => void;
                 <tr>
                   <th>文件名</th>
                   <th>来源</th>
-                  <th>接收时间</th>
+                  <th>上传人</th>
+                  <th>上传时间</th>
                   <th>大小</th>
                   <th>操作</th>
                 </tr>
@@ -149,19 +152,11 @@ export function Sources({ onUse, disabled }: { onUse?: (item: Original) => void;
                     <td>
                       <div className="lib-name">
                         <FileText size={17} />
-                        <button
-                          className="lib-title-link"
-                          aria-expanded={selected === x.id}
-                          data-fn-tip="查看文件摘要"
-                          onClick={() => pick(selected === x.id ? '' : x.id)}
-                          type="button"
-                        >
-                          {x.path}
-                        </button>
+                        <SourceDetails source={x} />
                       </div>
-                      {selected === x.id && <small className="lib-digest">SHA-256　{x.sha}</small>}
                     </td>
                     <td>{x.origin}</td>
+                    <td>{x.uploader || '未记录'}</td>
                     <td>{date(x.received)}</td>
                     <td>{size(x.size)}</td>
                     <td>
@@ -228,7 +223,6 @@ export function Sources({ onUse, disabled }: { onUse?: (item: Original) => void;
             info={info}
             change={(paging) => {
               change({ ...filters, paging })
-              pick('')
             }}
           />
         </div>
@@ -318,7 +312,7 @@ export function Library({
       ...x,
       legacy: false,
       origin: '个人',
-      versionText: x.version ? 'V' + x.version : '草稿',
+      versionText: x.version ? labelOf(x) : '草稿',
       group: x.type.slice(0, 2),
       category: typeName(x.type),
       product: '',
@@ -346,7 +340,7 @@ export function Library({
         product: x.productIds?.[0] ?? '',
         origin: nav.data?.products.find((p) => p.id === x.productIds?.[0])?.name ?? '所属产品',
         category: kinds[x.category],
-        versionText: 'V' + x.revision,
+        versionText: labelOf(x),
         version: Number(x.revision),
         saved: '',
       })),
@@ -458,6 +452,7 @@ export function Library({
             {byProduct ? (
               <>
                 <Select
+                  searchable
                   aria-label="按产品筛选"
                   value={product}
                   onValueChange={(v) => {
@@ -487,6 +482,7 @@ export function Library({
               </>
             ) : (
               <Select
+                searchable
                 aria-label="筛选二级类型"
                 value={kind}
                 onValueChange={(v) => {
@@ -495,12 +491,18 @@ export function Library({
                 }}
               >
                 <option value="">全部类型</option>
-                {types
-                  .filter((x) => !category || x.category === category)
-                  .map((x) => (
-                    <option value={x.id} key={x.id}>
-                      {x.name}
-                    </option>
+                {categories
+                  .filter((group) => !category || category === group.id)
+                  .map((group) => (
+                    <optgroup key={group.id} label={group.id + '  ' + group.name}>
+                      {types
+                        .filter((item) => item.category === group.id)
+                        .map((item) => (
+                          <option key={item.id} value={item.id} data-detail={item.id}>
+                            {item.name}
+                          </option>
+                        ))}
+                    </optgroup>
                   ))}
               </Select>
             )}

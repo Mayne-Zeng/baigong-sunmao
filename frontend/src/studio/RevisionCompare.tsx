@@ -27,7 +27,7 @@ export function RevisionCompare({ id, previous, current }: { id: string; previou
       <div className="revision-pair">
         {[before, current].map((rev) => (
           <div key={rev.revision}>
-            <b>v{rev.revision}</b>
+            <b>{rev.versionLabel??'v'+rev.revision}</b>
             <pre>{rev.body}</pre>
           </div>
         ))}

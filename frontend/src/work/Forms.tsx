@@ -1,3 +1,4 @@
+import {canonicalVersion,firstVersion,versionChecks} from '@/shared/version'
 import * as Popover from '@radix-ui/react-popover'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Ellipsis, UserRoundCog, PackageCheck, X } from 'lucide-react'
@@ -51,6 +52,7 @@ export function CommandForm({
   disabled?: boolean
   onSaved?: (submitted: Fields) => void
 }) {
+  const createsVersion=['createEdition','createProduct','adopt'].includes(op)
   const fieldId = useId()
   const edit = useContext(DraftEdits)
   const baseline = useRef('')
@@ -86,13 +88,14 @@ export function CommandForm({
       onEdit={clearIssue}
       serverIssue={serverIssue}
       onFields={edit ? observe : undefined}
-      checks={checks}
+      checks={createsVersion?{...checks,...versionChecks}:checks}
       data-operation={op}
       className={primary ? 'actions command command-primary' : 'actions command'}
       onSubmit={async (form) => {
         if (disabled || busy) return
         const submitted = fields(form)
         const values = { ...data, ...submitted, ...(alternate.current ? secondary?.data : {}) }
+        if (createsVersion && values.version) values.version=canonicalVersion(values.version)
         if (askBeforeSubmit && !(await askBeforeSubmit(values))) return
         await run(op, values, () => {
           if (form.isConnected && JSON.stringify(fields(form)) === JSON.stringify(submitted)) {
@@ -100,7 +103,7 @@ export function CommandForm({
             if (edit) baseline.current = JSON.stringify(fields(form))
             edit?.(fieldId, false)
           }
-          onSaved?.(submitted)
+          onSaved?.(op==='createEdition'?values:submitted)
         })
       }}
     >
@@ -244,15 +247,16 @@ function Support({ id, productId }: { id: string; productId: string }) {
 export function VersionField({
   label = '目标版本',
   value,
-  change,
+  change,disabled,
 }: {
+  disabled?:boolean
   label?: string
   value?: string
   change?: (v: string) => void
 }) {
   return (
     <Input
-      name="version"
+      name="version" disabled={disabled}
       label={label}
       value={value}
       onValueChange={change}
@@ -278,7 +282,7 @@ export function useOpenEdition(productId: string) {
     if (!live.current) return
     const draft = result.data?.products
       .find((x) => x.id === productId)
-      ?.drafts.find((d) => d.label === version)
+      ?.drafts.find((d) => canonicalVersion(d.label)===canonicalVersion(version))
     if (!draft || result.error) return setFailed(version)
     void navigate({ to: '/editions/$draftId', params: { draftId: draft.id } })
   }
@@ -319,7 +323,7 @@ export function FirstEdition({ p }: { p: Product }) {
             data={{ productId: p.id, seq: String(p.seq) }}
             onSaved={(f) => void open(f.version!)}
           >
-            <VersionField value="V1.0" />
+            <VersionField value={firstVersion} />
           </CommandForm>
         )}
         {recovery}

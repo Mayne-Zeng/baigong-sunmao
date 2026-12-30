@@ -1,3 +1,4 @@
+import {firstVersion,checkVersion} from '../src/shared/version.ts'
 import { randomUUID } from 'node:crypto'
 import type { Edition, Product } from '../src/product/model.ts'
 import { canOwnProduct, type Fields, type Person } from '../src/work/types.ts'
@@ -101,8 +102,9 @@ export function saveProduct(db: Workspace, a: Person, f: Fields, create: boolean
   check(!p.releases.length || (department && team), '已发布产品需保留归属部门和维护团队')
   const info = { id, scope, department, team, lead }
   if (create) {
-    const version = (f.version ?? 'V1.0').trim()
-    check(/^V\d+\.\d+$/.test(version), '初始版本号形如 V1.0')
+    const version = (f.version ?? firstVersion).trim()
+    const issue=checkVersion(version)
+    check(!issue, issue)
     p.mode = mode
     db.products.unshift(p)
     db.summaries.push(info)

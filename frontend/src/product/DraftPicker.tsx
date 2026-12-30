@@ -1,10 +1,11 @@
+import { canonicalVersion, versionChecks } from '@/shared/version'
+import { NextVersion } from './NextVersion'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { FilePenLine, ChevronRight, X } from 'lucide-react'
 import { useAction } from '@/work/Session'
 import { useNavigation } from '@/shared/navigation'
-import { VersionField } from '@/work/Forms'
 import { Form } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Feedback } from '@/components/ui/feedback'
@@ -14,14 +15,13 @@ export function DraftPicker({ view, focus, close }: { view: Props; focus: Focus;
   const p = view.product,
     nav = useNavigation(),
     navigate = useNavigate()
-  const [major, minor] = view.edition.version.split('.')
-  let n =
-    Number.isSafeInteger(Number(minor)) && Number(minor) < Number.MAX_SAFE_INTEGER - 10000
-      ? Number(minor) + 1
-      : 1
-  const reserved = new Set([...p.releases, ...p.drafts].map((row) => row.label))
-  while (reserved.has(major + '.' + n)) n++
-  const [version, change] = useState(major + '.' + n)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
   const [lost, missing] = useState('')
   const { busy, run, button, notice, clear } = useAction()
   const enter = (id: string) =>
@@ -35,7 +35,10 @@ export function DraftPicker({ view, focus, close }: { view: Props; focus: Focus;
   const name = view.dir.definitions.find((x) => x.id === cap?.definitionRef)?.name
   const openSaved = async (v: string) => {
     const result = await nav.refetch()
-    const row = result.data?.products.find((x) => x.id === p.id)?.drafts.find((x) => x.label === v)
+    if (!alive.current) return
+    const row = result.data?.products
+      .find((x) => x.id === p.id)
+      ?.drafts.find((x) => canonicalVersion(x.label) === v)
     if (row && !result.error) await enter(row.id)
     else missing(v)
   }
@@ -87,22 +90,27 @@ export function DraftPicker({ view, focus, close }: { view: Props; focus: Focus;
           ) : (
             <Form
               className="draft-create"
+              checks={versionChecks}
               onEdit={clear}
-              onSubmit={async () => {
-                if (
-                  release &&
-                  (await run('createEdition', {
-                    productId: p.id,
-                    seq: String(p.seq),
-                    version: version.trim(),
-                    parent: release.id,
-                  }))
-                )
-                  await openSaved(version.trim())
+              onSubmit={async (form) => {
+                const version = canonicalVersion(String(new FormData(form).get('version') ?? ''))
+                if (release)
+                  await run(
+                    'createEdition',
+                    {
+                      productId: p.id,
+                      seq: String(p.seq),
+                      version,
+                      parent: release.id,
+                    },
+                    () => {
+                      if (alive.current) void openSaved(version)
+                    },
+                  )
               }}
             >
               <h3>从 {view.edition.version} 新建</h3>
-              <VersionField value={version} change={change} />
+              <NextVersion current={view.edition.version} product={p} busy={busy} onEdit={clear} />
               {notice}
               <div className="modal-footer">
                 <Dialog.Close asChild>

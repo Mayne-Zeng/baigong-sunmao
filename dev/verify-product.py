@@ -231,6 +231,8 @@ def exercise(a, b, sql, admin, secret):
         created_by,updated_by FROM product_edition WHERE product_id<>(SELECT id FROM product WHERE public_id='"""+p+"') LIMIT 1",
         fail="foreign key")
     second = change(lead,"/editions",dict(parent=draft,version="V2.0"))["id"]
+    for same in ("V2.0.0","V02.00.0"):
+        change(lead,"/editions",dict(parent=draft,version=same),error=duplicate)
     check(lead.call("editions/"+second)["definitions"][0]["capabilityId"]==cap,"inherited identity")
     check(lead.call("editions/"+second)["definitions"][0]["sources"]==["手动录入","个人想法"],
           "inherited both sources")

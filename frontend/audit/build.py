@@ -43,6 +43,7 @@ extra = {"Z01":"统一工作台首页分组、回流展开及项目入口","Z02"
 extra["M02"] = "本地账号模式 · 合成账号和 PostgreSQL · dev/verify-product.py 与 frontend/identity/product.mjs"
 extra["M03"] = "本地账号与独立开发卷 · dev/verify-assets.py 和 frontend/identity/assets.mjs"
 extra["N03"] = "M03 重验 · dev/verify-library.py、frontend/identity/library.mjs 与 typed 组件逐型回归"
+extra["VR5"] = "资产截图反馈 · 三段版号、原件详情与版本历史"
 extra["UX3"] = "资产中心 PC 体验 · 账号模式和 1024/1440 走查"
 keys = set()
 for r in catalog:
@@ -71,6 +72,8 @@ for key, title in extra.items():
         extra[key] += " · 见 docs/roadmap/m03/README.md"
     elif key == "N03" and (ROOT.parent/"identity/library.mjs").is_file() and (ROOT.parent.parent/"dev/verify-library.py").is_file():
         extra[key] += " · 本地身份模式，原八类测试独立保留"
+    elif key == "VR5" and all((ROOT.parent/"identity"/name).is_file() for name in ("library.mjs","assets.mjs","product.mjs")):
+        extra[key] += " · dev/verify-assets.py、dev/verify-product.py 和 PC 交互复验"
     elif key == "UX3" and all((ROOT.parent/"identity"/name).is_file() for name in ("library.mjs","assets.mjs")):
         extra[key] += " · frontend/identity/library.mjs、assets.mjs 和 DESIGN.md"
     elif key == "U01" and (OUT/'onsite.md').is_file():

@@ -392,12 +392,12 @@ it('同一负责人从创建产品、首发、项目授权回传到采纳复测�
   const project = db.projects.list.at(-1)!
   const id = project.id
   act('bindTask', { id, task: 'task-same-product' })
-  act('recordLoad', { id, version: 'V1.0', refs: release.releaseId, modules: project.modules!.join('~') })
+  act('recordLoad', { id, version: 'V1.0.0', refs: release.releaseId, modules: project.modules!.join('~') })
   act('grantMcp', { id, consent: 'on', write: 'on' })
   act('submit_confirmed_result', {
     id,
     asset,
-    target: 'V1.0',
+    target: 'V1.0.0',
     confirm: 'on',
     share: 'on',
     event: 'case-same-product',

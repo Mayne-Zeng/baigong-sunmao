@@ -372,7 +372,7 @@ function Library({
                   <button type="button" className="candidate-name" data-fn-tip="预览这份原件">
                     <strong>{item.name}</strong>
                     <small>
-                      {kindNames[item.category]} · V{item.revision}
+                      {kindNames[item.category]} · {item.versionLabel??'V'+item.revision}
                     </small>
                   </button>
                 </AssetPreview>
@@ -403,7 +403,7 @@ function Library({
                     <button type="button" className="candidate-name" data-fn-tip="预览待引入的原件">
                       {a.name}　
                       <small>
-                        {kindNames[a.category]} · {a.revision}
+                        {kindNames[a.category]} · {a.versionLabel??a.revision}
                       </small>
                     </button>
                   </AssetPreview>
@@ -508,7 +508,7 @@ function Library({
                           </AssetPreview>
                         </td>
                         <td>
-                          {a.revision}
+                          {a.versionLabel??a.revision}
                           {standalone && <small>本稿 {pin.revision}</small>}
                         </td>
                         <td>

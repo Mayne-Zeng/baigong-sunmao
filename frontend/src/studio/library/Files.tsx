@@ -84,8 +84,8 @@ export function FilesEditor({
   async function read(signal: AbortSignal, id: string, unpack = false) {
     const source = await getSource(id, signal, unpack)
     signal.throwIfAborted()
-    const { path, origin, received, size, sha } = source
-    remember({ id, path, origin, received, size, sha })
+    const { path, origin, received, size, sha, uploader } = source
+    remember({ id, path, origin, received, size, sha, uploader })
     return source
   }
   useEffect(() => {
@@ -559,6 +559,7 @@ export function FilesEditor({
         )}
         {mode === 'write' && value.files.length > 1 && (
           <Select
+            searchable
             aria-label="默认入口"
             disabled={lock}
             value={value.entry}

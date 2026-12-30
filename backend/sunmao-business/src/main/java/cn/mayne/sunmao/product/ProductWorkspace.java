@@ -321,8 +321,8 @@ public final class ProductWorkspace implements WorkspaceDomain {
             return new Profile(name,area,mode,optional(body,"department",100),optional(body,"team",100),optional(body,"lead",100));
         }
         private String label() {
-            String label = body.containsKey("version") ? text(body,"version") : "V1.0";
-            require(label.length()<=160 && label.matches("V[0-9]+[.][0-9]+"),INVALID_INPUT);
+            String label = body.containsKey("version") ? text(body,"version") : "V1.0.0";
+            require(label.length()<=160 && label.matches("V[0-9]+[.][0-9]+([.][0-9]+)?"),INVALID_INPUT);
             return label;
         }
         private Map<String,Object> create() {

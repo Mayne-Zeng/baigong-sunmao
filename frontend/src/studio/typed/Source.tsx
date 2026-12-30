@@ -1,7 +1,6 @@
 import { Bold, Code, Heading2, Italic, List, Quote, Columns2 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
-import Markdown from 'react-markdown'
-import gfm from 'remark-gfm'
+import { MarkdownBody } from '@/components/ui/markdown'
 import { Button } from '@/components/ui/button'
 import { Feedback } from '@/components/ui/feedback'
 import { FormArea } from '@/components/ui/form'
@@ -133,7 +132,7 @@ export function Prose({ text }: { text: string }) {
     )
   const titles = text.split(/\r?\n/).filter((line) => /^#{1,4} +/.test(line))
   return (
-    <article className="typed-prose">
+    <MarkdownBody text={text}>
       {titles.length > 1 && (
         <details>
           <summary>章节目录 · {titles.length}</summary>
@@ -156,17 +155,7 @@ export function Prose({ text }: { text: string }) {
           </ol>
         </details>
       )}
-      <Markdown
-        remarkPlugins={[gfm]}
-        skipHtml
-        components={{
-          img: ({ alt }) => <span>〔图片 · {alt || '请查看原件'}〕</span>,
-          a: ({ children }) => <span>{children}</span>,
-        }}
-      >
-        {text}
-      </Markdown>
-    </article>
+    </MarkdownBody>
   )
 }
 
@@ -195,14 +184,20 @@ export function SourceReader({ type, value }: SourceProps) {
   const [raw, showRaw] = useState(false)
   return (
     <div className="typed-root typed-document">
-      <div className="typed-modes">
-        <button type="button" aria-pressed={!raw} onClick={() => showRaw(false)}>
-          预览
+      {type === '01.01' ? (
+        <button type="button" className="link source-toggle" aria-pressed={raw} onClick={() => showRaw(!raw)}>
+          {raw ? '返回排版' : '查看源码'}
         </button>
-        <button type="button" aria-pressed={raw} onClick={() => showRaw(true)}>
-          源码
-        </button>
-      </div>
+      ) : (
+        <div className="typed-modes">
+          <button type="button" aria-pressed={!raw} onClick={() => showRaw(false)}>
+            预览
+          </button>
+          <button type="button" aria-pressed={raw} onClick={() => showRaw(true)}>
+            源码
+          </button>
+        </div>
+      )}
       {raw ? <pre>{value}</pre> : sourceView(type, value)}
     </div>
   )

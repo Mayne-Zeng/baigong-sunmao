@@ -1,8 +1,10 @@
 import { useFieldIssue } from './form'
+import * as Popover from '@radix-ui/react-popover'
 import * as Picker from '@radix-ui/react-select'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import {
   Fragment,
+  useId,
   Children,
   isValidElement,
   useEffect,
@@ -21,6 +23,7 @@ type Props = {
   defaultValue?: string | number
   name?: string
   field?: boolean
+  searchable?: boolean
   className?: string
   disabled?: boolean
   tip?: string
@@ -71,6 +74,7 @@ function Control({
   required,
   className,
   tip,
+  searchable,
   'aria-label': label,
 }: Props & { id?: string }) {
   const items = choices(children)
@@ -107,6 +111,63 @@ function Control({
   useEffect(() => {
     if (inactive) toggle(false)
   }, [inactive])
+
+  if (searchable && items.length > 8) {
+    return (
+      <>
+        {name && <input type="hidden" name={name} value={current} disabled={inactive} />}
+        <Popover.Root modal open={open && !inactive} onOpenChange={toggle}>
+          <Popover.Trigger asChild>
+            <button
+              ref={trigger}
+              type="button"
+              role="combobox"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              className={cn('select-trigger', className)}
+              id={id}
+              data-value={current}
+              disabled={inactive}
+              aria-label={label}
+              aria-required={required}
+              {...check}
+              data-fn-tip={tip}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  toggle(true)
+                }
+              }}
+            >
+              <span>{selected?.label || '暂无可选项'}</span>
+              <ChevronDown size={16} aria-hidden />
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              className="select-menu search-options"
+              align="start"
+              sideOffset={5}
+              collisionPadding={12}
+              aria-label={label + '的选项'}
+            >
+              <OptionSearch
+                items={items}
+                current={current}
+                label={label}
+                pick={(raw) => {
+                  if (value === undefined) set(raw)
+                  toggle(false)
+                  onValueChange?.(raw)
+                }}
+              />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        {hint}
+      </>
+    )
+  }
 
   return (
     <Picker.Root
@@ -202,5 +263,101 @@ function Control({
         </Picker.Content>
       </Picker.Portal>
     </Picker.Root>
+  )
+}
+
+function OptionSearch({
+  items,
+  current,
+  label,
+  pick,
+}: {
+  items: Choice[]
+  current: string
+  label: string
+  pick: (v: string) => void
+}) {
+  const listId = useId()
+  const [query, search] = useState('')
+  const [focus, highlight] = useState(current)
+  const term = query.trim().toLowerCase()
+  const rows = items.filter(
+    (x) => !term || [x.label, x.detail, x.group].some((part) => part?.toLowerCase().includes(term)),
+  )
+  const available = rows.filter((x) => !x.disabled)
+  const active = available.find((x) => x.value === focus) ?? available[0]
+  const index = rows.findIndex((x) => x === active)
+  const optionId = index >= 0 ? listId + '-' + index : undefined
+  useLayoutEffect(() => {
+    if (optionId) document.getElementById(optionId)?.scrollIntoView?.({ block: 'nearest' })
+  }, [optionId, query])
+  return (
+    <>
+      <div className="search-options-field">
+        <input
+          aria-label={'搜索' + label}
+          role="combobox"
+          autoComplete="off"
+          aria-autocomplete="list"
+          aria-expanded
+          aria-controls={listId}
+          aria-activedescendant={optionId}
+          placeholder="输入名称或关键词"
+          value={query}
+          onChange={(e) => {
+            search(e.target.value)
+            highlight('')
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              if (active) pick(active.value)
+              return
+            }
+            if (!active || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+            e.preventDefault()
+            const i = available.indexOf(active)
+            highlight(
+              available[(i + available.length + (e.key === 'ArrowDown' ? 1 : -1)) % available.length]!.value,
+            )
+          }}
+        />
+      </div>
+      <div id={listId} role="listbox" aria-label={label} className="search-option-list">
+        {rows.map((row, i) => (
+          <Fragment key={row.value}>
+            {row.group && rows[i - 1]?.group !== row.group && <div className="select-group">{row.group}</div>}
+            <div
+              role="option"
+              aria-label={row.label}
+              id={listId + '-' + i}
+              aria-selected={current === row.value}
+              data-state={current === row.value ? 'checked' : 'unchecked'}
+              data-highlighted={i === index ? '' : undefined}
+              aria-disabled={!!row.disabled}
+              data-disabled={row.disabled ? '' : undefined}
+              className="select-option"
+              data-value={row.value}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (!row.disabled) pick(row.value)
+              }}
+            >
+              <span>
+                {row.label}
+                {row.detail && <small className="option-detail">{row.detail}</small>}
+              </span>
+              {row.value === current && (
+                <span>
+                  <Check size={15} />
+                </span>
+              )}
+            </div>
+          </Fragment>
+        ))}
+      </div>
+      {!rows.length && <p role="status">没有匹配项，请换个关键词</p>}
+    </>
   )
 }

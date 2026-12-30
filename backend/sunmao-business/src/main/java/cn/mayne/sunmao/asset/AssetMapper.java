@@ -27,7 +27,7 @@ public interface AssetMapper extends LibraryMapper {
     /** One query per authorized product. Group by asset after resolving the latest sealed manifest. */
     record CatalogRow(String ref,String name,String category,String owner,long seq,long number,boolean listed,
                       boolean draft,boolean backup,String digest,String fileRef,String path,String fileDigest,
-                      long bytes,String volume) {
+                      long bytes,String volume,String versionLabel) {
         File file() { return new File(fileRef,path,fileDigest,bytes,volume); }
     }
     @Select("""
@@ -39,11 +39,13 @@ public interface AssetMapper extends LibraryMapper {
                  AND d.status='editing') AS draft,
           EXISTS(SELECT 1 FROM asset_location l WHERE (l.org_id,l.product_id,l.asset_ref,l.revision_key)
                  =(a.org_id,a.product_id,a.public_id,r.revision_key) AND l.volume_ref=#{volume}::uuid) AS backup,
-          m.digest,s.public_id::text AS file_ref,f.relative_path,s.digest AS file_digest,s.byte_count,s.volume_ref::text
+          m.digest,s.public_id::text AS file_ref,f.relative_path,s.digest AS file_digest,s.byte_count,s.volume_ref::text,v.version_label
         FROM asset a JOIN iam_account u ON (a.org_id,a.created_by)=(u.org_id,u.id)
         JOIN LATERAL (SELECT revision_key,asset_manifest_id FROM asset_revision
                       WHERE (org_id,product_id,asset_ref)=(a.org_id,a.product_id,a.public_id)
                       AND frozen ORDER BY revision_key DESC LIMIT 1) r ON true
+        JOIN v_asset_version v ON (v.org_id,v.product_id,v.asset_ref,v.revision_key)
+            =(a.org_id,a.product_id,a.public_id,r.revision_key)
         JOIN asset_manifest m ON (m.org_id,m.product_id,m.asset_ref,m.id)
             =(a.org_id,a.product_id,a.public_id,r.asset_manifest_id)
         JOIN asset_file f ON (f.org_id,f.product_id,f.asset_ref,f.asset_manifest_id)
@@ -117,22 +119,28 @@ public interface AssetMapper extends LibraryMapper {
     int freezeManifest(long org,long id);
 
     record Revision(String id,long number,long manifest,String digest,String reason,String author,
-                    OffsetDateTime created,boolean backup) {}
+                    OffsetDateTime created,boolean backup,String versionLabel) {}
     @Select("""
         SELECT r.public_id::text,r.revision_key,m.id,m.digest,r.reason,u.display_name,r.created_at,
             EXISTS(SELECT 1 FROM asset_location l WHERE (l.org_id,l.product_id,l.asset_ref,l.revision_key)
-                =(r.org_id,r.product_id,r.asset_ref,r.revision_key) AND l.volume_ref=#{volume}::uuid)
+                =(r.org_id,r.product_id,r.asset_ref,r.revision_key) AND l.volume_ref=#{volume}::uuid),v.version_label
         FROM asset_revision r JOIN asset_manifest m ON (m.org_id,m.id)=(r.org_id,r.asset_manifest_id)
         JOIN iam_account u ON (u.org_id,u.id)=(r.org_id,r.created_by)
+        JOIN v_asset_version v ON (v.org_id,v.product_id,v.asset_ref,v.id)=(r.org_id,r.product_id,r.asset_ref,r.id)
         WHERE r.org_id=#{org} AND r.product_id=#{a.productId} AND r.asset_ref=#{a.ref}::uuid AND r.frozen
         ORDER BY r.revision_key
         """)
     List<Revision> revisions(long org,Asset a,String volume);
     @Insert("""
-        INSERT INTO asset_revision(org_id,product_id,asset_ref,public_id,revision_key,asset_manifest_id,reason,created_by)
-        VALUES(#{org},#{m.product},#{m.asset}::uuid,#{ref}::uuid,#{number},#{m.id},#{reason},#{actor})
+        INSERT INTO asset_revision(org_id,product_id,asset_ref,public_id,revision_key,asset_manifest_id,reason,change_kind,created_by)
+        VALUES(#{org},#{m.product},#{m.asset}::uuid,#{ref}::uuid,#{number},#{m.id},#{reason},#{level},#{actor})
         """)
-    int addRevision(long org,long actor,Manifest m,String ref,long number,String reason);
+    int addRevision(long org,long actor,Manifest m,String ref,long number,String reason,String level);
+    @Select("""
+        SELECT version_label FROM v_asset_version WHERE org_id=#{org} AND product_id=#{product}
+        AND asset_ref=#{ref}::uuid AND revision_key=#{number}
+        """)
+    String versionLabel(long org,long product,String ref,long number);
     record Edge(String assetId,String revision,String purpose,String conditionRef,String locatorRef) {}
     @Select("""
         SELECT target_asset_ref::text,target_revision_key::text,purpose,condition_ref,locator_ref

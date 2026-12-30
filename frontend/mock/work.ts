@@ -1,5 +1,5 @@
+import {canonicalVersion,checkVersion} from '../src/shared/version.ts'
 import { freezePublic, maintain, receiptSources, mayReadReceipt } from './draftAssets.ts'
-import { versionHint, versionPattern } from '../src/product/model.ts'
 import { initialRegistry, settingsOps, configure } from './settings.ts'
 import {
   canOwnProduct,
@@ -424,9 +424,10 @@ export function productWork(db: Workspace, a: Person, op: string, f: Fields) {
       return '已确认能力'
     }
     case 'createEdition': {
-      check(versionPattern.test(f.version ?? ''), versionHint)
+      const versionError=checkVersion(f.version??'')
+      check(!versionError,versionError)
       check(
-        f.version && !db.editions.some((e) => e.productId === p.id && e.version === f.version),
+        f.version && !db.editions.some((e) => e.productId === p.id && canonicalVersion(e.version)===canonicalVersion(f.version!)),
         '版本已存在',
         'DUPLICATE',
       )

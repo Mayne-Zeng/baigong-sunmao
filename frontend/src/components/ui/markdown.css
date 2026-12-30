@@ -1,0 +1,115 @@
+.markdown-body {
+  min-width: 0;
+  color: var(--color-ink);
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 20px 9px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.markdown-body h1 {
+  font-size: 25px;
+}
+.markdown-body h2 {
+  font-size: 21px;
+}
+.markdown-body h3 {
+  font-size: 18px;
+}
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+.markdown-body p {
+  margin: 0 0 12px;
+  white-space: normal;
+  color: inherit;
+  font-size: inherit;
+}
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 24px;
+  margin-block: 12px;
+}
+.markdown-body ul {
+  list-style: disc;
+}
+.markdown-body ol {
+  list-style: decimal;
+}
+.markdown-body .contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+.markdown-body blockquote {
+  margin-block: 15px;
+  padding: 3px 15px;
+  background: var(--tint);
+  border-left: 3px solid var(--jade);
+}
+.markdown-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+.markdown-body code {
+  font-size: 0.9em;
+  background: var(--paper);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.markdown-body pre {
+  padding: 13px 16px;
+  margin-block: 12px;
+  background: var(--paper);
+  border-radius: 8px;
+  overflow: auto;
+  white-space: pre;
+}
+.markdown-body pre code {
+  padding: 0;
+}
+.markdown-body a {
+  color: var(--jade);
+  text-decoration: underline;
+}
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 12px;
+}
+.markdown-body :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+  text-align: left;
+}
+.markdown-body th {
+  background: var(--tint);
+}
+.markdown-body hr {
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  margin-block: 16px;
+}
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body :is(h1, h2, h3, h4) {
+  scroll-margin-top: 130px;
+}
+.markdown-body table {
+  display: block;
+  overflow: auto;
+}
+.markdown-body button {
+  color: var(--jade);
+  text-align: left;
+}
+.markdown-body > details {
+  font-size: 14px;
+  color: var(--color-muted);
+  margin-bottom: 18px;
+}
+.markdown-body > details summary {
+  cursor: pointer;
+}

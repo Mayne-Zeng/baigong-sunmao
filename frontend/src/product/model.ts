@@ -1,8 +1,7 @@
 import { validId } from '../location.ts'
 import type { ReleaseLocation } from '@/location'
 
-export const versionPattern = /^V\d+\.\d+$/
-export const versionHint = '请按 V主版本.次版本 填写，例如 V1.0'
+export {versionPattern,versionHint} from '../shared/version.ts'
 export const kinds = {
   knowledge: '知识',
   model: '模型',
@@ -109,6 +108,7 @@ export function definitionFor(
   return definitions.find((d) => d.id === ref && (d.capabilityId ?? d.id) === id)
 }
 export type AssetInfo = {
+  versionLabel?: string
   owner?: string
   hasDraft?: boolean
   productIds?: string[]

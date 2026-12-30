@@ -15,7 +15,7 @@ it('本人存产品草稿不依赖认领，授权与产品信息修改不可混�
   expect(db.notes).toHaveLength(0)
   const item = () => navigation(db, owner).products.find((p) => p.id === productId)
   expect(item()).toMatchObject({ name: '电子发票', ownerRef: owner.id, scope: '开票与冲红', releases: [] })
-  expect(item()?.drafts[0]?.label).toBe('V1.0')
+  expect(item()?.drafts[0]?.label).toBe('V1.0.0')
   expect(() => execute(db, owner, 'createProduct', { productId: crypto.randomUUID(), name: '版本错误', scope: 'x', version: '1.0' }, 'bad', db.seq)).toThrow('V1.0')
   expect(navigation(db, other).products.some((p) => p.id === productId)).toBe(false)
   const edit = { ...draft, name: '票据管理', department: '财务', team: '业务组', seq: String(db.products.find((p) => p.id === productId)!.seq) }

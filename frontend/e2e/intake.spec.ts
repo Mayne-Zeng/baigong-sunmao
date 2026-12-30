@@ -14,7 +14,7 @@ test('非群组资料按出处准备、暂缓、裁定、补传和撤回', async
   const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
   await click('新建版本套餐')
   await click('建立工作稿')
-  await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
+  await expect(p.getByLabel('选择版本')).toHaveText('V1.0.0 · 工作稿')
   await openMaterials(p)
   const upload = p.getByLabel('选择资料', { exact: true })
   const doc = zipSync({
@@ -111,7 +111,7 @@ test('表格单元格、公式提示和 PDF 文字页可查原文，撤回后可
   const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
   await click('新建版本套餐')
   await click('建立工作稿')
-  await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
+  await expect(p.getByLabel('选择版本')).toHaveText('V1.0.0 · 工作稿')
   await openMaterials(p)
   const upload = p.getByLabel('选择资料', { exact: true })
   const sheet = zipSync({
@@ -148,7 +148,7 @@ test('负责人自主确认，取消整批协助入口，其他人不能复核�
   const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
   await click('新建版本套餐')
   await click('建立工作稿')
-  await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
+  await expect(p.getByLabel('选择版本')).toHaveText('V1.0.0 · 工作稿')
   await openMaterials(p)
   const docs = ['场景', '知识', '模型', '工程', '质量', '交付']
   await p
@@ -180,7 +180,7 @@ test('转交一项争议不扩大到整批或其他争议，撤回后原命令�
   const click = (name: string) => p.getByRole('button', { name, exact: true }).click()
   await click('新建版本套餐')
   await click('建立工作稿')
-  await expect(p.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
+  await expect(p.getByLabel('选择版本')).toHaveText('V1.0.0 · 工作稿')
   await openMaterials(p)
   await p
     .getByLabel('选择资料', { exact: true })

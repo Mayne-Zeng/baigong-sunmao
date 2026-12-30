@@ -259,7 +259,8 @@ public final class AssetWorkspace {
     }
     private void freeze(Manifest m,long n,String reason,List<Edge> edges) {
         String ref=uuid();
-        updated(db.addRevision(org,actor,m,ref,n,reason));
+        String level=ReleaseLevel.level(body,n>1);
+        updated(db.addRevision(org,actor,m,ref,n,reason.isBlank()?ReleaseLevel.summary(level):reason,level));
         int i=0;
         for (var e:edges) updated(db.addEdge(org,actor,m,n,++i,e));
         updated(db.freezeRevision(org,ref));
@@ -339,7 +340,9 @@ public final class AssetWorkspace {
         validate(m,a.category());
         if (body.containsKey("revision")) require(text("revision").equals(String.valueOf(a.latest()+1)),conflict);
         if (body.containsKey("digest")) require(m.digest().equals(text("digest")),conflict);
-        String reason=text("reason");
+        require(body.get("reason") instanceof String,INVALID_INPUT);
+        String reason=((String)body.get("reason")).strip();
+        require(reason.length()<=500 && !reason.contains("\0"),INVALID_INPUT);
         var edges=dependencies(m);
         require(edges.equals(db.edges(org,a,d.base())),DEPENDENCY_CONFLICT);
         if (!batch.ready()) return Map.of();
@@ -380,7 +383,7 @@ public final class AssetWorkspace {
         updated(db.listing(org,actor,a,p.seq()+1,listed,tx.trace()));
     }
 
-    private Map<String,Object> descriptor(Asset a,Access p,boolean draft) {
+    private Map<String,Object> descriptor(Asset a,Access p,boolean draft,String label) {
         boolean edit=p.editor() || a.owner().equals(tx.person());
         var result=new LinkedHashMap<String,Object>();
         result.put("id",a.ref());
@@ -389,6 +392,7 @@ public final class AssetWorkspace {
         result.put("owner",a.owner());
         result.put("category",a.category());
         result.put("revision",String.valueOf(a.latest()));
+        result.put("versionLabel",label);
         result.put("productIds",List.of(a.product()));
         result.put("shared",a.listed());
         result.put("listedIn",a.listed() ? List.of(a.product()) : List.of());
@@ -427,7 +431,7 @@ public final class AssetWorkspace {
                         first.seq(),first.number(),first.listed());
                 String title=a.name()+" "+a.ref()+" "+a.latest()+" "+CATEGORY_NAMES.get(a.category());
                 if (term.isEmpty() || title.toLowerCase(Locale.ROOT).contains(term) || !raw.isEmpty())
-                    items.add(descriptor(a,p,first.draft()));
+                    items.add(descriptor(a,p,first.draft(),first.versionLabel()));
             }
         }
         return Map.of("items",items,"unavailable",missing);
@@ -459,9 +463,9 @@ public final class AssetWorkspace {
             content(a,r);
             if (!batch.ready()) return Map.of();
             var d=editable(a) ? db.openDraft(org,a.ref()) : null;
-            var info=descriptor(a,access(a.product()),d!=null);
+            var info=descriptor(a,access(a.product()),d!=null,list.getLast().versionLabel());
             info.put("revisions",list.stream().map(x->Map.of("revision",String.valueOf(x.number()),
-                    "reason",x.reason(),"author",x.author(),"created",x.created().toInstant().toString())).toList());
+                    "versionLabel",x.versionLabel(),"reason",x.reason(),"author",x.author(),"created",x.created().toInstant().toString())).toList());
             info.put("listings",db.listings(org,a));
             if (d!=null && r.number()==a.latest()) info.put("draftId",d.ref());
             info.put("canCopy",storage.replicated());
@@ -494,7 +498,9 @@ public final class AssetWorkspace {
                 "revision",text("revision"),"locationRef",r.id()),"fileRefs",files.stream().map(File::ref).toList(),
                 "content",raw);
         return Map.of("assetId",a.ref(),"revision",text("revision"),"digest",r.digest(),"sealed",true,
-                "files",files.stream().map(AssetWorkspace::entry).toList(),"dependencies",db.edges(org,a,r.number()),
+                "files",files.stream().map(AssetWorkspace::entry).toList(),"dependencies",db.edges(org,a,r.number()).stream().map(e->Map.of(
+                   "assetId",e.assetId(),"revision",e.revision(),"purpose",e.purpose(),"conditionRef",e.conditionRef(),
+                   "locatorRef",e.locatorRef(),"versionLabel",db.versionLabel(org,a.productId(),e.assetId(),number(e.revision())))).toList(),
                 "backup",r.backup());
     }
 }

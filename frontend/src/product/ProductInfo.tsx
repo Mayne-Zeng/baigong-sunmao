@@ -1,3 +1,4 @@
+import {firstVersion} from '@/shared/version'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useDiscard } from '@/components/ui/use-discard'
 import { useNavigate, useLocation } from '@tanstack/react-router'
@@ -35,7 +36,7 @@ const initialValues = (info?: ProductSummary): Values => ({
   department: info?.department ?? '',
   team: info?.team ?? '',
   lead: info?.lead ?? '',
-  version: 'V1.0',
+  version:firstVersion,
 })
 const emptyProduct = initialValues()
 const shortText = (value: string) => (value.length > 100 ? '最多输入 100 个字符' : undefined)

@@ -40,7 +40,7 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     await click('核对组合')
     await expect(p.getByText('当前组合核对通过')).toBeVisible()
     await fill('外部签收凭据', 'scope-service')
-    await fill('凭据版本', 'V1.0')
+    await fill('凭据版本', 'V1.0.0')
     await p.getByLabel('同时核对本期批准范围').check()
     await fill('外部范围依据', 'phase-1')
     for (const name of ['群组成员查询', '群组成员变更']) await pick(p.getByLabel(name + ' 本期处理'), 'build')
@@ -50,7 +50,7 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     await click('绑定任务')
     await p.locator('summary').filter({ hasText: '核对实装' }).click()
     const modules = await p.getByText(/^仓库与提交/).innerText()
-    await fill('实际加载版本', 'V1.0')
+    await fill('实际加载版本', 'V1.0.0')
     await fill('实际加载标识', first)
     await fill('实装模块与提交', modules.replace(/^仓库与提交\s*/, ''))
     await click('登记实装')
@@ -135,7 +135,7 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     expect((await (await fresh).json()).eligible).toBe(true)
     await click('确认发布')
     await expect(p).toHaveURL(new RegExp('/products/' + product + '/releases/'))
-    await expect(p.getByLabel('选择版本')).toHaveText('V1.1')
+    await expect(p.getByLabel('选择版本')).toHaveText('V1.1.0')
     second = new URL(p.url()).pathname.split('/')[4]!
     expect(second).toBeTruthy()
     expect(second).not.toBe(first)
@@ -205,7 +205,7 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     await expect(source).toContainText('1.0')
     await source.click()
     await expect(source.locator('..')).not.toContainText('满员后再读取当前人数')
-    await receive('群组服务复用项目', [second], ['V1.1'], 'next-task')
+    await receive('群组服务复用项目', [second], ['V1.1.0'], 'next-task')
     await p.getByRole('button', { name: /^引用资产/ }).click()
     await expect(source).toContainText('1.1')
     await source.click()
@@ -218,7 +218,7 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
     await p.getByText('关联实际执行的新增反例').click()
     for (const [key, value] of Object.entries({
       独立执行编号: 'exec-new-product',
-      原执行版本: 'V1.1',
+      原执行版本: 'V1.1.0',
       原任务标识: 'next-task',
       实际装配标识: second,
       '参与人账号，用逗号分开': 'product',
@@ -240,7 +240,7 @@ test.describe('产品负责人在同一个产品上完成首版、回传和再�
   })
 
   test('组合项目共用同一原件，按两个目标分别回传，撤一份后另一份可续办', async () => {
-    await receive('跨产品联合接收', [first, 'r2'], ['V1.0', 'V2.0'], 'merged-task')
+    await receive('跨产品联合接收', [first, 'r2'], ['V1.0.0', 'V2.0'], 'merged-task')
     await expect(p.locator('.facts-strip')).toContainText('统一工作台 V2.0')
     await expect(p.locator('.facts-strip')).toContainText('群组服务 V1.0')
     await pick(p.getByLabel('回传产品版本'), first)

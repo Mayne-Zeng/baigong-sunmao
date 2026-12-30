@@ -375,12 +375,15 @@ function Workspace({
   async function committed(result: Outcome, prefix = '') {
     const intent = pending.current
     if (intent?.op === 'startIntake') intent.complete?.(result.id)
-    else intent?.complete?.()
+    else if (intent?.op !== 'createEdition') intent?.complete?.()
     pending.current = null
     locate(undefined)
     fail('')
     show(prefix + result.message)
     await refresh()
+    // Both direct success and a recovered receipt must reopen the same draft.
+    // Refresh first so the lookup does not race workspace invalidation.
+    if (intent?.op === 'createEdition') intent.complete?.()
     return true
   }
   async function reconcile() {

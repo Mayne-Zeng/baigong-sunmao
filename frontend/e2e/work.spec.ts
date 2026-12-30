@@ -103,7 +103,7 @@ test('产品管理内新建直达初始工作稿，负责人可在页签内定�
   await press(page, '创建产品')
   await expect(page).toHaveURL(/\/editions\//)
   await expect(page.getByRole('heading', { name: '成员服务', exact: true })).toBeVisible()
-  await expect(page.getByLabel('选择版本')).toHaveText('V1.0 · 工作稿')
+  await expect(page.getByLabel('选择版本')).toHaveText('V1.0.0 · 工作稿')
   await expect(page.locator('header').first()).toContainText('产品管理')
   await press(page, '编辑基本信息')
   await fill(page, '业务范围', '群组内限定一主三副')
