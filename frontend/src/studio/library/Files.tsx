@@ -1,3 +1,5 @@
+import { inputFormat } from '../typed/writing'
+import { SourceEditor } from '../typed/Source'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileInput, FolderUp, Upload, Archive, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -127,6 +129,8 @@ export function FilesEditor({
   useEffect(() => status(loading || pending || mode !== 'write'), [loading, pending, mode, status])
   useEffect(() => () => status(false), [status])
   const active = value.files.find((f) => f.path === selected) ?? value.files[0]
+  const format =
+    active?.kind === 'text' ? inputFormat(type, active.path, active.path === value.entry) : undefined
   function selectMode(next: Mode) {
     choose(next)
     fail('')
@@ -593,7 +597,7 @@ export function FilesEditor({
                 <TypedEditor
                   modelFields={modelFields}
                   validation={validation}
-                  key={active.path}
+                  key={value.imports.length + ':' + active.path}
                   type={type}
                   value={active.body}
                   onChange={change}
@@ -635,6 +639,15 @@ export function FilesEditor({
                   </div>
                   {active.kind === 'binary' ? (
                     <p className="lib-note">此文件只能重新上传替换，原始文件与旧版本会保留。</p>
+                  ) : format ? (
+                    <SourceEditor
+                      key={active.path}
+                      type={format}
+                      fileLabel={'编辑 ' + active.path}
+                      value={active.body}
+                      onChange={change}
+                      validation={active.path === value.entry ? validation : 0}
+                    />
                   ) : (
                     <FormArea
                       className="lib-code"

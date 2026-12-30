@@ -4,7 +4,7 @@ import { zipSync } from 'fflate'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-import { types } from '../src/studio/typed/catalog.ts'
+import { types, fieldsOf, requiredFields } from '../src/studio/typed/catalog.ts'
 
 const { SUNMAO_UI: url, SUNMAO_TEST_PASSWORD: password, SUNMAO_SCREENSHOTS: shots } = process.env
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
@@ -394,6 +394,59 @@ async function presentation(p) {
   console.log('PASS validation focus, pending import blocks both saves and cancellation preserves input')
 }
 
+async function optionalImport(p) {
+  await p.goto(url + '/assets/new/01.02')
+  await expect(field(p, '地方名称')).toBeHidden()
+  await click(p, '导入内容')
+  await field(p, '选择本地文件').setInputFiles({
+    name: '地方术语.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('标准名,定义,地方名称\n主号,订购人,家庭主号'),
+  })
+  await click(p, '确认导入')
+  await expect(field(p, '地方名称')).toBeVisible()
+  await expect(field(p, '地方名称')).toHaveValue('家庭主号')
+  console.log('PASS same-size import reveals populated optional fields')
+}
+async function editTyped(tab, type) {
+  const editor = tab.locator('.lib-files .typed-root').first()
+  if (fieldsOf(type).length) {
+    const key = requiredFields(type)[0]
+    const field = editor.getByLabel(key, { exact: true })
+    const value = await field.inputValue()
+    await field.fill(value + '校对')
+    await expect(field).toHaveValue(value + '校对')
+    const add = editor.getByRole('button', { name: /^添加/ }).first()
+    await add.click()
+    const rows = editor.locator('.typed-list button')
+    await expect(rows.last()).toHaveAttribute('aria-pressed', 'true')
+    await rows.first().click()
+    await expect(field).toHaveValue(value + '校对')
+    if (type === '08.01' || type === '08.03') {
+      const code = editor.locator('.code-field').first()
+      assert(await code.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'visible code')
+    }
+  } else {
+    const input = editor.locator('textarea').first()
+    const original = await input.inputValue()
+    await input.fill(original + '\n')
+    await button(editor, '预览').click()
+    await expect(input).not.toBeVisible()
+    await button(editor, '分栏预览').click()
+    await expect(editor.locator('.source-preview')).toBeVisible()
+    await expect(input).toHaveValue(original + '\n')
+    await button(editor, '编辑').click()
+    if (type === '04.03') {
+      const option = editor.locator('.source-outline button[aria-label^=添加章节]').first()
+      if (await option.count()) {
+        await option.click()
+        assert((await input.inputValue()).startsWith(original))
+      }
+    }
+  }
+  await expect(tab.locator('.lib-editor .object-state')).toHaveText('未保存')
+}
+
 let page
 try {
   page = await sign('librarian', 1440)
@@ -531,6 +584,7 @@ try {
     'PASS PC independent create, import, lost request and receipt, conflict, restore, permissions and replica',
   )
   await negativeCases(p, original)
+  await optionalImport(p)
   await binaryCheck(p)
   await suspendedDownload(p)
   await checkReview(p, ids[0].id)
@@ -591,6 +645,7 @@ try {
           }
           if (['02.01', '03.02', '05.03', '05.01', '07.04'].includes(type))
             await snap(tab, 'nine-' + type + '-' + path)
+          if (path === 'edit') await editTyped(tab, type)
         }
         console.log('PASS PC', type, 'read edit history')
       }

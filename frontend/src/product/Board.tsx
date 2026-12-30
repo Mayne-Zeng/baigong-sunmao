@@ -13,6 +13,10 @@ import {
   Package,
 } from 'lucide-react'
 import { useNavigation, type ProjectSummary } from '@/shared/navigation'
+import { useInventory } from './inventory'
+import { glyphs, kindNames } from './views'
+import { Globe2 } from 'lucide-react'
+import { Feedback } from '@/components/ui/feedback'
 import { categories, kinds } from './model'
 import { changes } from './changes'
 import { State } from '@/shared/ui'
@@ -142,6 +146,17 @@ export function VersionChanges({ view }: { view: Props }) {
   )
 }
 export function Board({ view }: { view: Props }) {
+  if (view.product.capabilityOnly && view.product.assetsEnabled)
+    return <LocalBoard key={view.product.id} view={view} />
+  return <ProductBoard view={view} />
+}
+
+function LocalBoard({ view }: { view: Props }) {
+  const inventory = useInventory(view.product.id)
+  return <ProductBoard view={view} inventory={inventory} />
+}
+
+function ProductBoard({ view, inventory }: { view: Props; inventory?: ReturnType<typeof useInventory> }) {
   const { product: p, edition: e, go, selectCap, setKind, setScope, setFilter } = view
   const { caps, pins, domains } = projectEdition(view)
   const { releaseId } = useParams({ strict: false })
@@ -180,7 +195,15 @@ export function Board({ view }: { view: Props }) {
     setScope(scope)
     go('产品资产')
   }
-  const metrics: { name: string; icon: typeof Box; n?: number; unit: string; tab: Tab; prior?: number }[] = [
+  const metrics: {
+    name: string
+    icon: typeof Box
+    n?: number
+    unit: string
+    tab: Tab
+    prior?: number
+    scope?: string
+  }[] = [
     {
       name: '本版能力',
       icon: Box,
@@ -207,6 +230,27 @@ export function Board({ view }: { view: Props }) {
     },
     { name: '采用项目', icon: Folder, n: projects?.length, unit: '个', tab: '项目实例' },
   ]
+  const verified = inventory?.ready && !inventory.partial
+  const counts: typeof metrics = inventory
+    ? [
+        metrics[0]!,
+        {
+          name: '产品原件',
+          icon: Layers,
+          n: verified ? inventory.all.length : undefined,
+          unit: '份',
+          tab: '产品资产' as const,
+        },
+        {
+          name: '公共资产',
+          scope: '产品公共',
+          icon: Globe2,
+          n: verified ? inventory.shared.length : undefined,
+          unit: '份',
+          tab: '产品资产' as const,
+        },
+      ]
+    : metrics.filter((m) => !p.capabilityOnly || m.tab === '能力与资产')
   return (
     <div className="board">
       <div className="panel version-frame">
@@ -256,9 +300,9 @@ export function Board({ view }: { view: Props }) {
             </button>
           </div>
         )}
-        <div className="metrics">
-          {metrics.filter((m) => !p.capabilityOnly || m.tab === '能力与资产').map(({ name, icon: Icon, n, unit, tab, prior }) => (
-            <button key={name} onClick={() => (tab === '产品资产' ? assets() : go(tab))}>
+        <div className={inventory ? 'metrics inventory-counts' : 'metrics'}>
+          {counts.map(({ name, icon: Icon, n, unit, tab, prior, scope }) => (
+            <button key={name} onClick={() => (tab === '产品资产' ? assets(scope) : go(tab))}>
               <span className="actions">
                 <Icon size={17} />
                 {name}
@@ -280,7 +324,7 @@ export function Board({ view }: { view: Props }) {
           ))}
         </div>
       </div>
-      <div className={p.capabilityOnly ? "stack" : "columns"}>
+      <div className={inventory ? 'inventory-board' : p.capabilityOnly ? 'stack' : 'columns'}>
         <div className="stack">
           <Section
             title="能力全景"
@@ -338,13 +382,18 @@ export function Board({ view }: { view: Props }) {
                         >
                           <div>
                             <b>{c.name ?? c.capabilityId}</b>
-                            {p.capabilityOnly ? <small>{c.statement}</small> : <small>
-                              {
-                                pins.filter((pin) => pin.uses.some((u) => u.capabilityId === c.capabilityId))
-                                  .length
-                              }{' '}
-                              份资产
-                            </small>}
+                            {p.capabilityOnly ? (
+                              <small>{c.statement}</small>
+                            ) : (
+                              <small>
+                                {
+                                  pins.filter((pin) =>
+                                    pin.uses.some((u) => u.capabilityId === c.capabilityId),
+                                  ).length
+                                }{' '}
+                                份资产
+                              </small>
+                            )}
                           </div>
                           <ChevronRight size={15} />
                         </button>
@@ -357,97 +406,154 @@ export function Board({ view }: { view: Props }) {
           </Section>
           {!p.capabilityOnly && <VersionChanges view={view} />}
         </div>
-        {!p.capabilityOnly && <div className="stack">
-          <Section
-            title="本版资产"
-            action={
-              <button className="link" onClick={() => assets()}>
-                查看原件 <ArrowRight size={15} />
-              </button>
-            }
-          >
-            <div className="chart">
-              <div
-                className="asset-ring"
-                style={{
-                  background: !pins.length
-                    ? 'var(--faint)'
-                    : 'conic-gradient(' + portions.map((x) => x.segment).join(',') + ')',
-                }}
-              >
-                <div>
-                  <strong>{pins.length}</strong>去重资产
-                </div>
-              </div>
-              <div>
-                {portions.map(({ key, label, count }, i) => (
-                  <button key={key} onClick={() => assets('', key)}>
-                    <i style={{ background: colors[i] }} />
-                    {label}
-                    <b>{count}</b>
-                    <ChevronRight size={14} />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="board-foot">
-              <small>本版交付快照 · 共用原件只计一次</small>
-              <button className="link" onClick={() => assets('产品公共')}>
-                公共资产 <span>· {view.publicAssets?.length ?? 0}</span> <ArrowRight size={15} />
-              </button>
-            </div>
-          </Section>
-          <Section
-            title="本版项目"
-            action={
-              <button className="link" onClick={() => go('项目实例')}>
-                项目实例 <ArrowRight size={15} />
-              </button>
-            }
-          >
-            {view.draft ? (
-              <p className="pending-link">发布后项目才可以采用本版。</p>
-            ) : (
-              <>
-                <RelatedProjects projects={projects} />
-                <div className="feedback-inbox">
-                  <div className="feedback-heading">
-                    <b>待处理的项目回流</b>
-                    <span className="count">{pending ?? '待核'}</span>
-                  </div>
-                  {feedback.length ? (
-                    feedback.slice(0, allFeedback ? feedback.length : 3).map((item) => (
-                      <Link
-                        className="feedback-row"
-                        key={item.id}
-                        to="/operations/$receiptId"
-                        params={{ receiptId: item.id }}
-                        aria-label={'核对回流差异 · ' + item.asset + ' · ' + item.receipt}
-                      >
-                        <div>
-                          <b>{item.asset}</b>
-                          <small>
-                            {item.project} · {item.receipt}
-                          </small>
-                        </div>
-                        <span>{item.action}</span>
-                        <ChevronRight size={15} />
-                      </Link>
-                    ))
-                  ) : (
-                    <p>{pending === 0 ? '暂无需要处理的回流' : '正在核对回流记录…'}</p>
-                  )}
-                  {feedback.length > 3 && (
-                    <button className="link" onClick={() => showFeedback(!allFeedback)}>
-                      {allFeedback ? '收起回流' : '查看全部 ' + feedback.length + ' 条回流'}{' '}
-                      <ChevronDown size={14} />
+        {inventory && (
+          <div className="stack">
+            <Section
+              title="产品原件分布"
+              action={
+                <button type="button" className="link" onClick={() => assets()}>
+                  查看全部 <ArrowRight size={15} />
+                </button>
+              }
+            >
+              {inventory.error || !inventory.ready ? (
+                <State error={inventory.error} retry={inventory.retry} />
+              ) : inventory.partial ? (
+                <Feedback
+                  tone="warning"
+                  actions={
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={inventory.loading}
+                      onClick={inventory.retry}
+                    >
+                      重新核对
                     </button>
-                  )}
+                  }
+                >
+                  部分原件暂时无法核实，统计待核。
+                </Feedback>
+              ) : !inventory.all.length ? (
+                <State>该产品还没有可见原件。</State>
+              ) : (
+                <div className="inventory-breakdown">
+                  {categories.map((kind) => {
+                    const count = inventory.all.filter((a) => a.category === kind).length
+                    const Icon = glyphs[kind]
+                    return count ? (
+                      <button key={kind} type="button" onClick={() => assets('', kind)}>
+                        <Icon size={16} />
+                        <span>{kindNames[kind]}</span>
+                        <span className="inventory-bar">
+                          <i style={{ width: (100 * count) / inventory.all.length + '%' }} />
+                        </span>
+                        <strong>{count}</strong>
+                        <ChevronRight size={14} />
+                      </button>
+                    ) : null
+                  })}
                 </div>
-              </>
-            )}
-          </Section>
-        </div>}
+              )}
+              <div className="board-foot">
+                <small>按产品统计，含公共资产。切换版本不改变原件归属。</small>
+              </div>
+            </Section>
+          </div>
+        )}
+        {!p.capabilityOnly && (
+          <div className="stack">
+            <Section
+              title="本版资产"
+              action={
+                <button className="link" onClick={() => assets()}>
+                  查看原件 <ArrowRight size={15} />
+                </button>
+              }
+            >
+              <div className="chart">
+                <div
+                  className="asset-ring"
+                  style={{
+                    background: !pins.length
+                      ? 'var(--faint)'
+                      : 'conic-gradient(' + portions.map((x) => x.segment).join(',') + ')',
+                  }}
+                >
+                  <div>
+                    <strong>{pins.length}</strong>去重资产
+                  </div>
+                </div>
+                <div>
+                  {portions.map(({ key, label, count }, i) => (
+                    <button key={key} onClick={() => assets('', key)}>
+                      <i style={{ background: colors[i] }} />
+                      {label}
+                      <b>{count}</b>
+                      <ChevronRight size={14} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="board-foot">
+                <small>本版交付快照 · 共用原件只计一次</small>
+                <button className="link" onClick={() => assets('产品公共')}>
+                  公共资产 <span>· {view.publicAssets?.length ?? 0}</span> <ArrowRight size={15} />
+                </button>
+              </div>
+            </Section>
+            <Section
+              title="本版项目"
+              action={
+                <button className="link" onClick={() => go('项目实例')}>
+                  项目实例 <ArrowRight size={15} />
+                </button>
+              }
+            >
+              {view.draft ? (
+                <p className="pending-link">发布后项目才可以采用本版。</p>
+              ) : (
+                <>
+                  <RelatedProjects projects={projects} />
+                  <div className="feedback-inbox">
+                    <div className="feedback-heading">
+                      <b>待处理的项目回流</b>
+                      <span className="count">{pending ?? '待核'}</span>
+                    </div>
+                    {feedback.length ? (
+                      feedback.slice(0, allFeedback ? feedback.length : 3).map((item) => (
+                        <Link
+                          className="feedback-row"
+                          key={item.id}
+                          to="/operations/$receiptId"
+                          params={{ receiptId: item.id }}
+                          aria-label={'核对回流差异 · ' + item.asset + ' · ' + item.receipt}
+                        >
+                          <div>
+                            <b>{item.asset}</b>
+                            <small>
+                              {item.project} · {item.receipt}
+                            </small>
+                          </div>
+                          <span>{item.action}</span>
+                          <ChevronRight size={15} />
+                        </Link>
+                      ))
+                    ) : (
+                      <p>{pending === 0 ? '暂无需要处理的回流' : '正在核对回流记录…'}</p>
+                    )}
+                    {feedback.length > 3 && (
+                      <button className="link" onClick={() => showFeedback(!allFeedback)}>
+                        {allFeedback ? '收起回流' : '查看全部 ' + feedback.length + ' 条回流'}{' '}
+                        <ChevronDown size={14} />
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </Section>
+          </div>
+        )}
       </div>
     </div>
   )

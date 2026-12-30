@@ -1,11 +1,24 @@
-import { Bold, Code, Heading2, Italic, List, Quote, Columns2 } from 'lucide-react'
-import { useState, useEffect, useRef } from 'react'
+import {
+  Bold,
+  Code,
+  Heading2,
+  Italic,
+  List,
+  Quote,
+  ListTree,
+  Plus,
+  Columns2,
+  PencilLine,
+  Eye,
+} from 'lucide-react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { MarkdownBody } from '@/components/ui/markdown'
 import { Button } from '@/components/ui/button'
 import { Feedback } from '@/components/ui/feedback'
 import { FormArea } from '@/components/ui/form'
 import { apiOperations, flow, isApiSource, isObject, skill, type Edge } from './formats'
 import { template } from './content'
+import { guidance, outline, outlineGaps } from './writing'
 
 export type SourceProps = { type: string; value: string }
 export type EditProps = SourceProps & {
@@ -203,105 +216,238 @@ export function SourceReader({ type, value }: SourceProps) {
   )
 }
 
-export function SourceEditor({ type, value, onChange, validation = 0 }: EditProps) {
+export function SourceEditor({
+  type,
+  value,
+  onChange,
+  validation = 0,
+  fileLabel,
+}: EditProps & { fileLabel?: string }) {
   const host = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (validation) host.current?.querySelector('textarea')?.focus()
-  }, [validation])
-  const [preview, toggle] = useState(type === '03.02' || type === '03.05')
+  const formatSource = type === '03.02' || type === '03.05'
+  const [view, setView] = useState<'edit' | 'split' | 'preview'>(formatSource ? 'split' : 'edit')
+  const [show, toggle] = useState(!formatSource && !fileLabel)
+  const markdown = !formatSource
   const heading =
-    type === '03.02'
+    fileLabel ??
+    (type === '03.02'
       ? 'Mermaid 源码'
       : type === '03.05'
         ? '接口说明或 OpenAPI 源码'
         : type === '05.03'
           ? 'SKILL.md 正文'
-          : 'Markdown 正文'
+          : 'Markdown 正文')
+  const input = () => host.current?.querySelector('textarea')
+  const text = value.replace(/\r\n?/g, '\n')
+  const titles = useMemo(
+    () => (markdown && show && text.length <= 120000 ? outline(text) : []),
+    [markdown, show, text],
+  )
+  const suggestions = markdown ? outlineGaps(type, titles) : []
+  const focus = (start: number, end = start, jump = false) => {
+    requestAnimationFrame(() => {
+      const node = input()
+      if (!node?.isConnected || node.matches(':disabled') || node.closest('[inert]')) return
+      node.focus({ preventScroll: true })
+      node.setSelectionRange(start, end)
+      if (start >= node.value.length) node.scrollTop = node.scrollHeight
+      else if (jump) {
+        // Match actual line wrapping instead of estimating from newline count.
+        const style = getComputedStyle(node)
+        const measure = document.createElement('div')
+        Object.assign(measure.style, {
+          position: 'fixed',
+          visibility: 'hidden',
+          pointerEvents: 'none',
+          top: '0',
+          left: '0',
+          width: node.clientWidth + 'px',
+          boxSizing: 'border-box',
+          padding: style.padding,
+          font: style.font,
+          letterSpacing: style.letterSpacing,
+          lineHeight: style.lineHeight,
+          whiteSpace: 'pre-wrap',
+          overflowWrap: 'break-word',
+          tabSize: style.tabSize,
+        })
+        measure.textContent = node.value.slice(0, start) + '#'
+        document.body.appendChild(measure)
+        node.scrollTop = Math.max(0, measure.offsetHeight - 3 * parseFloat(style.lineHeight))
+        measure.remove()
+      }
+    })
+  }
+  useEffect(() => {
+    if (!validation) return
+    setView((v) => (v === 'preview' ? 'edit' : v))
+    const handle = requestAnimationFrame(() => input()?.focus())
+    return () => cancelAnimationFrame(handle)
+  }, [validation])
+
   function format(start: string, end = '') {
-    const input = host.current?.querySelector('textarea')
-    if (!input || input.disabled) return
-    const from = input.selectionStart,
-      to = input.selectionEnd
-    const pos = end ? from : value.lastIndexOf('\n', Math.max(0, from - 1)) + 1
-    const part = value.slice(pos, to)
+    const node = input()
+    if (!node || node.matches(':disabled')) return
+    const from = node.selectionStart,
+      to = node.selectionEnd
+    const pos = end ? from : from ? text.lastIndexOf('\n', from - 1) + 1 : 0
+    const part = text.slice(pos, to)
     const replacement = end
       ? start + part + end
       : part
           .split('\n')
-          .map((x) => start + x)
+          .map((line) => start + line)
           .join('\n')
-    onChange(value.slice(0, pos) + replacement + value.slice(to))
-    requestAnimationFrame(() => {
-      if (!input.isConnected) return
-      input.focus()
-      input.setSelectionRange(from + start.length, pos + replacement.length - end.length)
-    })
+    onChange(text.slice(0, pos) + replacement + text.slice(to))
+    focus(from + start.length, pos + replacement.length - end.length)
   }
-  const markdown = type !== '03.02' && type !== '03.05'
+  function append(title: string) {
+    const updated = (value ? value + (value.endsWith('\n') ? '\n' : '\n\n') : '') + '## ' + title + '\n'
+    onChange(updated)
+    focus(updated.length)
+  }
+  const planning = markdown && show && view === 'edit' && text.length <= 120000
   return (
-    <div ref={host} className="typed-root typed-source">
-      <div className="typed-tools" data-fn>
-        {markdown ? (
-          <div className="md-toolbar" role="group" aria-label="Markdown 排版">
-            {(
-              [
-                [Heading2, '二级标题', '## '],
-                [Bold, '加粗', '**', '**'],
-                [Italic, '斜体', '*', '*'],
-                [List, '无序列表', '- '],
-                [Quote, '引用', '> '],
-                [Code, '行内代码', '`', '`'],
-              ] as const
-            ).map(([Icon, label, start, end]) => (
+    <div className="typed-root typed-source" ref={host}>
+      <div className="source-actions" data-fn>
+        {markdown && view !== 'preview' ? (
+          <>
+            {view === 'edit' && text.length <= 120000 && (
               <button
-                key={label}
                 type="button"
-                className="tool"
-                aria-label={label}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => format(start, end)}
+                className="outline-toggle"
+                aria-pressed={show}
+                onClick={() => toggle(!show)}
               >
-                <Icon size={16} />
+                <ListTree size={16} />
+                章节
               </button>
-            ))}
-          </div>
+            )}
+            <div className="md-toolbar" role="group" aria-label="Markdown 排版">
+              {(
+                [
+                  [Heading2, '二级标题', '## '],
+                  [Bold, '加粗', '**', '**'],
+                  [Italic, '斜体', '*', '*'],
+                  [List, '无序列表', '- '],
+                  [Quote, '引用', '> '],
+                  [Code, '行内代码', '`', '`'],
+                ] as const
+              ).map(([Icon, label, start, end]) => (
+                <button
+                  key={label}
+                  className="tool"
+                  type="button"
+                  aria-label={label}
+                  data-fn-tip={label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => format(start, end)}
+                >
+                  <Icon size={16} />
+                </button>
+              ))}
+            </div>
+          </>
         ) : (
-          <b>{heading}</b>
+          <strong>{view === 'preview' ? '内容预览' : heading}</strong>
         )}
         <small>{value.length.toLocaleString()} 字符</small>
-        {!value.trim() && (
-          <Button type="button" size="compact" variant="outline" onClick={() => onChange(template(type))}>
+        {view !== 'preview' && !value.trim() && (
+          <Button
+            type="button"
+            size="compact"
+            variant="outline"
+            onClick={() => {
+              onChange(template(type))
+              focus(0)
+            }}
+          >
             插入模板
           </Button>
         )}
-        <Button
-          type="button"
-          size="compact"
-          variant="outline"
-          aria-pressed={preview}
-          onClick={() => toggle(!preview)}
-        >
-          <Columns2 />
-          {preview ? '收起预览' : '分栏预览'}
-        </Button>
+        <div className="typed-modes" role="group" aria-label="编辑视图">
+          {(
+            [
+              ['edit', '编辑', PencilLine],
+              ['split', '分栏预览', Columns2],
+              ['preview', '预览', Eye],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button type="button" key={id} aria-pressed={view === id} onClick={() => setView(id)}>
+              <Icon size={14} />
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      {type === '03.02' && (
-        <small>支持流程、状态及时序简图。每行写一条连线，例如 A[提交] --&gt;|超时| B[查原单]。</small>
-      )}
-      {type === '05.03' && <small>在开头的两行 --- 之间填写 name 和 description，之后编写技能正文。</small>}
-      <div className={preview ? 'typed-pair' : 'typed-single'}>
+      {view !== 'preview' && <small className="source-hint">{guidance[type]}</small>}
+      <div
+        className={
+          'source-space ' + (planning ? 'source-plan' : view === 'split' ? 'typed-pair' : 'typed-single')
+        }
+      >
+        {planning && (
+          <nav aria-label="文档章节" className="source-outline">
+            {!!titles.length && (
+              <>
+                <b>文档目录</b>
+                {titles.map(({ title, offset, depth }) => (
+                  <button
+                    type="button"
+                    key={offset}
+                    title={title}
+                    style={{ paddingLeft: 8 + Math.min(depth - 1, 3) * 10 }}
+                    onClick={() => focus(offset, offset, true)}
+                  >
+                    {title}
+                  </button>
+                ))}
+              </>
+            )}
+            {!!suggestions.length && (
+              <>
+                <b>添加章节</b>
+                {suggestions.map(({ title }) => (
+                  <button
+                    key={title}
+                    type="button"
+                    onClick={() => append(title)}
+                    aria-label={'添加章节 ' + title}
+                  >
+                    <Plus size={14} />
+                    {title}
+                  </button>
+                ))}
+              </>
+            )}
+          </nav>
+        )}
         <FormArea
           aria-label={heading}
           value={value}
+          rows={13}
+          hidden={view === 'preview'}
+          className={formatSource ? 'format-source' : ''}
+          spellCheck={false}
           placeholder={
             type === '03.05' ? '输入接口说明、OpenAPI JSON 或 YAML' : '输入正文，或使用上方模板开始编写'
           }
-          rows={15}
-          spellCheck={false}
-          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={(e) => {
+            if (
+              markdown &&
+              (e.ctrlKey || e.metaKey) &&
+              !e.nativeEvent.isComposing &&
+              ['b', 'i'].includes(e.key.toLowerCase())
+            ) {
+              e.preventDefault()
+              const sign = e.key.toLowerCase() === 'b' ? '**' : '*'
+              format(sign, sign)
+            }
+          }}
+          onChange={(e) => onChange(e.target.value)}
         />
-        {preview && (
-          <section aria-label="实时预览">
+        {view !== 'edit' && (
+          <section className="source-preview" aria-label="实时预览">
             {!value.trim() || value === template(type) ? (
               <small>填写后在此预览</small>
             ) : (

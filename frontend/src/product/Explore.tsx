@@ -288,6 +288,10 @@ export function Capabilities({ view }: { view: Props }) {
             {view.product.capabilityOnly ? (
               <>
                 {draft && current.question && <p>工作稿 · 待确认　{current.question}</p>}
+                {view.product.assetsEnabled&&<div className="capability-originals">
+                  <div><h3>产品原件</h3><small>可查阅本产品的原件。当前版本暂不支持关联到功能。</small></div>
+                  <button type="button" className="link" onClick={()=>{view.setKind('');view.setFilter('');view.setScope('');view.go('产品资产')}}>查看产品资产 →</button>
+                </div>}
                 {notice}
               </>
             ) : <>

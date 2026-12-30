@@ -50,7 +50,7 @@ export function CommandForm({
   tip?: string
   clear?: boolean
   disabled?: boolean
-  onSaved?: (submitted: Fields) => void
+  onSaved?: (submitted: Fields,createdId?:string) => void
 }) {
   const createsVersion=['createEdition','createProduct','adopt'].includes(op)
   const fieldId = useId()
@@ -97,13 +97,13 @@ export function CommandForm({
         const values = { ...data, ...submitted, ...(alternate.current ? secondary?.data : {}) }
         if (createsVersion && values.version) values.version=canonicalVersion(values.version)
         if (askBeforeSubmit && !(await askBeforeSubmit(values))) return
-        await run(op, values, () => {
+        await run(op, values, (createdId) => {
           if (form.isConnected && JSON.stringify(fields(form)) === JSON.stringify(submitted)) {
             if (clear) form.reset()
             if (edit) baseline.current = JSON.stringify(fields(form))
             edit?.(fieldId, false)
           }
-          onSaved?.(op==='createEdition'?values:submitted)
+          onSaved?.(op==='createEdition'?values:submitted,createdId)
         })
       }}
     >

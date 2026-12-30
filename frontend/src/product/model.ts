@@ -108,6 +108,7 @@ export function definitionFor(
   return definitions.find((d) => d.id === ref && (d.capabilityId ?? d.id) === id)
 }
 export type AssetInfo = {
+  canList?: boolean
   versionLabel?: string
   owner?: string
   hasDraft?: boolean

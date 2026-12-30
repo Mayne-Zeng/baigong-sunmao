@@ -1,3 +1,6 @@
+import { layouts, sectionsOf, rowLabel, fieldHint, editorKind } from './editing'
+import type { ReactNode } from 'react'
+import { ChevronDown, FilePlus2 } from 'lucide-react'
 import { Field } from '@/components/ui/field'
 import { useId, useRef, useState, useLayoutEffect } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -348,39 +351,42 @@ const caseGuide: Record<string, string> = {
   跨省差异: '说明各省口径和差异生效范围。',
   问答: '直接填写问题和答复。已有背景和处理说明会保留。',
 }
-const layout: Record<string, [string, string[]][]> = {
-  '01.02': [
-    ['术语信息', ['标准名', '别名', '定义']],
-    ['适用范围与地方映射', ['范围', '来源', '地方名称', '语义差异']],
-  ],
-  '01.03': [
-    ['业务对象', ['对象', '分类', '定义', '属性']],
-    ['关系与行为', ['关系', '目标对象', '状态', '事件', '动作', '语义约束']],
-  ],
-  '02.01': [
-    ['字段定义', ['表名', '字段名', '含义', '类型', '实体', '方言']],
-    ['约束与默认值', ['主键', '非空', '唯一', '默认值', '枚举', '索引']],
-    ['表间关系', ['外键', '逻辑关系']],
-  ],
-  '02.03': [
-    ['来源与目标', ['源对象', '目标对象', '源字段', '目标字段']],
-    ['转换规则', ['转换条件', '转换说明']],
-  ],
-  '03.03': [['判断与执行', ['规则编号', '优先级', '条件', '动作']]],
-  '05.01': [['工程约束', ['条款', '触发点', '检查方法']]],
-  '07.01': [['场景与预期', ['场景', '操作步骤', '预期结果']]],
+// A collapsed group always keeps its fields mounted. Form can reopen it on a
+// validation failure; editing a field does not reset the user's disclosure.
+function FieldGroup({
+  title,
+  keys,
+  required,
+  row,
+  children,
+}: {
+  title: string
+  keys: string[]
+  required: boolean
+  row: Row
+  children: ReactNode
+}) {
+  const [initiallyOpen] = useState(() => keys.some((k) => row[k]?.trim()))
+  const grid = <div className="form-grid">{children}</div>
+  if (required)
+    return (
+      <fieldset className="typed-block">
+        {title && <legend>{title}</legend>}
+        {grid}
+      </fieldset>
+    )
+  return (
+    <details className="field-group" open={initiallyOpen}>
+      <summary>
+        <ChevronDown size={15} />
+        <strong>{title}</strong>
+        <small>{keys.join('、')}</small>
+      </summary>
+      {grid}
+    </details>
+  )
 }
-function groupsFor(type: string, fields: string[], required: string[]) {
-  const rest = new Set(fields)
-  const groups = (layout[type] ?? [['必填信息', required] as [string, string[]]])
-    .map(([title, keys]) => ({
-      title,
-      keys: keys.filter((key) => rest.delete(key)),
-    }))
-    .filter((g) => g.keys.length)
-  if (rest.size) groups.push({ title: '补充信息', keys: [...rest] })
-  return groups
-}
+
 function RowEditor({
   type,
   rows,
@@ -396,9 +402,8 @@ function RowEditor({
   const box = useRef<HTMLDivElement>(null)
   const active = Math.min(index, Math.max(0, rows.length - 1)),
     row = rows[active]
-  const fields = fieldsOf(type),
-    required = requiredFields(type)
-  const groups = groupsFor(type, fields, required)
+  const required = requiredFields(type)
+  const groups = sectionsOf(type)
   const verified = useRef(0)
   useLayoutEffect(() => {
     if (!validation || verified.current === validation) return
@@ -413,7 +418,15 @@ function RowEditor({
     const form = box.current?.querySelector('form')
     form?.requestSubmit()
   }, [validation, rows, type, active, filter])
-  const noun = nouns[type] ?? '条目'
+  const noun = layouts[type]!.noun
+  const multi = rows.length > 1
+  function locate(index: number) {
+    select(index)
+    requestAnimationFrame(() => {
+      const top = box.current?.closest('.typed-current')
+      if (top && top.getBoundingClientRect().top < 155) top.scrollIntoView({ block: 'start' })
+    })
+  }
   const options = rows.map((r, i) => ({ r, i })).filter(({ r }) => has(r, filter))
   const change = (next: Row[], at: number) => {
     setFilter('')
@@ -430,7 +443,7 @@ function RowEditor({
   }
   const add = () => {
     change([...rows, blank(type)], rows.length)
-    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('input,textarea')?.focus())
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-required="true"]')?.focus())
   }
   const remove = async () => {
     if (
@@ -448,6 +461,31 @@ function RowEditor({
       )
     }
   }
+  const adding = (
+    <Button
+      type="button"
+      variant="outline"
+      size="compact"
+      onClick={add}
+      aria-label={'添加' + noun}
+      disabled={rows.length >= limit}
+      data-fn-tip={rows.length >= limit ? '最多 2,000 条' : undefined}
+    >
+      <Plus />
+      {'添加' + noun}
+    </Button>
+  )
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const rail = list.current
+    const item = rail?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (rail && item) {
+      const delta = item.getBoundingClientRect().top - rail.getBoundingClientRect().top
+      if (delta < 0) rail.scrollTop += delta
+      else if (delta + item.offsetHeight > rail.clientHeight)
+        rail.scrollTop += delta + item.offsetHeight - rail.clientHeight
+    }
+  }, [active, filter, rows.length])
   const issues = rowIssues(type, rows).filter((issue) => !emptyRow(rows[issue.row]!) && !issue.missing)
   const checks = Object.fromEntries(
     issues.filter((i) => i.row === active && i.field).map((i) => [i.field!, () => i.message]),
@@ -464,51 +502,54 @@ function RowEditor({
           </datalist>
         </>
       )}
-      <div className="typed-work">
-        <aside>
-          <div className="typed-tools" data-fn>
-            <b>
-              {noun} <span className="count">{rows.length}</span>
-            </b>
-            <Button
-              type="button"
-              size="compact"
-              variant="outline"
-              disabled={rows.length >= limit}
-              data-fn-tip={rows.length >= limit ? '最多 2,000 条' : undefined}
-              aria-label={'添加' + noun}
-              onClick={add}
-            >
-              <Plus />
-              添加
-            </Button>
-          </div>
-          <Search icon value={filter} label={'检索' + noun} onChange={setFilter} />
-          <div className="typed-list">
-            {options.map(({ r, i }) => (
-              <button type="button" key={i} aria-pressed={i === active} onClick={() => select(i)}>
-                <small>{i + 1}</small>
-                <span>
-                  {required
-                    .slice(0, type === '02.01' || type === '02.03' ? 2 : 1)
-                    .map((k) => r[k])
-                    .filter(Boolean)
-                    .join(type === '02.03' ? ' → ' : ' · ')
-                    .slice(0, 70) || '待填写'}
-                </span>
-              </button>
-            ))}
-            {!options.length && <small>{rows.length ? '无匹配项' : '请添加' + noun}</small>}
-          </div>
-        </aside>
-        {row && (
+      {!row ? (
+        <div className="typed-empty">
+          <FilePlus2 size={24} />
+          <strong>还没有{noun}</strong>
+          <span>添加第一条，或使用上方的「导入内容」。</span>
+          {adding}
+        </div>
+      ) : (
+        <div className={multi ? 'typed-work' : 'single-entry'}>
+          {multi && (
+            <aside>
+              <div className="row-navigation">
+                <div className="typed-tools" data-fn>
+                  <b>
+                    {noun} <span className="count">{rows.length}</span>
+                  </b>
+                  {adding}
+                </div>
+                <Search icon value={filter} label={'检索' + noun} onChange={setFilter} />
+                <div ref={list} className="typed-list">
+                  {options.map(({ r, i }) => (
+                    <button
+                      type="button"
+                      key={i}
+                      aria-pressed={i === active}
+                      onClick={() => locate(i)}
+                      title={rowLabel(type, r)}
+                    >
+                      <small>{i + 1}</small>
+                      <span>{rowLabel(type, r) || '待填写'}</span>
+                    </button>
+                  ))}
+                  {!options.length && <small>没有匹配的{noun}</small>}
+                </div>
+              </div>
+            </aside>
+          )}
           <section className="typed-current">
             <div className="typed-tools" data-fn>
               <b>
-                {noun} {active + 1}
-                <span className="typed-sep">/</span>
-                <small>{rows.length}</small>
+                {groups[0]!.title}
+                {multi && (
+                  <small className="typed-index">
+                    第 {active + 1} / {rows.length} 项
+                  </small>
+                )}
               </b>
+              {!multi && adding}
               {rows.length > 1 && (
                 <>
                   <Button
@@ -548,14 +589,33 @@ function RowEditor({
             {type === '01.04' && row.案例类型 && Object.hasOwn(caseGuide, row.案例类型) && (
               <small>{caseGuide[row.案例类型]}</small>
             )}
-            {hints[type] && <small>{hints[type]}</small>}
+            {hints[type] && <small className="typed-guidance">{hints[type]}</small>}
             <div ref={box}>
-              <Form key={active} checks={checks} onSubmit={() => {}}>
-                {groups.map((g, i) => (
-                  <fieldset key={g.title} className="typed-block">
-                    {i > 0 && <legend>{g.title}</legend>}
-                    <div className="form-grid">
-                      {g.keys.map((key) => {
+              <Form key={active + ':' + rows.length} checks={checks} onSubmit={() => {}}>
+                {groups.map((g, i) => {
+                  const keys = g.keys.filter(
+                    (key) =>
+                      !(
+                        type === '01.04' &&
+                        row.案例类型 === '问答' &&
+                        ['背景', '处理'].includes(key) &&
+                        !row[key]
+                      ),
+                  )
+                  const mandatoryGroup =
+                    i === 0 ||
+                    (type === '01.03' && keys.includes('关系')) ||
+                    keys.some((key) => required.includes(key))
+                  let pendingShort = false
+                  return (
+                    <FieldGroup
+                      key={g.title}
+                      title={i ? g.title : ''}
+                      keys={keys}
+                      row={row}
+                      required={mandatoryGroup}
+                    >
+                      {keys.map((key, index) => {
                         const paired =
                           type === '01.03' &&
                           ((key === '关系' && !!row.目标对象?.trim()) ||
@@ -563,18 +623,18 @@ function RowEditor({
                         const mandatory =
                           required.includes(key) || paired || (!row[key]?.trim() && !!checks[key])
                         const cell = row[key] ?? ''
-                        if (
-                          type === '01.04' &&
-                          row.案例类型 === '问答' &&
-                          ['背景', '处理'].includes(key) &&
-                          !cell
-                        )
-                          return null
+                        const kind = editorKind(type, key)
+                        const multiline = kind !== 'short' || cell.includes('\n')
+                        const next = keys[index + 1]
+                        const nextWide =
+                          !next || editorKind(type, next) !== 'short' || row[next]?.includes('\n')
+                        const wide = multiline || (!pendingShort && nextWide)
+                        pendingShort = !wide && !pendingShort
                         const update = (value: string) => patch(key, value)
                         const options = choices[key]
                         if (options)
                           return (
-                            <div key={key}>
+                            <div key={key} className={wide ? 'form-field-wide' : undefined}>
                               <Select
                                 field
                                 required={mandatory}
@@ -594,6 +654,7 @@ function RowEditor({
                           )
                         const props = {
                           name: key,
+                          placeholder: fieldHint(type, key),
                           'aria-label': key,
                           'aria-required': mandatory,
                           required: mandatory,
@@ -602,10 +663,16 @@ function RowEditor({
                             update(e.target.value),
                         }
                         return (
-                          <Field key={key} caption={key} wide={longFields.has(key) || cell.includes('\n')}>
+                          <Field key={key} caption={key} wide={wide}>
                             {(id) =>
-                              longFields.has(key) || cell.includes('\n') ? (
-                                <FormArea id={id} rows={3} {...props} />
+                              multiline ? (
+                                <FormArea
+                                  id={id}
+                                  className={kind === 'code' ? 'code-field' : undefined}
+                                  rows={kind === 'code' ? 3 : 2}
+                                  spellCheck={kind === 'code' ? false : undefined}
+                                  {...props}
+                                />
                               ) : (
                                 <FormInput
                                   id={id}
@@ -619,15 +686,15 @@ function RowEditor({
                           </Field>
                         )
                       })}
-                    </div>
-                  </fieldset>
-                ))}
+                    </FieldGroup>
+                  )
+                })}
               </Form>
             </div>
             <Supplement type={type} row={row} />
           </section>
-        )}
-      </div>
+        </div>
+      )}
       {issues.length > 0 && (
         <Feedback tone="warning">
           第 {issues[0]!.row + 1} 条，{issues[0]!.message}
@@ -636,10 +703,10 @@ function RowEditor({
       {type === '02.01' ? (
         <details className="model-preview">
           <summary>预览数据模型</summary>
-          <Extras type={type} rows={rows} locate={select} />
+          <Extras type={type} rows={rows} locate={locate} />
         </details>
       ) : (
-        <Extras type={type} rows={rows} locate={select} />
+        <Extras type={type} rows={rows} locate={locate} />
       )}
     </div>
   )

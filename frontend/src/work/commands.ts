@@ -643,6 +643,8 @@ export async function sendPrepared(intent: Intent, headers: Headers): Promise<Ou
   if (write.local) return sample<Outcome>(write.path, init)
   try {
     const result = await request<{ id?: string }>(write.path, init)
+    if (intent.op === 'registerAsset' && write.localRevision)
+      return { key, message: write.message, id:result.id }
     if (intent.op === 'startIntake') {
       if (!result?.id) throw new Failure('RESULT_UNKNOWN', '请核对备忘保存结果。')
       return { key, message: write.message, id: result.id }
@@ -735,7 +737,7 @@ export async function lookup(intent: Intent, headers: Headers) {
   })
   if (result.state === 'committed' && result.operationId === operationId) {
     if (write.localRevision && !matchesAssetReceipt(write.body, result.result)) return
-    if (result.operationId === 'startIntake') {
+    if (result.operationId === 'startIntake'||(result.operationId === 'registerAsset'&&write.localRevision)) {
       if (!result.result?.id) return
       return { key, message: write.message, id: result.result.id }
     }

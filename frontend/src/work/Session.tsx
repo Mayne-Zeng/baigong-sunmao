@@ -374,7 +374,7 @@ function Workspace({
   const headers = { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': s.csrfToken }
   async function committed(result: Outcome, prefix = '') {
     const intent = pending.current
-    if (intent?.op === 'startIntake') intent.complete?.(result.id)
+    if (intent?.op === 'startIntake'||intent?.op==='registerAsset') intent.complete?.(result.id)
     else if (intent?.op !== 'createEdition') intent?.complete?.()
     pending.current = null
     locate(undefined)
