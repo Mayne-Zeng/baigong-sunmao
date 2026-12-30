@@ -190,3 +190,16 @@ npm --prefix frontend ci
 npm --prefix frontend run build -- --mode identity --outDir dist-identity
 SUNMAO_ASSET_UI=1 python3 -B dev/verify-assets.py
 ```
+
+## 后台任务中断恢复联验
+
+B04 目前可单独验证原请求恢复。默认应用仍关闭智能体执行。测试使用受控任务、独立的 PostgreSQL 17 和合成结果，不调用模型。运行前准备 JDK 25、Python 3、Docker 及 [AgentScope Java 候选源码](https://github.com/agentscope-ai/agentscope-java/tree/653e23a98a704c3dd2c2b6628e0c3ea788edf285)。将下方变量指向该提交解压后的源目录。保留现有上游目录。
+
+```sh
+mvn -ntp -f backend/pom.xml clean verify
+python3 -B dev/verify-durable.py "$AGENTSCOPE_21_SOURCE"
+```
+
+脚本按固定摘要核对 Durable Runtime 和 JDBC 源文件及协议，再单独编译可选适配器。依赖版本和摘要见 [libraries.sha256](durable/libraries.sha256)。优先读取本地 Maven 库和 `.local/durable-probe`，缺少的依赖取自 Maven Central。提前准备好依赖和 postgres:17-alpine 镜像后可以加 `--offline`。数据库只映射回环地址上的临时端口，退出时清理本次容器。
+
+前两次 JVM 分别在受理后、业务写回前强退，第三次必须以相同运行号和受理号恢复，确认提交、执行、结果写入各一次。还会检查独立子作业取消失败及重启补停、旧轮隔离、撤权以及原受理号下排队输入被改写。业务请求、权限和结果写入由[隔离夹具](durable/Probe.java)提供。该测试不开启 PC 会话或线上模型。
