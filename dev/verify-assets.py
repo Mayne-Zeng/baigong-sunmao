@@ -281,6 +281,81 @@ def exercise(a,b,sql,admin,secret,primary,secondary):
     return p
 
 
+def upgrade(previous):
+    home=Path.cwd()/".local"
+    home.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=home) as tmp,h["database"]() as (query,mapped,owner,runtime),contextlib.ExitStack() as stack:
+        root=Path(tmp)
+        deploy=key()
+        (root/"permit").write_text(deploy)
+        env={**os.environ,"SUNMAO_IDENTITY_PORT":mapped,"SUNMAO_IDENTITY_DB":"postgres","SUNMAO_ORG":"17",
+             "SUNMAO_IDENTITY_PASSWORD":runtime,"SUNMAO_DEPLOYMENT":deploy,"SUNMAO_LOOPBACK_HTTP":"true","SUNMAO_IDENTITY_DIR":tmp}
+        primary=stack.enter_context(volume(root,"ASSET",env))
+        backup=stack.enter_context(volume(root,"REPLICA",env))
+        migrate={**env,"SUNMAO_MIGRATOR":"postgres","SUNMAO_MIGRATOR_PASSWORD":owner}
+        base=["java","-jar",previous]
+        run(*base,"identity-migrate",env=migrate)
+        password=key()
+        run(*base,"identity-init",env={**env,"SUNMAO_OPERATOR":"verification","SUNMAO_INITIAL_LOGIN":"lead",
+            "SUNMAO_INITIAL_NAME":"验收管理","SUNMAO_INITIAL_PASSWORD":password})
+        def sql(statement,**kwargs):
+            return query("SET search_path=iam,pg_catalog; "+statement,**kwargs)
+        def node(name,jar=java):
+            p=port()
+            url="http://127.0.0.1:"+p
+            stack.enter_context(h["server"]([*jar,"--spring.profiles.active=identity","--server.port="+p],
+                                             env,root/name,url+"/api/v1/session"))
+            return url
+        old=node("v3",base)
+        admin=Client(old)
+        admin.login("lead",password)
+        secret=key()
+        admin.call("session/password",dict(newPassword=secret))
+        initial=key()
+        person=admin.call("people",dict(loginName="keeper",displayName="升级前负责人",kind="personal",ownerRef="new",initialPassword=initial))
+        admin.call("people/"+person["id"]+"/roles",dict(systemRole="member",businessRoles=["product"],
+            reason="原有资产",confirmed=True),key=key(),seq=person["seq"])
+        c=Client(old)
+        c.login("keeper",initial)
+        c.call("session/password",dict(newPassword=secret))
+        product=c.call("products",dict(name="原产品",scope="独立升级验证",productId=key()),key=key())["id"]
+        ref=key()
+        path="assets/"+ref
+        def manifest(text,url):
+            file=c.call("files?productId="+product+"&assetId="+ref,text.encode(),key=key(),node=url)
+            files=[dict(fileRef=file["id"],digest=file["digest"],relativeName="index.md")]
+            return c.call("asset-manifests",dict(productId=product,assetId=ref,entry="index.md",files=files),
+                          key=key(),node=url)["id"]
+        m=manifest("原产品第一版",old)
+        c.call("assets",dict(productId=product,name="原有手册",category="knowledge",sourceNamespace="local",
+                             sourceKey=m,dependencies=[]),key=key())
+        r1=path+"/revisions/1"
+        c.call(path+"/locations",dict(provider="local",revision="1",digest=c.call(r1)["digest"]),key=key(),seq=1)
+        newer=manifest("原产品第二版",old)
+        draft=c.call(path+"/drafts",dict(contentRef=newer,baseRev="1"),key=key(),seq=c.call(path)["seq"])
+        c.call(path+"/revisions",dict(draftId=draft["id"],draftSeq=1,manifestRef=newer,
+               reason="升级前修订",dependencies=[]),key=key(),seq=c.call(path)["seq"])
+        pending=c.call(path+"/drafts",dict(contentRef=manifest("保留中的草稿",old),baseRev="2"),key=key(),seq=c.call(path)["seq"])
+        def read(url):
+            admin.call(path,error=missing,node=url)
+            return [c.call(endpoint,node=url) for endpoint in
+                (path,r1,r1+"/original",path+"/revisions/2/original","asset-drafts/"+pending["id"])]
+        before=read(old)
+        check(before[1]["backup"] and before[2]["content"]["index.md"]=="原产品第一版","V3 fixed source")
+        run(*java,"identity-migrate",env=migrate)
+        run(*java,"identity-validate",env=migrate)
+        current=node("v4")
+        check(read(current)==before and read(old)==before,"V3 full history and owner unchanged")
+        check(not c.call("library",node=current)["items"],"no reassignment to personal assets")
+        replacement=manifest("旧应用回退后仍能写稿",old)
+        updated=c.call("asset-drafts/"+pending["id"],dict(action="save",reason="manual",contentRef=replacement),
+                       key=key(),seq=pending["seq"],node=old)
+        check(updated["seq"]==2 and c.call("asset-drafts/"+pending["id"],node=current)["contentRef"]==replacement,
+              "V3 writer and V4 reader")
+        check(read(current)[:4]==before[:4],"no published changes on draft save")
+        print("PASS V3 to V4 existing owner, draft, revisions, backup, denied admin and old writer",flush=True)
+
+
 def main():
     home=Path.cwd()/".local"
     home.mkdir(exist_ok=True)
@@ -317,6 +392,19 @@ def main():
         current,secret=key(),key()
         admin.call("session/password",dict(newPassword=current))
         p=exercise(a,b,sql,admin,secret,primary,backup)
+        library=runpy.run_path(str(Path(__file__).with_name('verify-library.py')))
+        def independent(login):
+            initial=key()
+            admin.call("people",dict(loginName=login,displayName=login,kind="personal",ownerRef="new",initialPassword=initial))
+            person=Client(a)
+            person.login(login,initial)
+            person.ref=person.call("session/password",dict(newPassword=secret))["personId"]
+            return person
+        owner, other=independent('librarian'),independent('colleague')
+        library['exercise'](owner,other,admin,b)
+        library["invalid_inputs"](owner)
+        library["owner_races"](sql,independent,h["wait_for"])
+        library['guards'](owner,other,sql,b,race,primary[0],backup[0])
         if os.environ.get("SUNMAO_ASSET_UI")=="1":
             ui_port=port()
             ui="http://127.0.0.1:"+ui_port
@@ -330,8 +418,12 @@ def main():
             run("node","frontend/identity/assets.mjs",env={**os.environ,"SUNMAO_UI":ui,
                 "SUNMAO_TEST_PASSWORD":secret,"SUNMAO_TEST_PRODUCT":p})
 
+            run("node","frontend/identity/library.mjs",env={**os.environ,"SUNMAO_UI":ui,
+                "SUNMAO_TEST_PASSWORD":secret})
         database_guards(sql)
 
 
 if __name__=="__main__":
+    if os.environ.get("SUNMAO_V3_JAR"):
+        upgrade(os.environ["SUNMAO_V3_JAR"])
     main()

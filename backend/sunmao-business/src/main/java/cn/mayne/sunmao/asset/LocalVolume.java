@@ -69,11 +69,11 @@ public final class LocalVolume {
                         ((FileChannel)channel).force(true);
                     } catch (FileAlreadyExistsException existing) {
                         // A prior interrupted copy may have created the object. Never overwrite it.
-                        require(create.equals(read(dir,name,MAX)), STORAGE_UNAVAILABLE);
+                        require(create.equals(read(dir,name,4 * MAX)), STORAGE_UNAVAILABLE);
                     }
                     try (var directory=FileChannel.open(root,READ,NOFOLLOW_LINKS)) { directory.force(true); }
                 }
-                String content=read(dir,name,MAX);
+                String content=read(dir,name,4 * MAX);
                 require(content.getBytes(UTF_8).length==file.size() && fingerprint(content).equals(file.digest()),
                         STORAGE_UNAVAILABLE);
                 verify(dir);

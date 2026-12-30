@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /** All asset references are resolved in the caller's organization. */
-public interface AssetMapper {
+public interface AssetMapper extends LibraryMapper {
     record Asset(String ref, String product, long productId, String name, String category, String owner,
                  long seq, long latest, boolean listed) {}
     String ASSET = """

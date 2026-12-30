@@ -2,6 +2,7 @@ package cn.mayne.sunmao.asset;
 
 import cn.mayne.sunmao.problem.Problem;
 import java.util.*;
+import java.util.function.Function;
 import cn.mayne.sunmao.asset.AssetMapper.File;
 import static cn.mayne.sunmao.asset.AssetCode.*;
 import static cn.mayne.sunmao.problem.CommonCode.*;
@@ -31,10 +32,16 @@ public final class AssetStorage {
         private final Set<Job> pending=new LinkedHashSet<>();
         private final Map<Job,Result> results=new HashMap<>();
         private final Set<LocalVolume> checked=new HashSet<>();
+        private final Map<Job,Function<Map<String,String>,Map<String,String>>> processors=new HashMap<>();
         private boolean complete;
         final String fileRef=UUID.randomUUID().toString();
 
         boolean ready() { return complete; }
+        // The immutable file list is also the recheck key in the second transaction.
+        Map<String,String> process(List<File> files,boolean backup,Function<Map<String,String>,Map<String,String>> reader) {
+            if (!complete) processors.put(new Job(List.copyOf(files),Mode.READ,backup,null),reader);
+            return load(files,Mode.READ,backup,null);
+        }
         Map<String,String> load(List<File> files,Mode mode,boolean backup,String input) {
             var job=new Job(List.copyOf(files),mode,backup,input);
             if (!complete) {
@@ -58,7 +65,10 @@ public final class AssetStorage {
         @Override public void run() {
             pending.forEach(job->{
                 try {
+                    if (job.mode()==Mode.STAGE && results.values().stream().anyMatch(r->r.error()!=null)) return;
                     Result result=perform(job);
+                    var processor=processors.get(job);
+                    if (processor!=null) result=new Result(processor.apply(result.text()),result.volume(),null);
                     // Do not retain the entire visible catalog of source texts while scanning.
                     if (job.mode()==Mode.SEARCH) {
                         boolean hit=!job.input().isEmpty() && result.text().entrySet().stream().anyMatch(

@@ -136,7 +136,8 @@ export function Assets(): React.JSX.Element {
   const selected = list.find((x) => x.id === selection) ?? list[0]
   return (
     <>
-      <PageHeader title="资产中心" subtitle="默认查看最新封存修订，历史内容和每次变更都可追溯。">
+      {s.identity&&<Link className="link" to="/assets">返回资产中心</Link>}
+      <PageHeader title={s.identity?'产品原件':'资产中心'} subtitle={s.identity?'管理归属具体产品的原件。个人资产请在资产中心新建。':'默认查看最新封存修订，历史内容和每次变更都可追溯。'}>
         <Button
           disabled={locked}
           variant="outline"
@@ -273,6 +274,7 @@ export function Assets(): React.JSX.Element {
           </Panel>
         </div>
       )}
+      {(!s.identity||!open)&&<>
       <div className="tabs">
         {tabs.map(([t, values]) => (
           <button
@@ -448,6 +450,7 @@ export function Assets(): React.JSX.Element {
           </div>
         </div>
       )}
+      </>}
     </>
   )
 }

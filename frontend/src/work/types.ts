@@ -19,6 +19,7 @@ export function businessLabel(person: Person) {
 export type Person = {
   accessStamp?: Record<string, 'owner' | 'editor' | 'member' | 'held'>
   canCreate?: boolean
+  personalLibrary?: boolean
   held?: boolean
   loginName?: string
   samePerson?: boolean

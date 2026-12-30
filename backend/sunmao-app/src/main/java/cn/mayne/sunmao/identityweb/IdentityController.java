@@ -97,6 +97,33 @@ final class IdentityController {
                 Map.of("assetId",assetId,"revision",revision,"offset",offset));
     }
 
+    @GetMapping("/library")
+    Map<String,Object> library() { return call("library",null,Map.of()); }
+    @GetMapping("/library/sources")
+    Map<String,Object> sources() { return call("sources",null,Map.of()); }
+    @GetMapping("/library/sources/{id}")
+    Map<String,Object> source(@PathVariable String id,@RequestParam(defaultValue="false") boolean unpack) {
+        return call("source",id,Map.of("unpack",unpack));
+    }
+    @GetMapping("/library/{id}")
+    Map<String,Object> personal(@PathVariable String id) { return call("personal",id,Map.of()); }
+    @GetMapping("/library/{id}/points/{key}")
+    Map<String,Object> point(@PathVariable String id,@PathVariable String key) {
+        return call("point",id,Map.of("key",key));
+    }
+    @PostMapping("/library/sources")
+    Map<String,Object> receiveSource(@RequestBody Map<String,Object> body) { return call("receiveSource",null,body); }
+    @PostMapping("/library")
+    Map<String,Object> createPersonal(@RequestBody Map<String,Object> body) { return call("createPersonal",null,body); }
+    @PostMapping("/library/{id}/points")
+    Map<String,Object> savePersonal(@PathVariable String id,@RequestBody Map<String,Object> body) {
+        return call("savePersonal",id,body);
+    }
+    @PostMapping("/library/{id}/copies")
+    Map<String,Object> copyPersonal(@PathVariable String id,@RequestBody Map<String,Object> body) {
+        return call("copyPersonal",id,body);
+    }
+
     @PostMapping(value="/files",consumes="application/octet-stream")
     Map<String,Object> stage(@RequestParam String productId,@RequestParam String assetId) throws java.io.IOException {
         var bytes=request.getInputStream().readNBytes(4194305);

@@ -345,7 +345,7 @@ export function Workspace({
   const visibleVersion = !suspended && !bad && product?.releases.find((x) => x.id === current?.releaseId)
   const [tool, set] = useState<Tool>()
   const [collapsed, fold] = useState(false)
-  const localAssets = nav.products.some((product) => product.assetsEnabled)
+  const localAssets = a.personalLibrary || nav.products.some((product) => product.assetsEnabled)
   const visiblePages = pages.filter((p) => w.identity
     ? p.to === '/products' || p.to === '/work' || (localAssets && p.to === '/assets')
     : a.writer || p.to === '/work')

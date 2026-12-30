@@ -42,6 +42,7 @@ if example:
 extra = {"Z01":"统一工作台首页分组、回流展开及项目入口","Z02":"44 项功能逐项切换八类，核对可见行数和空态","Z03":"104 份原件逐份开启、核对修订与编辑目标","Z04":"实际演示的原件候选、侧栏、编辑回程及表单","U01":"用户 15173 现场只读走查，实际窗口复核编辑入口和两处间距"}
 extra["M02"] = "本地账号模式 · 合成账号和 PostgreSQL · dev/verify-product.py 与 frontend/identity/product.mjs"
 extra["M03"] = "本地账号与独立开发卷 · dev/verify-assets.py 和 frontend/identity/assets.mjs"
+extra["N03"] = "M03 重验 · dev/verify-library.py、frontend/identity/library.mjs 与 typed 组件逐型回归"
 keys = set()
 for r in catalog:
     code=r[0]
@@ -67,6 +68,8 @@ for key, title in extra.items():
         extra[key] += " · 见 docs/roadmap/m02/README.md"
     elif key == "M03" and (OUT.parents[1]/"m03/README.md").is_file() and (ROOT.parent/"identity/assets.mjs").is_file():
         extra[key] += " · 见 docs/roadmap/m03/README.md"
+    elif key == "N03" and (ROOT.parent/"identity/library.mjs").is_file() and (ROOT.parent.parent/"dev/verify-library.py").is_file():
+        extra[key] += " · 本地身份模式，原八类测试独立保留"
     elif key == "U01" and (OUT/'onsite.md').is_file():
         extra[key] = "现场记录 · 2026-12-28 · "+title
     elif key.startswith("Z") and example:

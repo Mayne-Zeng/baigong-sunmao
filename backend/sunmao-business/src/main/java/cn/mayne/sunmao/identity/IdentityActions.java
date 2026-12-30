@@ -49,6 +49,7 @@ final class IdentityActions {
         switch (op) {
             case "context": {
                 var current = person(tx.actor);
+                current.put("personalLibrary",tx.domain()!=null && tx.domain().personalLibrary());
                 if (tx.domain() != null)
                     current.put("accessStamp", tx.domain().accessStamp(new WorkspaceTransaction(tx)));
                 return Map.of("actor", current, "presetEnabled", db.policy(org).enabled());

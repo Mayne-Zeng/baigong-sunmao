@@ -191,6 +191,21 @@ npm --prefix frontend run build -- --mode identity --outDir dist-identity
 SUNMAO_ASSET_UI=1 python3 -B dev/verify-assets.py
 ```
 
+## 九类个人资产
+
+V4 在已有账号和本地卷基础上增加独立的资产、原始资料、不可变保存点、来源、依赖与副本记录，保留 V3 产品原件及权限。使用上述隔离联验时，SUNMAO_V2_JAR 可指向 V2 迁移基线的应用包。另将 SUNMAO_V3_JAR 指向 d908995 或 514cf47 的应用包，会先在另一套隔离环境用旧程序创建产品、原件、两个正式版本、草稿和副本，升级后验证新旧程序权限、回退写稿与新程序读回。请使用全新数据库和卷验证，未自动迁移任何既有资产。
+
+| 账号模式辅助接口 | 用途 |
+| --- | --- |
+| GET /library、/library/{id}、/library/{id}/points/{key} | 核当前组织与本人，列目录、历史、指定保存点。保存次序 key 包括草稿，正式版号 version 仅在保存新版本时产生 |
+| POST /library、/library/{id}/points | 首次创建和后续保存。提交类型、名称、用途、内容、依赖、是否保存正式版和说明。后续提交带原始 If-Match，保留全部旧内容 |
+| POST /library/sources、GET /library/sources、GET /library/sources/{id} | 原件先独立接收。原始字节按 Base64 封装，仅受控卷持有正文。可读取摘要、下载、重试导入。ZIP 可加 unpack=true 检查普通文件，不写本机解包路径 |
+| POST /library/{id}/copies | 校验并复制整份正式版本及其全部原件，按固定保存点和卷记录。原件与业务正文分别核摘要 |
+
+路径前缀为 /api/v1。写入均带 CSRF 与 Idempotency-Key。提交结果未知先按同一 scope、operationId 和 key 查 commands/lookup。重复发送限定为原键原文。原件单份最多 12 MiB，每份资产至多 100 个文件，关联原始资料合计不超过 24 MiB，序列化编辑内容上限 4 MiB。同一份资产中的 ZIP 合计展开最多 100 个普通文件、12 MiB。结构化编辑每表最多 2,000 行。二进制须重新上传。未支持的格式可保留和下载原件，导入或高级预览失败不影响原始资料。
+
+[逐型服务检查](verify-library.py)以合成首版和二版测试所有分类，覆盖异文重放、来源隔离、双节点、并发、版本冻结、复制失败及恢复。设置 SUNMAO_ASSET_UI=1 时还会执行[主入口检查](../frontend/identity/library.mjs)，覆盖多窗口编辑、导入、丢响应恢复和 50 型阅读、编辑、历史路由。前端需 Node.js 24 和安装完毕的依赖。旧产品与演练保留独立回归。
+
 ## 后台任务中断恢复联验
 
 B04 目前可单独验证原请求恢复。默认应用仍关闭智能体执行。测试使用受控任务、独立的 PostgreSQL 17 和合成结果，不调用模型。运行前准备 JDK 25、Python 3、Docker 及 [AgentScope Java 候选源码](https://github.com/agentscope-ai/agentscope-java/tree/653e23a98a704c3dd2c2b6628e0c3ea788edf285)。将下方变量指向该提交解压后的源目录。保留现有上游目录。

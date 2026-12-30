@@ -11,6 +11,7 @@ public interface WorkspaceDomain {
     }
     default boolean deferred(Request request) { return false; }
     default Deferred prepare(WorkspaceTransaction tx, Request request) { throw new UnsupportedOperationException(); }
+    default boolean personalLibrary() { return false; }
     Class<?> mapper();
     boolean handles(Request request);
     Map<String,Object> execute(WorkspaceTransaction tx, Request request);

@@ -2,6 +2,7 @@ package cn.mayne.sunmao.product;
 
 import java.util.*;
 import cn.mayne.sunmao.asset.AssetStorage;
+import cn.mayne.sunmao.asset.PersonalLibrary;
 import cn.mayne.sunmao.asset.AssetWorkspace;
 import cn.mayne.sunmao.asset.AssetWorkspace.Access;
 import java.util.function.Supplier;
@@ -28,21 +29,23 @@ public final class ProductWorkspace implements WorkspaceDomain {
 
     private final AssetStorage storage;
     public ProductWorkspace(AssetStorage storage) { this.storage=storage; }
-    public boolean deferred(Request request) { return AssetWorkspace.handles(request); }
+    public boolean personalLibrary() { return storage.enabled(); }
+    public boolean deferred(Request request) { return AssetWorkspace.handles(request) || PersonalLibrary.handles(request); }
     public Deferred prepare(WorkspaceTransaction tx,Request request) {
         var batch=storage.new Batch();
-        assets(tx,batch,request).execute();
+        executeAsset(tx,batch,request);
         return new Deferred() {
             public void run() { batch.run(); }
             public Map<String,Object> finish(WorkspaceTransaction current) {
-                var result=assets(current,batch,request).execute();
+                var result=executeAsset(current,batch,request);
                 batch.confirmWrites();
                 return result;
             }
         };
     }
-    private AssetWorkspace assets(WorkspaceTransaction tx,AssetStorage.Batch batch,Request request) {
+    private Map<String,Object> executeAsset(WorkspaceTransaction tx,AssetStorage.Batch batch,Request request) {
         var db=tx.mapper(ProductMapper.class);
+        if (PersonalLibrary.handles(request)) return new PersonalLibrary(tx,db,storage,batch,request).execute();
         var work=new Work(tx);
         var products=new AssetWorkspace.Products() {
             private Access permission(Product p) {
@@ -64,7 +67,7 @@ public final class ProductWorkspace implements WorkspaceDomain {
                 updated(db.touch(tx.org(),tx.actor(),current));
             }
         };
-        return new AssetWorkspace(tx,db,products,storage,batch,request,SOURCE_CONFLICT);
+        return new AssetWorkspace(tx,db,products,storage,batch,request,SOURCE_CONFLICT).execute();
     }
 
     public Class<?> mapper() { return ProductMapper.class; }
@@ -74,7 +77,8 @@ public final class ProductWorkspace implements WorkspaceDomain {
                     && WRITE.contains(op);
     }
     public boolean removable(WorkspaceTransaction tx, long user) {
-        return !tx.mapper(ProductMapper.class).outstanding(tx.org(), user);
+        var db=tx.mapper(ProductMapper.class);
+        return !db.outstanding(tx.org(),user) && !db.hasPersonalAssets(tx.org(),user);
     }
     public Map<String,String> accessStamp(WorkspaceTransaction tx) {
         var grants = new TreeMap<String,String>();

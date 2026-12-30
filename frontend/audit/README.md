@@ -42,3 +42,5 @@ python3 -B audit/build.py --check
 - M02 为单独的真实服务走查，使用 [隔离联验](../../dev/verify-product.py)和[主应用浏览器操作](../identity/product.mjs)，复跑方法见[开发指南](../../dev/README.md#产品与能力联验)。与 Z、U 一样按附加证据登记，不混入只跑 Mock 的 cases.json。原 WS1 追加刷新后不重新打开私人内容的断言。
 
 - M03 使用[双卷联验](../../dev/verify-assets.py)与[账号模式浏览器走查](../identity/assets.mjs)，[复跑说明](../../dev/README.md#本地原件与修订)。M03 标记补充本地服务范围与实测行为。同一行的原有用例仍负责演练模式下的细项交互。项目成果、版本用途、技能评价和 AiAsset 联查不计入本次真实接入。
+
+- N03 对应 M03 九类重验。原编号中的八类、封存和触发手势保留为原演练或旧产品兼容核查，个人资产现行入口见 A12 和变更记录的六组原编号。服务及主入口复跑使用 [双卷脚本](../../dev/verify-assets.py)，其中含 [50 型验证](../../dev/verify-library.py)及[浏览器联验](../identity/library.mjs)。

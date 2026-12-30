@@ -11,6 +11,10 @@ function seq(n: unknown) {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 }
 const productCommands = {
+  receiveSource: /^library\/sources$/,
+  createPersonal: /^library$/,
+  savePersonal: /^library\/([^/]+)\/points$/,
+  copyPersonal: /^library\/([^/]+)\/copies$/,
   stageFile: /^files\?/,
   prepareManifest: /^asset-manifests$/,
   registerAsset: /^assets$/,
@@ -30,6 +34,10 @@ const productCommands = {
   maintainProduct: /^editions\/([^/]+)\/capabilities$/,
 }
 function productReceipt(operation: string, scope: unknown, value: ObjectValue) {
+  if (operation === 'receiveSource' && (typeof value.digest !== 'string' || !/^[a-f0-9]{64}$/.test(value.digest)
+      || typeof value.size !== 'number' || !Number.isSafeInteger(value.size) || value.size < 0)) return false
+  if (['createPersonal', 'savePersonal', 'copyPersonal'].includes(operation)
+      && (value.revision !== String(value.seq) || typeof value.digest !== 'string' || !/^[a-f0-9]{64}$/.test(value.digest))) return false
   if (['stageFile', 'prepareManifest', 'registerAsset', 'revise', 'addLocation'].includes(operation) &&
       (typeof value.digest !== 'string' || !/^[0-9a-f]{64}$/.test(value.digest))) return false
   if (operation === 'stageFile' && (value.scan !== 'verified' || value.fileRef !== value.id || !seq(value.size))) return false
@@ -38,7 +46,7 @@ function productReceipt(operation: string, scope: unknown, value: ObjectValue) {
       (typeof value.revision !== 'string' || !/^[1-9]\d*$/.test(value.revision))) return false
   return value.state === 'saved' && value.operationId === operation && id(value.traceId) &&
     seq(value.seq) && id(value.id) && value.scope === scope &&
-    (['startIntake', 'createProduct', 'stageFile', 'prepareManifest', 'registerAsset'].includes(operation)
+    (['createPersonal', 'receiveSource', 'startIntake', 'createProduct', 'stageFile', 'prepareManifest', 'registerAsset'].includes(operation)
       ? scope === 'collection.' + operation
       : id(scope) && (operation === 'createEdition' || operation === 'newAssetDraft' || value.id === scope))
 }
